@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1206" height="2622" viewBox="0 0 402 874">
+<defs>
+<linearGradient id="panel" x2="0" y2="1" gradientUnits="objectBoundingBox">
+<stop stop-color="#252a32"/>
+<stop offset="1" stop-color="#1b2026"/>
+</linearGradient>
+</defs>
+<rect x="0" y="0" width="402" height="874" rx="0" fill="#12151a" stroke="none"/>
+<text x="31" y="33" fill="#f2eee5" font-family="DejaVu Sans" font-size="14" font-weight="700" text-anchor="start">9:41</text>
+<rect x="140" y="12" width="122" height="35" rx="18" fill="#08090b" stroke="none"/>
+<text x="322" y="33" fill="#f2eee5" font-family="DejaVu Sans" font-size="13" font-weight="700" text-anchor="start">•••</text>
+<rect x="351" y="23" width="22" height="10" rx="3" fill="none" stroke="#aeb8c4"/>
+<rect x="354" y="25" width="16" height="6" rx="1" fill="#f2eee5" stroke="none"/>
+<text x="18" y="85" fill="#f2eee5" font-family="DejaVu Sans" font-size="31" font-weight="700" text-anchor="start">ALPHA JUNO</text>
+<text x="19" y="105" fill="#fa795f" font-family="DejaVu Sans Mono" font-size="10" font-weight="700" text-anchor="start">JU-1  /  POLYPHONIC SYNTHESIZER</text>
+<rect x="308" y="66" width="76" height="44" rx="6" fill="#282e36" stroke="#3a4049"/>
+<text x="346" y="93" fill="#f2eee5" font-family="DejaVu Sans" font-size="13" font-weight="700" text-anchor="middle">SETUP</text>
+<rect x="18" y="123" width="366" height="55" rx="8" fill="#171b20" stroke="#3a4049"/>
+<text x="32" y="144" fill="#86d5c6" font-family="DejaVu Sans Mono" font-size="10" font-weight="700" text-anchor="start">A01  /  PRESET</text>
+<text x="32" y="164" fill="#f2eee5" font-family="DejaVu Sans" font-size="17" font-weight="700" text-anchor="start">Soft Focus</text>
+<rect x="280" y="128" width="48" height="44" rx="6" fill="#282e36" stroke="#3a4049"/>
+<text x="304" y="155" fill="#f2eee5" font-family="DejaVu Sans" font-size="13" font-weight="700" text-anchor="middle">‹</text>
+<rect x="332" y="128" width="48" height="44" rx="6" fill="#282e36" stroke="#3a4049"/>
+<text x="356" y="155" fill="#f2eee5" font-family="DejaVu Sans" font-size="13" font-weight="700" text-anchor="middle">›</text>
+<rect x="18" y="194" width="87" height="45" rx="6" fill="#66372f" stroke="#fa795f"/>
+<text x="61.5" y="221.5" fill="#ffe6dd" font-family="DejaVu Sans" font-size="13" font-weight="700" text-anchor="middle">PLAY</text>
+<rect x="111" y="194" width="87" height="45" rx="6" fill="#282e36" stroke="#3a4049"/>
+<text x="154.5" y="221.5" fill="#f2eee5" font-family="DejaVu Sans" font-size="13" font-weight="700" text-anchor="middle">OSC</text>
+<rect x="204" y="194" width="87" height="45" rx="6" fill="#282e36" stroke="#3a4049"/>
+<text x="247.5" y="221.5" fill="#f2eee5" font-family="DejaVu Sans" font-size="13" font-weight="700" text-anchor="middle">FILTER</text>
+<rect x="297" y="194" width="87" height="45" rx="6" fill="#282e36" stroke="#3a4049"/>
+<text x="340.5" y="221.5" fill="#f2eee5" font-family="DejaVu Sans" font-size="13" font-weight="700" text-anchor="middle">ENV</text>
+<rect x="18" y="256" width="366" height="189" rx="9" fill="url(#panel)" stroke="#3a4049"/>
+<rect x="30" y="270" width="3" height="14" rx="1" fill="#fa795f" stroke="none"/>
+<text x="41" y="282" font-family="DejaVu Sans Mono" font-size="10" fill="#fa795f" text-anchor="start" font-weight="700">01</text>
+<text x="65" y="283" font-family="DejaVu Sans" font-size="15" fill="#f2eee5" text-anchor="start" font-weight="700">Tone Modify</text>
+<text x="370" y="282" font-family="DejaVu Sans Mono" font-size="10" fill="#86d5c6" text-anchor="end" font-weight="700">0 = PRESET</text>
+<path d="M30 294H372" stroke="#3a4049"/>
+<rect x="30" y="304" width="168" height="56" rx="7" fill="#171b20" stroke="#3a4049"/>
+<text x="39" y="324" font-family="DejaVu Sans" font-size="11.8" fill="#f2eee5" text-anchor="start" font-weight="700">Brilliance</text>
+<text x="188" y="324" font-family="DejaVu Sans Mono" font-size="11" fill="#fa795f" text-anchor="end" font-weight="700">+12</text>
+<rect x="42" y="341" width="144" height="4" rx="2" fill="#414955" stroke="none"/>
+<rect x="112" y="341" width="33.599999999999994" height="4" rx="2" fill="#fa795f" stroke="none"/>
+<rect x="111" y="336" width="2" height="13" rx="1" fill="#aeb8c4" stroke="none"/>
+<circle cx="145.6" cy="343" r="6" fill="#fa795f" stroke="#171b20" stroke-width="1.5"/>
+<rect x="204" y="304" width="168" height="56" rx="7" fill="#171b20" stroke="#3a4049"/>
+<text x="213" y="324" font-family="DejaVu Sans" font-size="11.8" fill="#f2eee5" text-anchor="start" font-weight="700">Envelope Time</text>
+<text x="362" y="324" font-family="DejaVu Sans Mono" font-size="11" fill="#fa795f" text-anchor="end" font-weight="700">−8</text>
+<rect x="216" y="341" width="144" height="4" rx="2" fill="#414955" stroke="none"/>
+<rect x="263.6" y="341" width="22.399999999999977" height="4" rx="2" fill="#fa795f" stroke="none"/>
+<rect x="285" y="336" width="2" height="13" rx="1" fill="#aeb8c4" stroke="none"/>
+<circle cx="263.6" cy="343" r="6" fill="#fa795f" stroke="#171b20" stroke-width="1.5"/>
+<rect x="30" y="369" width="168" height="56" rx="7" fill="#171b20" stroke="#3a4049"/>
+<text x="39" y="389" font-family="DejaVu Sans" font-size="11.8" fill="#f2eee5" text-anchor="start" font-weight="700">Modulation Rate</text>
+<text x="188" y="389" font-family="DejaVu Sans Mono" font-size="11" fill="#aeb8c4" text-anchor="end" font-weight="700">0</text>
+<rect x="42" y="406" width="144" height="4" rx="2" fill="#414955" stroke="none"/>
+<rect x="112" y="406" width="0" height="4" rx="2" fill="#fa795f" stroke="none"/>
+<rect x="111" y="401" width="2" height="13" rx="1" fill="#aeb8c4" stroke="none"/>
+<circle cx="112" cy="408" r="6" fill="#86d5c6" stroke="#171b20" stroke-width="1.5"/>
+<rect x="204" y="369" width="168" height="56" rx="7" fill="#171b20" stroke="#3a4049"/>
+<text x="213" y="389" font-family="DejaVu Sans" font-size="11.8" fill="#f2eee5" text-anchor="start" font-weight="700">Modulation Depth</text>
+<text x="362" y="389" font-family="DejaVu Sans Mono" font-size="11" fill="#fa795f" text-anchor="end" font-weight="700">+6</text>
+<rect x="216" y="406" width="144" height="4" rx="2" fill="#414955" stroke="none"/>
+<rect x="286" y="406" width="16.80000000000001" height="4" rx="2" fill="#fa795f" stroke="none"/>
+<rect x="285" y="401" width="2" height="13" rx="1" fill="#aeb8c4" stroke="none"/>
+<circle cx="302.8" cy="408" r="6" fill="#fa795f" stroke="#171b20" stroke-width="1.5"/>
+<rect x="18" y="460" width="366" height="161" rx="9" fill="url(#panel)" stroke="#3a4049"/>
+<rect x="30" y="474" width="3" height="14" rx="1" fill="#fa795f" stroke="none"/>
+<text x="41" y="486" fill="#fa795f" font-family="DejaVu Sans Mono" font-size="10" font-weight="700" text-anchor="start">02</text>
+<text x="65" y="487" fill="#f2eee5" font-family="DejaVu Sans" font-size="15" font-weight="700" text-anchor="start">Envelope preview</text>
+<path d="M30 498L372 498" stroke="#3a4049" stroke-width="1" fill="none"/>
+<rect x="31" y="508" width="340" height="72" rx="5" fill="#15191e" stroke="#3a4049"/>
+<path d="M87.66666666666666 509L87.66666666666666 579" stroke="#29313a" stroke-width="1" fill="none"/>
+<path d="M144.33333333333331 509L144.33333333333331 579" stroke="#29313a" stroke-width="1" fill="none"/>
+<path d="M201 509L201 579" stroke="#29313a" stroke-width="1" fill="none"/>
+<path d="M257.66666666666663 509L257.66666666666663 579" stroke="#29313a" stroke-width="1" fill="none"/>
+<path d="M314.3333333333333 509L314.3333333333333 579" stroke="#29313a" stroke-width="1" fill="none"/>
+<path d="M32 526L370 526" stroke="#29313a" stroke-width="1" fill="none"/>
+<path d="M32 544L370 544" stroke="#29313a" stroke-width="1" fill="none"/>
+<path d="M32 562L370 562" stroke="#29313a" stroke-width="1" fill="none"/>
+<polygon points="44.6,576 44.6,572.08 95.6,519.52 153.39999999999998,533.2 218.00000000000003,546.88 289.4,546.88 354,572.08 354,576" fill="#66372f" opacity=".45"/>
+<polyline points="44.6,572.08 95.6,519.52 153.39999999999998,533.2 218.00000000000003,546.88 289.4,546.88 354,572.08" fill="none" stroke="#fa795f" stroke-width="2.5"/>
+<circle cx="95.6" cy="519.52" r="4" fill="#f2eee5" stroke="#fa795f" stroke-width="2"/>
+<circle cx="153.39999999999998" cy="533.2" r="4" fill="#f2eee5" stroke="#fa795f" stroke-width="2"/>
+<circle cx="218.00000000000003" cy="546.88" r="4" fill="#f2eee5" stroke="#fa795f" stroke-width="2"/>
+<circle cx="289.4" cy="546.88" r="4" fill="#f2eee5" stroke="#fa795f" stroke-width="2"/>
+<text x="33" y="603" fill="#aeb8c4" font-family="DejaVu Sans Mono" font-size="10" font-weight="600" text-anchor="start">4 TIMES  /  3 LEVELS</text>
+<text x="367" y="603" fill="#86d5c6" font-family="DejaVu Sans" font-size="11" font-weight="700" text-anchor="end">ENV TAB ↗</text>
+<text x="19" y="654" fill="#86d5c6" font-family="DejaVu Sans Mono" font-size="10" font-weight="700" text-anchor="start">PLAY KEYS</text>
+<rect x="252" y="628" width="62" height="44" rx="6" fill="#282e36" stroke="#3a4049"/>
+<text x="283" y="655" fill="#f2eee5" font-family="DejaVu Sans" font-size="13" font-weight="700" text-anchor="middle">OCT −</text>
+<rect x="320" y="628" width="64" height="44" rx="6" fill="#282e36" stroke="#3a4049"/>
+<text x="352" y="655" fill="#f2eee5" font-family="DejaVu Sans" font-size="13" font-weight="700" text-anchor="middle">OCT +</text>
+<rect x="17" y="680" width="368" height="139" rx="6" fill="#0a0c10" stroke="#3a4049"/>
+<rect x="19" y="681" width="43.75" height="137" rx="3" fill="#eee9df" stroke="none"/>
+<text x="40.875" y="810" fill="#4a4950" font-family="DejaVu Sans Mono" font-size="9" font-weight="600" text-anchor="middle">C3</text>
+<rect x="64.75" y="681" width="43.75" height="137" rx="3" fill="#eee9df" stroke="none"/>
+<rect x="110.5" y="681" width="43.75" height="137" rx="3" fill="#eee9df" stroke="none"/>
+<rect x="156.25" y="681" width="43.75" height="137" rx="3" fill="#f3ac9c" stroke="none"/>
+<rect x="202" y="681" width="43.75" height="137" rx="3" fill="#eee9df" stroke="none"/>
+<rect x="247.75" y="681" width="43.75" height="137" rx="3" fill="#eee9df" stroke="none"/>
+<rect x="293.5" y="681" width="43.75" height="137" rx="3" fill="#eee9df" stroke="none"/>
+<rect x="339.25" y="681" width="43.75" height="137" rx="3" fill="#eee9df" stroke="none"/>
+<text x="361.125" y="810" fill="#4a4950" font-family="DejaVu Sans Mono" font-size="9" font-weight="600" text-anchor="middle">C4</text>
+<rect x="50.4825" y="681" width="26.534999999999997" height="78.08999999999999" rx="3" fill="#262a30" stroke="#111217"/>
+<rect x="96.2325" y="681" width="26.534999999999997" height="78.08999999999999" rx="3" fill="#262a30" stroke="#111217"/>
+<rect x="187.73250000000002" y="681" width="26.534999999999997" height="78.08999999999999" rx="3" fill="#262a30" stroke="#111217"/>
+<rect x="233.48250000000002" y="681" width="26.534999999999997" height="78.08999999999999" rx="3" fill="#262a30" stroke="#111217"/>
+<rect x="279.2325" y="681" width="26.534999999999997" height="78.08999999999999" rx="3" fill="#262a30" stroke="#111217"/>
+<rect x="133" y="856" width="136" height="5" rx="3" fill="#eee9df" stroke="none"/>
+</svg>

@@ -14,6 +14,8 @@ An independent virtual instrument project inspired by the Roland Alpha Juno-1 (J
 
 See the [platform build and validation plan](docs/platform-targets.md).
 
+See the [interface mockups and design research](docs/design/README.md).
+
 ## Initial scope
 
 - Start with the JU-1's six-voice architecture, distinctive DCO waveforms (including pulse-width-modulated saw), and envelopes.

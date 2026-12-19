@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="272" viewBox="0 0 980 272">
+<defs>
+<linearGradient id="panel" x2="0" y2="1" gradientUnits="objectBoundingBox">
+<stop stop-color="#252a32"/>
+<stop offset="1" stop-color="#1b2026"/>
+</linearGradient>
+</defs>
+<rect x="0" y="0" width="980" height="272" rx="0" fill="#12151a" stroke="none"/>
+<rect x="0" y="0" width="480" height="272" rx="0" fill="#171b20" stroke="none"/>
+<rect x="0" y="0" width="480" height="32" rx="0" fill="#313840" stroke="none"/>
+<text x="12" y="22" fill="#f2eee5" font-family="DejaVu Sans Mono" font-size="13" font-weight="700" text-anchor="start">SOUND  /  PLUG-IN</text>
+<text x="465" y="22" fill="#aeb8c4" font-family="DejaVu Sans Mono" font-size="12" font-weight="700" text-anchor="end">S1</text>
+<text x="13" y="66" fill="#f2eee5" font-family="DejaVu Sans" font-size="25" font-weight="700" text-anchor="start">Alpha Juno</text>
+<text x="13" y="92" fill="#aeb8c4" font-family="DejaVu Sans Mono" font-size="12" font-weight="500" text-anchor="start">VST3   /   Sound slot 1</text>
+<path d="M0 112L480 112" stroke="#3a4049" stroke-width="1" fill="none"/>
+<rect x="2" y="125" width="116" height="125" rx="0" fill="#222831" stroke="none"/>
+<text x="60" y="153" fill="#f2eee5" font-family="DejaVu Sans" font-size="15" font-weight="700" text-anchor="middle">Cutoff</text>
+<text x="60" y="187" fill="#86d5c6" font-family="DejaVu Sans Mono" font-size="25" font-weight="700" text-anchor="middle">80</text>
+<rect x="18" y="211" width="84" height="5" rx="2" fill="#414b55" stroke="none"/>
+<rect x="18" y="211" width="52.92" height="5" rx="2" fill="#86d5c6" stroke="none"/>
+<text x="60" y="240" fill="#aeb8c4" font-family="DejaVu Sans Mono" font-size="10" font-weight="500" text-anchor="middle">KNOB 1</text>
+<rect x="122" y="125" width="116" height="125" rx="0" fill="#222831" stroke="none"/>
+<text x="180" y="153" fill="#f2eee5" font-family="DejaVu Sans" font-size="15" font-weight="700" text-anchor="middle">Res</text>
+<text x="180" y="187" fill="#86d5c6" font-family="DejaVu Sans Mono" font-size="25" font-weight="700" text-anchor="middle">34</text>
+<rect x="138" y="211" width="84" height="5" rx="2" fill="#414b55" stroke="none"/>
+<rect x="138" y="211" width="22.68" height="5" rx="2" fill="#86d5c6" stroke="none"/>
+<text x="180" y="240" fill="#aeb8c4" font-family="DejaVu Sans Mono" font-size="10" font-weight="500" text-anchor="middle">KNOB 2</text>
+<rect x="242" y="125" width="116" height="125" rx="0" fill="#222831" stroke="none"/>
+<text x="300" y="153" fill="#f2eee5" font-family="DejaVu Sans" font-size="15" font-weight="700" text-anchor="middle">PWM</text>
+<text x="300" y="187" fill="#86d5c6" font-family="DejaVu Sans Mono" font-size="25" font-weight="700" text-anchor="middle">58</text>
+<rect x="258" y="211" width="84" height="5" rx="2" fill="#414b55" stroke="none"/>
+<rect x="258" y="211" width="38.64" height="5" rx="2" fill="#86d5c6" stroke="none"/>
+<text x="300" y="240" fill="#aeb8c4" font-family="DejaVu Sans Mono" font-size="10" font-weight="500" text-anchor="middle">KNOB 3</text>
+<rect x="362" y="125" width="116" height="125" rx="0" fill="#222831" stroke="none"/>
+<text x="420" y="153" fill="#f2eee5" font-family="DejaVu Sans" font-size="15" font-weight="700" text-anchor="middle">Env Amt</text>
+<text x="420" y="187" fill="#86d5c6" font-family="DejaVu Sans Mono" font-size="25" font-weight="700" text-anchor="middle">72</text>
+<rect x="378" y="211" width="84" height="5" rx="2" fill="#414b55" stroke="none"/>
+<rect x="378" y="211" width="47.879999999999995" height="5" rx="2" fill="#86d5c6" stroke="none"/>
+<text x="420" y="240" fill="#aeb8c4" font-family="DejaVu Sans Mono" font-size="10" font-weight="500" text-anchor="middle">KNOB 4</text>
+<rect x="500" y="0" width="480" height="272" rx="0" fill="#171b20" stroke="none"/>
+<rect x="500" y="0" width="480" height="32" rx="0" fill="#313840" stroke="none"/>
+<text x="512" y="22" fill="#f2eee5" font-family="DejaVu Sans Mono" font-size="13" font-weight="700" text-anchor="start">PAGE 1 / 4</text>
+<text x="965" y="22" fill="#aeb8c4" font-family="DejaVu Sans Mono" font-size="12" font-weight="700" text-anchor="end">◀  ▶</text>
+<text x="513" y="66" fill="#f2eee5" font-family="DejaVu Sans" font-size="25" font-weight="700" text-anchor="start">Envelope</text>
+<text x="513" y="92" fill="#aeb8c4" font-family="DejaVu Sans Mono" font-size="12" font-weight="500" text-anchor="start">Time and level shortcuts</text>
+<path d="M500 112L980 112" stroke="#3a4049" stroke-width="1" fill="none"/>
+<rect x="502" y="125" width="116" height="125" rx="0" fill="#222831" stroke="none"/>
+<text x="560" y="153" fill="#f2eee5" font-family="DejaVu Sans" font-size="15" font-weight="700" text-anchor="middle">T1</text>
+<text x="560" y="187" fill="#86d5c6" font-family="DejaVu Sans Mono" font-size="25" font-weight="700" text-anchor="middle">24</text>
+<rect x="518" y="211" width="84" height="5" rx="2" fill="#414b55" stroke="none"/>
+<rect x="518" y="211" width="15.96" height="5" rx="2" fill="#86d5c6" stroke="none"/>
+<text x="560" y="240" fill="#aeb8c4" font-family="DejaVu Sans Mono" font-size="10" font-weight="500" text-anchor="middle">KNOB 5</text>
+<rect x="622" y="125" width="116" height="125" rx="0" fill="#222831" stroke="none"/>
+<text x="680" y="153" fill="#f2eee5" font-family="DejaVu Sans" font-size="15" font-weight="700" text-anchor="middle">L1</text>
+<text x="680" y="187" fill="#86d5c6" font-family="DejaVu Sans Mono" font-size="25" font-weight="700" text-anchor="middle">113</text>
+<rect x="638" y="211" width="84" height="5" rx="2" fill="#414b55" stroke="none"/>
+<rect x="638" y="211" width="74.76" height="5" rx="2" fill="#86d5c6" stroke="none"/>
+<text x="680" y="240" fill="#aeb8c4" font-family="DejaVu Sans Mono" font-size="10" font-weight="500" text-anchor="middle">KNOB 6</text>
+<rect x="742" y="125" width="116" height="125" rx="0" fill="#222831" stroke="none"/>
+<text x="800" y="153" fill="#f2eee5" font-family="DejaVu Sans" font-size="15" font-weight="700" text-anchor="middle">L3</text>
+<text x="800" y="187" fill="#86d5c6" font-family="DejaVu Sans Mono" font-size="25" font-weight="700" text-anchor="middle">58</text>
+<rect x="758" y="211" width="84" height="5" rx="2" fill="#414b55" stroke="none"/>
+<rect x="758" y="211" width="38.64" height="5" rx="2" fill="#86d5c6" stroke="none"/>
+<text x="800" y="240" fill="#aeb8c4" font-family="DejaVu Sans Mono" font-size="10" font-weight="500" text-anchor="middle">KNOB 7</text>
+<rect x="862" y="125" width="116" height="125" rx="0" fill="#222831" stroke="none"/>
+<text x="920" y="153" fill="#f2eee5" font-family="DejaVu Sans" font-size="15" font-weight="700" text-anchor="middle">T4</text>
+<text x="920" y="187" fill="#86d5c6" font-family="DejaVu Sans Mono" font-size="25" font-weight="700" text-anchor="middle">79</text>
+<rect x="878" y="211" width="84" height="5" rx="2" fill="#414b55" stroke="none"/>
+<rect x="878" y="211" width="52.08" height="5" rx="2" fill="#86d5c6" stroke="none"/>
+<text x="920" y="240" fill="#aeb8c4" font-family="DejaVu Sans Mono" font-size="10" font-weight="500" text-anchor="middle">KNOB 8</text>
+</svg>
