@@ -12,3 +12,7 @@ An independent virtual instrument project inspired by the Roland Alpha Juno-1 (J
 - Evaluate JU-1 tone SysEx import after the core instrument works. Document any differences rather than promising exact patch recall.
 
 This is an unofficial project and is not affiliated with Roland. Roland and Alpha Juno are used to identify the reference hardware.
+
+## License
+
+[GNU General Public License v3.0](LICENSE).
