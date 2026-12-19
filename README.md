@@ -4,6 +4,14 @@ An independent virtual instrument project inspired by the Roland Alpha Juno-1 (J
 
 **Status:** Planning. No plug-in builds are available yet.
 
+## Build targets
+
+- **iPhone and iPad:** universal app and AUv3 instrument, with Loopy Pro as the first iPad host to test.
+- **Desktop:** VST3 instrument for macOS and Windows x64.
+- **Maschine+ standalone:** a separate Linux x86-64 VST3 build for firmware 2.4.0 or later. No computer required for playback once installed.
+
+See the [platform build and validation plan](docs/platform-targets.md).
+
 ## Initial scope
 
 - Start with the JU-1's six-voice architecture, distinctive DCO waveforms (including pulse-width-modulated saw), and envelopes.
