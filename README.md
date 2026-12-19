@@ -6,7 +6,8 @@ An independent virtual instrument project inspired by the Roland Alpha Juno-1 (J
 
 ## Build targets
 
-- **iPhone and iPad:** universal app and AUv3 instrument, with Loopy Pro as the first iPad host to test.
+- **iPhone first:** standalone iOS app and AUv3 instrument, verified on a physical iPhone.
+- **iPad follow-up:** adapt the same app and AUv3 extension for iPadOS and test in Loopy Pro.
 - **Desktop:** VST3 instrument for macOS and Windows x64.
 - **Maschine+ standalone:** a separate Linux x86-64 VST3 build for firmware 2.4.0 or later. No computer required for playback once installed.
 
