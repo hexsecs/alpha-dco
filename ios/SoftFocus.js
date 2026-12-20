@@ -275,11 +275,8 @@ function panelGraphButton() {
  if (tab === 2) drawMonitorOverlay()
  if (tab === 2 || tab === 4) {
   graphSizeButton(tab === 2 ? 149 : 191, y)
-  hit(65, editor ? 110 : 95, 294, editor ? 258 : 119, 'graph-size', 0)
  } else if (tab === 3) {
   graphSizeButton(editor ? 520 : 562, y)
-  if (editor) hit(420, 136, 246, 200, 'graph-size', 0)
-  else hit(461, 95, 347, 48, 'graph-size', 0)
  }
 }
 
@@ -303,7 +300,6 @@ function fullGraph() {
   }
   if (tab === 4) graph(66, 79, 742, 258)
  }
- hit(65, 64, 744, 302, 'graph-size', 0)
  end()
  add('</svg>')
  return s
@@ -335,7 +331,6 @@ function softFocusPlay() {
   for (let i = 0; i <= 4; ++i) line(x, y+i*h/4, x+w, y+i*h/4, i===2 ? fine : light, .75)
   mid(x+w/2, y+h+21, '12 ms', 12, 1, M)
  }
- if (!graphExpanded && monitorMode !== 2) hit(508, 115, 301, 255, 'tab', monitorMode === 0 ? 4 : 2)
  if (monitorMode !== 0) drawMonitorOverlay()
  end()
  return true
@@ -494,7 +489,7 @@ surface.addEventListener('pointerdown', event => {
  event.preventDefault()
  const [x, y] = point(event)
  const hit = findHit(x, y)
- const handle = graphHandleAt(x, y)
+ const handle = hit?.action === 'graph-size' ? null : graphHandleAt(x, y)
  const editing = editedParams()
  if (handle) {
   if ([...gestures.values()].some(g => g.handle) || handle.ids.some(id => editing.has(id))) return

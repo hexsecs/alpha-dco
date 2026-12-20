@@ -539,24 +539,20 @@ public:
 
   void SetPlay(bool enabled) { play = enabled; }
 
-  void EnableEditing(bool enabled, bool shortcut = false) {
+  void EnableEditing(bool enabled) {
     EndDrag();
     editing = enabled;
-    openPanelOnTap = shortcut;
-    SetIgnoreMouse(!editing && !openPanelOnTap);
+    SetIgnoreMouse(!editing);
   }
 
   bool IsHit(float x, float y) const override {
-    return ClosestHandle(x, y) >= 0 || (openPanelOnTap && IControl::IsHit(x, y));
+    return ClosestHandle(x, y) >= 0;
   }
 
   void OnMouseDown(float x, float y, const IMouseMod&) override {
     if (drag.handle >= 0) return;
     const int handle = ClosestHandle(x, y);
-    if (handle < 0) {
-      if (openPanelOnTap && GetActionFunction()) GetActionFunction()(this);
-      return;
-    }
+    if (handle < 0) return;
     drag.handle = handle;
     drag.x = x;
     drag.y = y;
@@ -633,7 +629,7 @@ private:
     float x = 0, y = 0, width = 0, height = 0;
     int before = 0, after = 0, stageWidth = 0;
   } drag;
-  bool editing = false, openPanelOnTap = false;
+  bool editing = false;
   AlphaJuno* plugin = nullptr;
 
   void EndDrag() {
@@ -992,16 +988,8 @@ public:
     SetActionFunction(action);
   }
 
-  void SetGraphBounds(const IRECT& bounds) { graphBounds = bounds; }
-
-  // Route plot taps through the button so they never start parameter edits.
-  bool IsHit(float x, float y) const override {
-    return IControl::IsHit(x, y) || graphBounds.Contains(x, y);
-  }
-
   void SetExpanded(bool value) {
     expanded = value;
-    graphBounds = IRECT();
     SetAccessibleLabel(value ? "Exit full screen graph" : "Full screen graph");
   }
 
@@ -1019,7 +1007,6 @@ public:
 
 private:
   bool expanded = false;
-  IRECT graphBounds;
 };
 
 class Editor final : public IControl {
@@ -1052,7 +1039,7 @@ public:
     }));
     monitorTabs = Add(new PageTabs([this](IControl* control) {
       auto& monitor = static_cast<AlphaJuno*>(GetDelegate())->monitor;
-      envelope->EnableEditing(true, !graphExpanded);
+      envelope->EnableEditing(true);
       monitor.select(int(std::lround(control->GetValue() * 2)));
       envelope->SetDirty(false);
     }, {"Envelope", "Filter", "Scope"}));
@@ -1092,12 +1079,6 @@ public:
 
     reset = Add(new IVButtonControl(IRECT(), [this](IControl*) { ResetOffsets(); }, "Zero", style.WithShowValue(false)));
     envelope = Add(new Preview(PreviewKind::Envelope, {}));
-    envelope->SetActionFunction([this](IControl*) {
-      if (graphExpanded) return;
-      const auto mode = static_cast<AlphaJuno*>(GetDelegate())->monitor.mode;
-      if (mode != juno::PlayMonitor::Scope)
-        tabs->SetValueFromUserInput(mode == juno::PlayMonitor::Filter ? .5 : 1.);
-    });
     filter = Add(new Preview(PreviewKind::Filter, {}));
     chorus = Add(new Preview(PreviewKind::Chorus, {10, 34}));
     keys = Add(new Keys());
@@ -1160,16 +1141,12 @@ public:
            title, brand, programCode, portraitTitle, heading, reset, portraitReset, zeroHint, portraitBrowser, compactBrowser,
            envelope, filter, chorus, octaveTitle, octaveDown, octaveUp, octaveValue, holdButton,
            graphSize, monitorTabs}) item->Hide(true);
-    envelope->EnableEditing(portrait, portrait && page == 0 && !graphExpanded);
+    envelope->EnableEditing(portrait);
     filter->EnableEditing(portrait);
     if (!portrait) graphExpanded = false;
     graphSize->SetExpanded(graphExpanded);
     if (portrait) {
       LayoutPortrait(IRECT(20, 51, width - 20, height - 34));
-      if (!graphSize->IsHidden() && (page != 0 || graphExpanded)) {
-        auto* graph = page == 2 ? filter : page == 3 ? chorus : envelope;
-        graphSize->SetGraphBounds(graph->GetRECT());
-      }
       ui.SetAllControlsDirty();
       return;
     }
