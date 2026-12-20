@@ -38,7 +38,7 @@ The standalone and AUv3 use the same Soft Focus PLAY, OSC, FILTER, AMP/FX and EN
 
 Run `node tests/soft-focus.cjs` to compare all 15 landscape views against the checked-in SVGs and exercise the native parameter and keyboard message paths.
 
-Select PW/PWM under Pulse or Saw to enable width and rate. Rate zero holds the width fixed. The envelope drives the amp and can sweep oscillator pitch in either direction. Gate modes bypass envelope amplitude shaping. Dynamics modes scale amp or pitch-envelope depth by note velocity. Sustain holds off T4 until pedal release, and early note-offs start T4 from the current level. The per-note LFO fades in after its delay and modulates pitch. Channel and polyphonic aftertouch can add up to two semitones. Envelope Time and the two modulation offsets act on the relevant envelope and pitch LFO settings without editing the stored tone.
+Select PW/PWM under Saw to enable width and rate. Rate zero holds the width fixed. The Ramp option under Pulse adds a plain saw. The envelope drives the amp and can sweep oscillator pitch in either direction. Gate modes bypass envelope amplitude shaping. Dynamics modes scale amp or pitch-envelope depth by note velocity. Sustain holds off T4 until pedal release, and early note-offs start T4 from the current level. The per-note LFO fades in after its delay and modulates pitch. Channel and polyphonic aftertouch can add up to two semitones. Envelope Time and the two modulation offsets act on the relevant envelope and pitch LFO settings without editing the stored tone.
 
 Envelope time uses separate measured curves for T1–T4. At 64, the model reaches 90% attack in about 0.36 seconds and releases to 10% in about 0.90 seconds. Key follow speeds up the envelope as pitch rises. Both envelope previews use the DSP timing curve at middle C and illustrate the sustain interval. Timing and pitch modulation depths are provisional until the hardware comparison. The HPF settings provide a bass shelf, flat response, and two high-pass settings near 200 Hz and 800 Hz. The resonant low-pass runs per voice with a 24 dB/octave slope. The cutoff control interpolates measured frequency points with 8 Hz and 33 kHz endpoint targets, and limits the upper end by the render sample rate. Filter envelope mode selects normal, inverted, velocity-scaled envelope, or velocity alone. Key follow, LFO and aftertouch also modulate cutoff. The amp combines gate or envelope level with the selected dynamics mode, amp level and aftertouch. Chorus modulates two delay taps and fades to dry mono when switched off. HPF frequencies, filter shape and chorus timing are provisional until the hardware comparison.
 
@@ -77,7 +77,19 @@ The next pass used TAL-Pha 1.4.3 as the software reference. It measured dry saw 
 | Chorus modulation rate at 64 | 0.299 Hz | 0.299 Hz |
 | Chorus stereo difference/sum ratio at 64 | −3.8 dB | −4.1 dB |
 
-The cutoff calculation here uses a Hann window, which reduces leakage at strongly attenuated settings relative to the earlier sweep above. The endpoints, intermediate curves, and wet-delay topology are approximations. Oscillator waveforms, modulation depths and the LFO delay still need dedicated comparisons.
+The cutoff calculation here uses a Hann window, which reduces leakage at strongly attenuated settings relative to the earlier sweep above. The endpoints, intermediate curves, and wet-delay topology are approximations. Pitch and filter modulation depths and the LFO delay still need dedicated comparisons.
+
+The oscillator pass rendered isolated pulse, saw and sub modes at 48 kHz with the cutoff open, HPF 1, and effects and other modulation disabled. In the C2 comparison, each waveform was averaged over steady cycles, normalized, and aligned in phase before computing correlation. Sub and noise levels use the RMS ratio to the dry C2 saw at maximum level.
+
+| Observable | Before | After | TAL-Pha |
+| --- | ---: | ---: | ---: |
+| Pulse 2 waveform correlation | 0.465 | 0.998 | 1.000 |
+| Saw 4 waveform correlation | 0.279 | 0.994 | 1.000 |
+| Sub 03 waveform correlation | 0.343 | 0.998 | 1.000 |
+| Sub 00 to saw RMS ratio | 3.46 | 1.26 | 1.26 |
+| Noise to saw RMS ratio | 0.94 | 1.51 | 1.51 |
+
+Saw mode 3 controls how much of each half-cycle ramp passes through. Manual width 0 gives the plain saw, width 64 approximates Saw 2, and width 127 closes both windows. With PWM running, the width sweeps from zero to the selected depth. The measured rate anchors include about 0.60 Hz at 64, 3.56 Hz at 96, and 20 Hz at 127. Intermediate rates are interpolated. Absolute output gain and note-on phase were outside this comparison.
 
 ## Presets and user banks
 

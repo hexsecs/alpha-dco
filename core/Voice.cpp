@@ -1,4 +1,5 @@
 #include "Voice.h"
+#include "ReferenceCurve.h"
 #include <cmath>
 
 namespace juno {
@@ -17,6 +18,7 @@ void Voice::reset(double sampleRate) noexcept {
   rate = sampleRate >= 8000 && sampleRate <= maximumSampleRate ? sampleRate : 48000;
   sampleSeconds = 1 / rate;
   smoothing = 1 - std::exp(-1 / (0.004 * rate));
+  oscillatorCoupling = 1 - std::exp(-2 * pi * 16 * sampleSeconds);
   tailDecay = std::exp(-1 / (0.001 * rate));
   pwmPhase = 0;
   noiseState = 1;
@@ -99,7 +101,11 @@ void Voice::updateSettings() noexcept {
   pitchEnvelopeRange = 12 * patch.get(dcoEnvelopeDepth) / 127.0;
   pitchPressureRange = 2 * patch.get(dcoAftertouch) / 127.0;
 
-  pwmStep = patch.get(pwmRate) ? .1 * std::exp2((patch.get(pwmRate) - 1) / 20.0) * sampleSeconds : 0;
+  constexpr ReferencePoint pwmRates[]{
+    {0, 0}, {1, .018}, {16, .041}, {32, .10}, {48, .245}, {64, .604},
+    {80, 1.46}, {96, 3.56}, {112, 8.67}, {127, 20}
+  };
+  pwmStep = referenceCurve(patch.get(pwmRate), pwmRates) * sampleSeconds;
   stereoChorus.setRate(patch.get(chorusRate));
   constexpr double highPassHz[]{200, 200, 200, 800};
   const double hpG = std::tan(pi * highPassHz[patch.get(hpf)] * sampleSeconds);
@@ -216,38 +222,39 @@ double spectralGain(double step) noexcept {
   return std::clamp((0.5 - step) / 0.1, 0.0, 1.0);
 }
 
+// A linear ramp admitted only between two phase positions. Each
+// discontinuity is smoothed by its own jump height.
+double rampWindow(double phase, double start, double end, double step) noexcept {
+  const double level = phase >= start && phase < end ? 2 * phase : 0;
+  return level - (end * end - start * start) +
+    start * edge(phase, start, step) - end * edge(phase, end, step);
+}
+
 double saw(int mode, double phase, double step, double width) noexcept {
+  const double ramp = 2 * phase - 1 - blep(phase, step);
   switch (mode) {
-    case 1: return 2 * phase - 1 - blep(phase, step);
-    case 2: {
-      // Ramp with a drop halfway through, then a jump at three quarters.
-      const double level = phase < 0.5 || phase >= 0.75 ? phase : 0;
-      return 2 * (level - 0.34375) - blep(phase, step) -
-        0.5 * edge(phase, 0.5, step) + 0.75 * edge(phase, 0.75, step);
-    }
+    case 1: return ramp;
+    case 2:
     case 3: {
-      const double level = phase < width ? 0 : phase;
-      return 2 * level - (1 - width * width) - blep(phase, step) +
-        width * edge(phase, width, step);
+      const double gap = mode == 2 ? .25 : .5 * width;
+      if (gap == 0) return ramp;
+      if (gap == .5) return 0;
+      return rampWindow(phase, gap, .5, step) +
+             rampWindow(phase, .5 + gap, 1, step);
     }
     case 4:
     case 5: {
-      const int teeth = mode == 4 ? 4 : 8;
-      const double position = phase * teeth;
-      const double cell = std::floor(position);
-      const double local = position - cell;
-      const double fastStep = step * teeth;
-      // Alternate flat and rising segments, with increasing tooth heights.
-      double value = (local < 0.5 ? 0 : phase) - (0.25 + 0.125 / teeth);
-      for (int i = 0; i < teeth; ++i) {
-        const double up = (i + 0.5) / teeth;
-        const double down = (i + 1.0) / teeth;
-        value += 0.5 * (up * edge(phase, up, step) - down * edge(phase, down, step));
+      constexpr unsigned allSlots = 0xff;
+      constexpr unsigned sparseSlots = 0xcc; // Slots 2, 3, 6 and 7.
+      const unsigned slots = mode == 4 ? allSlots : sparseSlots;
+      const double blend = spectralGain(8 * step);
+      double value = 0;
+      for (int i = 0; i < 8 && blend > 0; ++i) {
+        if (slots & (1u << i))
+          value += rampWindow(phase, (i + .5) / 8, (i + 1.0) / 8, step);
       }
-      // Suppress unresolved teeth, retaining the low-frequency ramp.
-      const double ramp = phase - 0.5 - 0.5 * blep(phase, step);
-      const double blend = spectralGain(fastStep);
-      return 2 * blend * value + (1 - blend) * ramp;
+      // Blend to the fundamental when the narrow windows become unresolved.
+      return blend * value + (1 - blend) * .5 * ramp;
     }
     default: return 0;
   }
@@ -255,10 +262,15 @@ double saw(int mode, double phase, double step, double width) noexcept {
 
 double sub(int mode, double phase, double step) noexcept {
   switch (mode) {
-    case 0: case 4: return gate(phase, 0.5, step);
-    case 1: case 5: return gate(phase, 0.75, step);
-    case 2: return gate(phase, 0.875, step);
-    case 3: return gate(phase, 0.5, step) + gate(phase, 0.875, step) - gate(phase, 0.625, step);
+    case 0: return gate(wrap(phase - .5), .5, step);
+    case 1: case 5: return gate(wrap(phase - .75), .25, step);
+    case 2: return gate(wrap(phase - .625), .125, step) +
+                   gate(wrap(phase - .875), .125, step);
+    case 3: return gate(wrap(phase - .5625), .0625, step) +
+                   gate(wrap(phase - .6875), .0625, step) +
+                   gate(wrap(phase - .8125), .0625, step) +
+                   gate(wrap(phase - .9375), .0625, step);
+    case 4: return gate(wrap(phase - .75), .5, step);
     default: return 0;
   }
 }
@@ -270,14 +282,18 @@ double Voice::oscillator(Note& note, double width, double pitchStep) noexcept {
   const double phase = wrap(note.phase);
   const double step = std::min(pitchStep, 0.5);
   const int pulse = patch.get(pulseWave);
-  const double pulseWidths[]{0, 0.5, 0.75, width};
-  double primary = pulse ? 2 * gate(phase, pulseWidths[pulse], step) : 0;
-  primary += saw(patch.get(sawWave), phase, step, width);
+  double primary = saw(patch.get(sawWave), phase, step, width);
+  // Both pulse modes share the saw reset edge. Pulse 3 adds the plain ramp.
+  if (pulse == 1) primary += 2 * gate(wrap(phase - .5), .5, step);
+  if (pulse == 2) primary += 2.12 * gate(wrap(phase - .75), .25, step);
+  if (pulse == 3) primary += saw(1, phase, step, width);
 
   const int subMode = patch.get(subWave);
+  const double subLevelMix = patch.get(subLevel) / 3.0;
   const double division = subMode < 4 ? 0.5 : 0.25;
   const double subStep = pitchStep * division;
-  const double subWaveform = 2 * sub(subMode, wrap(note.phase * division), std::min(subStep, 0.5));
+  const double subWaveform = subLevelMix > 0 ?
+    sub(subMode, wrap(note.phase * division), std::min(subStep, 0.5)) : 0;
   // Independent deterministic white noise, generated only while the bank is heard.
   double noise = 0;
   if (patch.get(noiseLevel)) {
@@ -286,8 +302,10 @@ double Voice::oscillator(Note& note, double width, double pitchStep) noexcept {
     noiseState ^= noiseState << 5;
     noise = (noiseState / 2147483648.0 - 1) * (patch.get(noiseLevel) / 3.0);
   }
-  return 0.5 * spectralGain(pitchStep) * primary +
-    (patch.get(subLevel) / 3.0) * spectralGain(subStep) * subWaveform + 0.5 * noise;
+  const double mixed = .5 * spectralGain(pitchStep) * primary +
+    .78 * subLevelMix * spectralGain(subStep) * subWaveform + .79 * noise;
+  note.oscillatorLow += oscillatorCoupling * (mixed - note.oscillatorLow);
+  return mixed - note.oscillatorLow;
 }
 
 double Voice::tick() noexcept {
@@ -311,8 +329,8 @@ StereoSample Voice::tickStereo() noexcept {
   resonanceState.cutoffScale += smoothing * (resonanceTarget.cutoffScale - resonanceState.cutoffScale);
 
   constexpr double tau = 2 * pi;
-  const double depth = 0.45 * patch.get(pulseWidth) / 127.0;
-  const double width = 0.5 + depth * (pwmStep ? std::sin(tau * pwmPhase) : 1);
+  const double depth = patch.get(pulseWidth) / 127.0;
+  const double width = depth * (pwmStep ? .5 - .5 * std::cos(tau * pwmPhase) : 1);
   if (pwmStep) pwmPhase = wrap(pwmPhase + pwmStep);
   double mixed = 0;
   for (auto& note : notes) {

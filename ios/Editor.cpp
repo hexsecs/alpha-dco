@@ -406,7 +406,7 @@ public:
 class Editor final : public IControl {
 public:
   explicit Editor(IGraphics& graphics)
-  : IControl(IRECT(), {juno::pulseWave, juno::sawWave, juno::pwmRate, 10}), ui(graphics) { SetIgnoreMouse(true); }
+  : IControl(IRECT(), {juno::sawWave, juno::pwmRate, juno::chorus}), ui(graphics) { SetIgnoreMouse(true); }
 
   void Init() {
     brand = MakeLabel("Alpha Juno", 17.f);
@@ -699,13 +699,13 @@ private:
   }
 
   void UpdateAvailability() {
-    const bool pwm = GetParam(0)->Int() == 3 || GetParam(1)->Int() == 3;
+    const bool pwm = GetParam(0)->Int() == 3;
     auto* width = static_cast<Fader*>(controls[juno::pulseWidth]);
     width->SetDisabled(!pwm);
-    width->SetLabelStr(GetParam(2)->Int() ? "PWM Depth" : "Pulse Width");
+    width->SetLabelStr(GetParam(1)->Int() ? "PWM Depth" : "Pulse Width");
     width->OnResize();
     controls[juno::pwmRate]->SetDisabled(!pwm);
-    controls[34]->SetDisabled(GetParam(3)->Int() == 0);
+    controls[juno::chorusRate]->SetDisabled(GetParam(2)->Int() == 0);
   }
 
   template <class T> T* Add(T* control) {

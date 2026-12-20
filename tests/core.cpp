@@ -224,13 +224,26 @@ void waveformTest() {
       const auto samples = isolatedWave(rate, pulseWave, 1, 69, range);
       CHECK(tonePower(samples, rate, hz) > 0.00005);
     }
-    for (auto wave : {pulseWave, sawWave}) {
-      const auto manual = isolatedWave(rate, wave, 3, 69, 1, 0);
-      const auto wide = isolatedWave(rate, wave, 3, 69, 1, 127);
-      const auto slow = isolatedWave(rate, wave, 3, 69, 1, 127, 1);
-      const auto fast = isolatedWave(rate, wave, 3, 69, 1, 127, 127);
-      CHECK(manual != wide && wide != slow && slow != fast && wide != fast);
-    }
+    const auto square = isolatedWave(rate, pulseWave, 1, 69);
+    const auto quarter = isolatedWave(rate, pulseWave, 2, 69);
+    CHECK(tonePower(square, rate, 880) < .001 * tonePower(square, rate, 440));
+    CHECK(tonePower(quarter, rate, 880) > .2 * tonePower(quarter, rate, 440));
+
+    const auto ramp = isolatedWave(rate, sawWave, 1, 69);
+    CHECK(isolatedWave(rate, pulseWave, 3, 69, 1, 127, 127) == ramp);
+    CHECK(isolatedWave(rate, sawWave, 3, 69, 1, 0) == ramp);
+    const auto wide = isolatedWave(rate, sawWave, 3, 69, 1, 127);
+    CHECK(totalPower(wide) == 0);
+
+    Voice pwm;
+    isolate(pwm, rate, sawWave, 3);
+    pwm.setParameter(pulseWidth, 96);
+    pwm.setParameter(pwmRate, 127);
+    CHECK(pwm.midi(0, 0x90, 69, 127));
+    advance(pwm, rate / 5);
+    const auto modulated = capture(pwm, rate);
+    CHECK(tonePower(modulated, rate, 460) > .01 * tonePower(modulated, rate, 440));
+    CHECK(tonePower(modulated, rate, 460) > 100 * tonePower(modulated, rate, 459));
     double last = 0;
     for (int level = 0; level <= 3; ++level) {
       const double power = totalPower(isolatedWave(rate, noiseLevel, level, 69));
