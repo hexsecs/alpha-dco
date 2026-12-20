@@ -982,6 +982,35 @@ private:
   bool segmented = false;
 };
 
+class KeyboardToggleButton final : public IVButtonControl {
+public:
+  explicit KeyboardToggleButton(IActionFunction action)
+  : IVButtonControl(IRECT(), action, "",
+      style.WithDrawFrame(false).WithShowLabel(false).WithShowValue(false)) {}
+
+  void SetKeyboardVisible(bool visible) {
+    keyboardVisible = visible;
+    SetAccessibleLabel(visible ? "Hide keyboard" : "Show keyboard");
+  }
+
+  void Draw(IGraphics& g) override {
+    const float x = mRECT.MW(), y = mRECT.MH() - 1;
+    g.DrawRoundRect(ink, IRECT(x - 12, y - 9, x + 12, y + 5), 1.3f, nullptr, 1.45f);
+    for (int i = 1; i <= 4; ++i) {
+      const float key = x - 12 + i * 4.8f;
+      g.DrawLine(ink, key, y - 9, key, y + 5);
+      if (i != 3) g.FillRoundRect(ink, IRECT(key - 1.8f, y - 9, key + 1.8f, y - 1), .25f);
+    }
+    const float side = y + (keyboardVisible ? 9 : 12);
+    const float tip = y + (keyboardVisible ? 12 : 9);
+    g.DrawLine(ink, x - 4, side, x, tip, nullptr, 1.5f);
+    g.DrawLine(ink, x, tip, x + 4, side, nullptr, 1.5f);
+  }
+
+private:
+  bool keyboardVisible = true;
+};
+
 class GraphSizeButton final : public IControl {
 public:
   explicit GraphSizeButton(IActionFunction action) : IControl(IRECT()) {
@@ -1075,10 +1104,9 @@ public:
     keyboardMode = Add(new PageTabs([chooseMode](IControl* control) {
       chooseMode(int(std::lround(control->GetValue() * 2)));
     }, {"Editor", "Split", "Keys"}));
-    portraitMode = Add(new PageTabs([chooseMode](IControl* control) {
-      chooseMode(int(std::lround(control->GetValue())));
-    }, {"Editor", "Split"}));
-    portraitMode->SetSegmented(true);
+    keyboardToggle = Add(new KeyboardToggleButton([this, chooseMode](IControl*) {
+      chooseMode(mode == 0 ? 1 : 0);
+    }));
 
     AddFields(playFaders, false); AddFields(oscMenus, true); AddFields(oscFaders, false);
     AddFields(filterMenus, true); AddFields(filterFaders, false); AddFields(ampMenus, true);
@@ -1140,9 +1168,9 @@ public:
     const bool upright = height > width;
     if (upright && mode == 2) mode = 1;
     keyboardMode->SetValue(mode / 2.);
-    portraitMode->SetValue(std::min(1, mode));
+    keyboardToggle->SetKeyboardVisible(mode == 1);
     keyboardMode->Hide(true);
-    portraitMode->Hide(true);
+    keyboardToggle->Hide(true);
     oscGroups->Hide(true);
     for (auto& picker : pickers) {
       if (picker.button) picker.button->Hide(true);
@@ -1178,11 +1206,11 @@ public:
     const float bottom = height >= 600 ? 29.f : wide ? 19.f : 8.f;
     const auto canvas = IRECT(inset, top, width - inset, std::max(top + 105, height - bottom));
     const auto header = canvas.GetFromTop(43);
-    auto* modeControl = upright ? portraitMode : keyboardMode;
     if (wide) {
       const float titleWidth = header.W() * .21f, modeWidth = header.W() * .28f;
       Position(*title, header.GetFromLeft(titleWidth));
-      Position(*modeControl, header.GetFromRight(modeWidth).GetVPadded(-3));
+      if (upright) Position(*keyboardToggle, header.GetFromRight(44));
+      else Position(*keyboardMode, header.GetFromRight(modeWidth).GetVPadded(-3));
       const auto pageRow = header.GetReducedFromLeft(titleWidth + 5).GetReducedFromRight(modeWidth + 12);
       Position(*tabs, (midiButton ? pageRow.GetReducedFromRight(44) : pageRow).GetVPadded(-3));
       if (midiButton) Position(*midiButton, pageRow.GetFromRight(44));
@@ -1190,7 +1218,8 @@ public:
       const auto left = header.GetFromLeft(header.W() * .48f);
       Position(*compactBrowser, midiButton ? left.GetReducedFromRight(44) : left);
       if (midiButton) Position(*midiButton, left.GetFromRight(44));
-      Position(*modeControl, header.GetFromRight(header.W() * .50f).GetVPadded(-3));
+      if (upright) Position(*keyboardToggle, header.GetFromRight(44));
+      else Position(*keyboardMode, header.GetFromRight(header.W() * .50f).GetVPadded(-3));
       Position(*tabs, canvas.GetReducedFromTop(44).GetFromTop(35));
     }
     tabs->SetDisabled(mode == 2);
@@ -1412,7 +1441,7 @@ private:
     const auto brandArea = brandRow.GetFromLeft(width * .48f);
     Position(*brand, midiButton ? brandArea.GetReducedFromRight(42) : brandArea);
     if (midiButton) Position(*midiButton, brandArea.GetFromRight(42));
-    Position(*portraitMode, brandRow.GetFromRight(width * .52f).GetVPadded(-5));
+    Position(*keyboardToggle, brandRow.GetFromRight(46));
     rules[0] = IRECT(canvas.L, brandRow.B, canvas.R, brandRow.B);
     const auto presetRow = canvas.GetReducedFromTop(45).GetFromTop(57);
     Position(*programCode, presetRow.GetFromTop(22));
@@ -1607,7 +1636,7 @@ private:
   ITextControl* heading = nullptr;
   IVTabSwitchControl* tabs = nullptr;
   PageTabs* keyboardMode = nullptr;
-  PageTabs* portraitMode = nullptr;
+  KeyboardToggleButton* keyboardToggle = nullptr;
   IVButtonControl* reset = nullptr;
   Preview* envelope = nullptr;
   Preview* filter = nullptr;
