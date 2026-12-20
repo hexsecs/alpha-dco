@@ -1,5 +1,5 @@
 #pragma once
-#include "Voice.h"
+#include "PlayMonitor.h"
 #include "PresetSession.h"
 #include <mutex>
 #include "IPlug_include_in_plug_hdr.h"
@@ -9,6 +9,7 @@ class AlphaJuno final : public iplug::Plugin {
 public:
   explicit AlphaJuno(const iplug::InstanceInfo& info);
   ~AlphaJuno() override;
+  juno::PlayMonitor monitor;
   void OnReset() override;
   void ProcessMidiMsg(const iplug::IMidiMsg& msg) override;
   void ProcessBlock(iplug::sample**, iplug::sample** outputs, int frames) override;

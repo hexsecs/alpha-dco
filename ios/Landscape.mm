@@ -85,6 +85,21 @@ public:
     Present(true);
   }
 
+  void TickMonitor() {
+    if (!wide || !ready || !visible || !monitorVisible) return;
+    auto& monitor = Plugin().monitor;
+    if (!monitor.update()) return;
+    NSMutableArray* data = [NSMutableArray array];
+    if (monitor.mode == juno::PlayMonitor::Env) {
+      monitor.forEachDot([&](const auto& cursor, int index, int count) {
+        [data addObject:@[@(cursor.segment), @(cursor.progress), @(cursor.level), @(index), @(count)]];
+      });
+    } else {
+      for (float point : monitor.trace) [data addObject:@(int(std::round(point * 1000)))];
+    }
+    Call("softFocusMonitor", @[@(int(monitor.mode)), data]);
+  }
+
   void OnGUIIdle() override {
     if (ready && visible) {
       SendPatch(false);
@@ -113,6 +128,11 @@ public:
       return;
     }
     if (!visible || !ready) return;
+    if (event == 6) {
+      monitorVisible = value != 0;
+      if (wide && monitorVisible) Plugin().monitor.select(id);
+      return;
+    }
     if (event == 5) {
       if (id >= 0 && id < 128 && value >= 0 && value <= 127) Note(id, value);
       return;
@@ -154,7 +174,7 @@ private:
   }
 
   void Present(bool open) {
-    Call("softFocusPresentation", @[@(!wide), @(open)]);
+    Call("softFocusPresentation", @[@(!wide), @(open), @(int(Plugin().monitor.mode))]);
     if (!visible) EvaluateJavaScript("window.softFocusRelease()");
   }
 
@@ -329,6 +349,7 @@ private:
   juno::PresetBank bank;
   juno::Patch sentBaseline;
   std::string sentId, sentName;
+  bool monitorVisible = false;
   bool ready = false, visible = false, wide = false, browser = false;
   std::array<int, juno::parameters.size()> sent{};
   std::array<bool, juno::parameters.size()> gestures{};
@@ -354,4 +375,8 @@ void LayoutSoftFocusLandscape(IGraphics* ui) {
 
 void OpenSoftFocusPresets(IGraphics* ui) {
   PresetView(ui, true)->OpenBrowser();
+}
+
+void TickSoftFocusMonitor(IGraphics* ui) {
+  if (auto* view = PresetView(ui, false)) view->TickMonitor();
 }

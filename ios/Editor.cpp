@@ -502,10 +502,25 @@ public:
   Preview(PreviewKind kind, std::initializer_list<int> params)
   : IControl(IRECT(), params), kind(kind) { SetIgnoreMouse(true); }
 
-  void SetStrip(bool enabled) { strip = enabled; }
+  void SetPlay(bool enabled) {
+    play = enabled;
+    SetIgnoreMouse(!enabled);
+  }
+
+  void OnMouseDown(float, float, const IMouseMod&) override {
+    if (play && GetActionFunction()) GetActionFunction()(this);
+  }
 
   void Draw(IGraphics& g) override {
-    if (kind == PreviewKind::Filter) return DrawFilter(g);
+    if (play && Monitor().mode == juno::PlayMonitor::Scope) {
+      g.FillRect(paper, mRECT);
+      const auto area = mRECT.GetPadded(-5);
+      DrawGrid(g, area, 16, 2);
+      DrawSignal(g, area, ink);
+      return;
+    }
+    if (kind == PreviewKind::Filter || (play && Monitor().mode == juno::PlayMonitor::Filter))
+      return DrawFilter(g);
     if (kind == PreviewKind::Chorus) return DrawChorus(g);
     DrawEnvelope(g);
   }
@@ -513,6 +528,17 @@ public:
 private:
   const IColor grid{255, 211, 212, 204};
   const IColor guide{255, 133, 137, 129};
+
+  juno::PlayMonitor& Monitor() { return static_cast<AlphaJuno*>(GetDelegate())->monitor; }
+
+  void DrawSignal(IGraphics& g, const IRECT& area, const IColor& color) {
+    const auto& trace = Monitor().trace;
+    g.PathClear();
+    g.PathMoveTo(area.L, area.B - area.H() * trace[0]);
+    for (int i = 1; i <= juno::PlayMonitor::points; ++i)
+      g.PathLineTo(area.L + area.W() * i / juno::PlayMonitor::points, area.B - area.H() * trace[i]);
+    g.PathStroke(color, 1.5f);
+  }
 
   void DrawGrid(IGraphics& g, const IRECT& plot, int columns, int majorRow) {
     for (int i = 0; i <= columns; ++i) {
@@ -527,8 +553,8 @@ private:
 
   void DrawEnvelope(IGraphics& g) {
     g.FillRect(paper, mRECT);
-    const bool small = strip || mRECT.H() < 75;
-    const auto area = small ? mRECT.GetPadded(-4) : mRECT.GetPadded(-6).GetReducedFromTop(12).GetReducedFromBottom(22);
+    const bool small = mRECT.H() < 110;
+    const auto area = small ? mRECT.GetPadded(-6) : mRECT.GetPadded(-6).GetReducedFromTop(12).GetReducedFromBottom(22);
     if (area.W() <= 0 || area.H() <= 0) return;
     DrawGrid(g, area, small ? 8 : 16, 4);
 
@@ -571,8 +597,22 @@ private:
     g.PathStroke(ink, small ? 1.65f : 2.2f);
     const float radius = small ? 2.95f : 5.1f;
     for (int i = 1; i <= 4; ++i) {
-      g.FillCircle(i == 4 ? paper : accent, x[i], y[i], radius);
-      g.DrawCircle(i == 4 ? ink : paper, x[i], y[i], radius, nullptr, small ? 1.f : 1.7f);
+      g.FillCircle(i == 4 || play ? paper : accent, x[i], y[i], radius);
+      g.DrawCircle(i == 4 || play ? ink : paper, x[i], y[i], radius, nullptr, small ? 1.f : 1.7f);
+    }
+    if (play) {
+      Monitor().forEachDot([&](const auto& dot, int index, int count) {
+        const int i = dot.segment;
+        const float dx = x[i+1] - x[i];
+        const float dy = y[i+1] - y[i];
+        const float level = area.B - dot.level * area.H();
+        // Project curved decays onto the straight schematic at the live level.
+        const float t = std::abs(dy) > .01f ? std::clamp((level - y[i]) / dy, 0.f, 1.f) : dot.progress;
+        const float start = std::clamp(x[i] + t * dx - 4 * (count-1), area.L, area.R - 8 * (count-1));
+        const float cx = start + 8 * index;
+        g.FillCircle(paper, cx, level, count == 1 ? 6.f : 4.3f);
+        g.FillCircle(accent, cx, level, count == 1 ? 4.6f : 3.3f);
+      });
     }
     if (small) return;
 
@@ -609,7 +649,8 @@ private:
   // Mirror the illustrative response in soft-focus/prototype/base.js.
   void DrawFilter(IGraphics& g) {
     g.FillRect(paper, mRECT);
-    const auto plot = mRECT.GetPadded(-6).GetReducedFromBottom(22);
+    const bool compact = mRECT.H() < 88;
+    const auto plot = mRECT.GetPadded(-6).GetReducedFromBottom(compact ? 0 : 22);
     if (plot.W() <= 0 || plot.H() <= 0) return;
     for (int i = 0; i <= 4; ++i) {
       const float y = plot.T + plot.H() * i / 4;
@@ -622,6 +663,7 @@ private:
     const auto tick = [&](int f, const char* label, EAlign align = EAlign::Center) {
       const float x = hz(f);
       g.DrawLine(line, x, plot.T, x, plot.B, nullptr, .8f);
+      if (compact) return;
       const float left = align == EAlign::Near ? x : align == EAlign::Far ? x - 40 : x - 20;
       g.DrawText(PanelText(12, quiet, align, "Inter-Regular"), label,
                  IRECT(left, plot.B + 4, left + 40, mRECT.B));
@@ -633,9 +675,13 @@ private:
     tick(20000, "20k", EAlign::Far);
 
     constexpr int width = 289;
-    const float peak = 14 + 259 * Value(0) / 127;
-    const float resonance = .19f * Value(1);
-    const float highPass = (Value(2) - 1) * 23;
+    const auto parameter = [this](int index, int id) {
+      return play ? float(GetDelegate()->GetParam(id)->Int()) : Value(index);
+    };
+    const float cutoff = parameter(0, juno::cutoff) + (play ? GetDelegate()->GetParam(juno::brilliance)->Int() : 0);
+    const float peak = 14 + 259 * std::clamp(cutoff, 0.f, 127.f) / 127;
+    const float resonance = .19f * parameter(1, juno::resonance);
+    const float highPass = (parameter(2, juno::hpf) - 1) * 23;
     const auto x = [&](float u) { return plot.L + plot.W() * u / width; };
     const auto y = [&](float u) {
       const float d = u - peak;
@@ -654,6 +700,7 @@ private:
     g.PathLineTo(plot.L, plot.B);
     g.PathClose();
     g.PathFill(IColor{14, 36, 38, 34});
+    if (play) DrawSignal(g, plot, accent);
     g.DrawDottedLine(guide, x(peak), y(peak), x(peak), plot.B, nullptr, 1, 3);
     trace();
     g.PathStroke(ink, 2.2f);
@@ -693,7 +740,7 @@ private:
   }
 
   PreviewKind kind;
-  bool strip = false;
+  bool play = false;
 };
 
 struct Field { int id; const char* name; };
@@ -795,13 +842,13 @@ public:
       UpdateKeyboardLabels();
     }, "○  Hold", trim.WithLabelText(IText(12.f, ink, "Inter-Bold"))));
     holdButton->SetAccessibleLabel("Hold off");
-    envelopeLink = Add(new IVButtonControl(IRECT(), [this](IControl*) {
-      tabs->SetValueFromUserInput(1.0);
-    }, "Envelope", trim.WithLabelText(IText(13.f, ink, "Inter-Bold"))));
-    envelopeArrow = Add(new IVButtonControl(IRECT(), [this](IControl*) {
-      tabs->SetValueFromUserInput(1.0);
-    }, "›", trim));
-    envelopeArrow->SetAccessibleLabel("Open Envelope panel");
+    monitorTabs = Add(new PageTabs([this](IControl* control) {
+      auto& monitor = static_cast<AlphaJuno*>(GetDelegate())->monitor;
+      monitor.select(int(std::lround(control->GetValue() * 2)));
+      envelope->SetDirty(false);
+    }, {"Envelope", "Filter + FFT", "Scope"}));
+    monitorTabs->SetSegmented(true);
+    monitorTabs->SetAccessibleLabel("Live PLAY graph");
     portraitReset = Add(new ResetButton([this](IControl*) { ResetOffsets(); }));
     zeroHint = Add(new ITextControl(IRECT(), "0 = preset", IText(12.f, quiet, "Inter-Regular")));
     portraitBrowser = Add(new IVButtonControl(IRECT(), [this](IControl*) { OpenSoftFocusPresets(&ui); },
@@ -830,12 +877,26 @@ public:
 
     reset = Add(new IVButtonControl(IRECT(), [this](IControl*) { ResetOffsets(); }, "Zero", style.WithShowValue(false)));
     envelope = Add(new Preview(PreviewKind::Envelope, {26, 27, 28, 29, 30, 31, 32, juno::envelopeTime}));
+    envelope->SetActionFunction([this](IControl*) {
+      const auto mode = static_cast<AlphaJuno*>(GetDelegate())->monitor.mode;
+      if (mode != juno::PlayMonitor::Scope)
+        tabs->SetValueFromUserInput(mode == juno::PlayMonitor::Filter ? .5 : 1.);
+    });
     filter = Add(new Preview(PreviewKind::Filter, {16, 17, 9}));
     chorus = Add(new Preview(PreviewKind::Chorus, {10, 34}));
     keys = Add(new Keys());
     InitPortraitControls();
     UpdateAvailability();
     Layout();
+    ui.SetDisplayTickFunc([this] {
+      if (++ticks % 2) return;
+      if (portrait && !monitorTabs->IsHidden()) {
+        auto& monitor = static_cast<AlphaJuno*>(GetDelegate())->monitor;
+        if (monitor.update()) envelope->SetDirty(false);
+        // Continuous animation can prevent iPlug's idle callback.
+        if (ticks % 12 == 0) OnGUIIdle();
+      } else if (!portrait) TickSoftFocusMonitor(&ui);
+    });
   }
 
   void Draw(IGraphics& g) override {
@@ -878,7 +939,7 @@ public:
     for (auto* item : std::initializer_list<IControl*>{
            title, brand, programCode, portraitTitle, heading, reset, portraitReset, zeroHint, portraitBrowser, compactBrowser,
            envelope, filter, chorus, octaveTitle, octaveDown, octaveUp, octaveValue, holdButton,
-           envelopeLink, envelopeArrow}) item->Hide(true);
+           monitorTabs}) item->Hide(true);
     if (portrait) {
       LayoutPortrait(IRECT(20, 51, width - 20, height - 34));
       ui.SetAllControlsDirty();
@@ -886,7 +947,7 @@ public:
     }
     openPicker = -1;
     keys->SetOctaves(2);
-    envelope->SetStrip(false);
+    envelope->SetPlay(false);
     const bool wide = width >= 620;
     const float inset = wide ? std::clamp(width * .072f, 44.f, 64.f) : 12.f;
     const float top = height >= 600 ? 48.f : 6.f;
@@ -1109,7 +1170,7 @@ private:
     auto body = canvas.GetReducedFromTop(151);
     if (mode == 1 && body.H() < 432) body.T -= 6;
     keys->SetOctaves(mode == 2 ? 2 : 1);
-    envelope->SetStrip(page == 0);
+    envelope->SetPlay(page == 0);
     const bool keyboardVisible = mode != 0;
     if (keyboardVisible) {
       const float height = mode == 2 ? std::min(310.f, body.H() - 50.f)
@@ -1148,12 +1209,11 @@ private:
       case 0: {
         Position(*portraitReset, headingRow.GetFromRight(38));
         Position(*zeroHint, headingRow.GetReducedFromRight(41).GetFromRight(76));
-        const float previewHeight = area.H() >= 225 ? 65.f : 44.f;
+        const float previewHeight = std::clamp(area.H() * .39f, 92.f, 208.f);
         const auto peek = area.GetFromBottom(previewHeight);
-        rules[2] = IRECT(peek.L, peek.T, peek.R, peek.T);
-        Position(*envelopeLink, peek.GetFromLeft(84).GetVPadded(-4));
-        Position(*envelopeArrow, peek.GetFromRight(33).GetVPadded(-4));
-        Position(*envelope, peek.GetReducedFromLeft(87).GetReducedFromRight(36).GetVPadded(-9));
+        monitorTabs->SetValue(static_cast<AlphaJuno*>(GetDelegate())->monitor.mode / 2.);
+        Position(*monitorTabs, peek.GetFromTop(38));
+        Position(*envelope, peek.GetReducedFromTop(43));
         const auto bank = area.GetReducedFromBottom(previewHeight + 7);
         for (int i = 0; i < int(std::size(playFaders)); ++i) {
           auto* fader = static_cast<Fader*>(controls[playFaders[i].id]);
@@ -1278,9 +1338,9 @@ private:
   IVButtonControl* octaveDown = nullptr;
   IVButtonControl* octaveUp = nullptr;
   IVButtonControl* holdButton = nullptr;
-  IVButtonControl* envelopeLink = nullptr;
-  IVButtonControl* envelopeArrow = nullptr;
+  PageTabs* monitorTabs = nullptr;
   IVButtonControl* portraitReset = nullptr;
+  unsigned ticks = 0;
   int page = 0, mode = 1;
   std::array<IControl*, juno::parameters.size()> controls{};
   ITextControl* title = nullptr;

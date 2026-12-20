@@ -1,0 +1,147 @@
+#pragma once
+#include "Voice.h"
+#include <atomic>
+#include <complex>
+
+namespace juno {
+// One fixed mailbox. Only the audio thread writes when requested, and only
+// the display thread reads a completed snapshot. Neither waits for the other.
+class PlayMonitor {
+public:
+  enum Mode { Env, Filter, Scope };
+  static constexpr int size = 4096, points = 320;
+  using Trace = std::array<float, points + 1>;
+  Mode mode = Env; // UI thread only
+  Trace trace{};
+  Voice::Cursors voices{};
+
+  void select(int value) {
+    if (value == mode || value < Env || value > Scope) return;
+    mode = Mode(value);
+    trace.fill(mode == Scope ? .5f : 0);
+    voices = {};
+  }
+
+  // Keep chord members distinguishable when their markers coincide, especially at sustain.
+  template <class Draw>
+  void forEachDot(Draw draw) const {
+    for (const auto& dot : voices) {
+      if (dot.segment < 0) continue;
+      int count = 0, index = 0;
+      for (const auto& other : voices) {
+        if (dot.segment != other.segment || std::abs(dot.level - other.level) > .01f ||
+            std::abs(dot.progress - other.progress) > .01f) continue;
+        if (&other < &dot) ++index;
+        ++count;
+      }
+      draw(dot, index, count);
+    }
+  }
+
+  void reset() noexcept {
+    history.fill(0);
+    head = 0;
+  }
+
+  void push(float sample) noexcept {
+    history[head] = sample;
+    head = (head + 1) % size;
+  }
+
+  void publish(const Voice& voice, double rate) noexcept {
+    const int request = state.load(std::memory_order_acquire);
+    if (request < 0) return;
+    if (request == Env) snapshot = voice.cursors();
+    else {
+      sampleRate = rate >= 8000 && rate <= maximumSampleRate ? rate : 48000;
+      std::copy(history.begin() + head, history.end(), samples.begin());
+      std::copy_n(history.begin(), head, samples.begin() + size - head);
+    }
+    state.store(ready - request, std::memory_order_release);
+  }
+
+  // Called only while a PLAY preview is visible. FFT and trigger detection
+  // run here, never in the render callback.
+  bool update() {
+    const int status = state.load(std::memory_order_acquire);
+    if (status >= 0) return false;
+    const bool fresh = status == ready - mode;
+    if (fresh) {
+      if (mode == Env) voices = snapshot;
+      else if (std::all_of(samples.begin(), samples.end(), [](float v) { return std::abs(v) < 1.e-6f; }))
+        trace.fill(mode == Scope ? .5f : 0);
+      else if (mode == Filter) spectrum();
+      else scope();
+    }
+    state.store(mode, std::memory_order_release);
+    return fresh;
+  }
+
+private:
+  static constexpr int ready = -2;
+  static_assert(std::atomic<int>::is_always_lock_free);
+  std::atomic<int> state{-1};
+  std::array<float, size> history{}, samples{};
+  int head = 0;
+  double sampleRate = 48000;
+  Voice::Cursors snapshot{};
+
+  void scope() {
+    // Anchor a 12 ms window at the last rising zero crossing that fits.
+    const int length = std::clamp(int(sampleRate * .012), 1, size / 2);
+    const int latest = size - length - 1;
+    int start = latest;
+    for (int i = latest; i > latest - length; --i) {
+      if (samples[i-1] <= 0 && samples[i] > 0) { start = i; break; }
+    }
+    float peak = .06f;
+    for (int i = 0; i <= length; ++i) peak = std::max(peak, std::abs(samples[start+i]));
+    for (int i = 0; i <= points; ++i)
+      trace[i] = .5f + .45f * samples[start + i * length / points] / peak;
+  }
+
+  void spectrum() {
+    using Complex = std::complex<float>;
+    std::array<Complex, size> bins;
+    // Hann window, bit-reversed input, then radix-2 FFT.
+    for (int i = 0, j = 0; i < size; ++i) {
+      bins[j] = samples[i] * (.5f - .5f * std::cos(float(2*pi*i/size)));
+      int bit = size / 2;
+      while (bit && (j & bit)) { j ^= bit; bit >>= 1; }
+      j ^= bit;
+    }
+    for (int span = 2; span <= size; span *= 2) {
+      const auto step = std::polar(1.f, float(-2*pi/span));
+      for (int base = 0; base < size; base += span) {
+        Complex phase{1, 0};
+        for (int k = 0; k < span/2; ++k) {
+          auto& a = bins[base+k];
+          auto& b = bins[base+k+span/2];
+          const auto v = b * phase;
+          b = a - v;
+          a += v;
+          phase *= step;
+        }
+      }
+    }
+    // Peak per logarithmic interval, aligned with the filter's 20 Hz–20 kHz axis.
+    int first = 1;
+    for (int i = 0; i <= points; ++i) {
+      const double bin = 20 * std::pow(1000., double(i)/points) * size / sampleRate;
+      const int last = int(bin);
+      float peak = 0;
+      if (last < size/2) {
+        // Interpolate below one bin per pixel. At higher frequencies keep
+        // every peak between adjacent pixels instead of skipping harmonics.
+        const float fraction = float(bin - last);
+        peak = (1 - fraction) * std::abs(bins[last]) + fraction * std::abs(bins[last+1]);
+      }
+      for (int k = first; k <= std::min(last, size/2); ++k)
+        peak = std::max(peak, std::abs(bins[k]));
+      first = last + 1;
+      const float db = 20 * std::log10(std::max(1.e-5f, peak * (4.f / size)));
+      trace[i] = std::clamp(1 + db / 90, 0.f, 1.f);
+    }
+  }
+};
+} // namespace juno

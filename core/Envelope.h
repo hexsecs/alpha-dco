@@ -108,6 +108,14 @@ public:
     return current;
   }
 
+  // Segment in the editor's T1, T2, T3, Hold, T4 order. Read on the audio thread.
+  struct Cursor { int segment = -1; float progress = 0, level = 0; };
+  Cursor cursor() const noexcept {
+    if (stage == Idle) return {};
+    if (stage == Sustain) return {3, .5f, float(current)};
+    return {stage == Release ? 4 : int(stage), float(progress), float(current)};
+  }
+
   bool finished() const noexcept { return stage == Idle; }
   double value() const noexcept { return current; }
 

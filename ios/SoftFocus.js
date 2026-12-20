@@ -200,6 +200,64 @@ const send = (type, id = 0, value = 0) => IPlugSendMsg({event: [type, id, value]
 const parameterId = hit => hit.id >= 0 ? hit.id : 35 - hit.id
 const parameterValue = id => id < 36 ? p[id] : offsets[id - 36]
 
+// The native display tick updates only the overlay, leaving fader gestures intact.
+let monitorMode = null, subscribed = -1, monitorData = []
+function softFocusPlay() {
+ if (monitorMode === null) return false
+ group('play-monitor')
+ ;['Envelope', 'Filter + FFT', 'Scope'].forEach((label, i) => {
+  const x = 508 + i * 100
+  mid(x + 50, 89, label, 14, 1, i === monitorMode ? C : M)
+  line(x, 106, x + 100, 106, i === monitorMode ? accent : fine, i === monitorMode ? 3 : 1)
+  hit(x, 58, 100, 50, 'monitor', i)
+ })
+ if (monitorMode === 0) {
+  graph(509, 135, 299, 202)
+  hit(508, 115, 301, 255, 'tab', 4)
+ } else if (monitorMode === 1) {
+  pos(448, 0)
+  response(Math.max(0, Math.min(127, p[16] + offsets[0])))
+  end()
+  hit(508, 115, 301, 255, 'tab', 2)
+ } else {
+  for (let i = 0; i <= 16; ++i) line(509+i*299/16, 135, 509+i*299/16, 337, light, .65)
+  for (let i = 0; i <= 4; ++i) line(509, 135+i*50.5, 808, 135+i*50.5, i===2 ? fine : light, .75)
+  mid(658, 358, '12 ms', 12, 1, M)
+ }
+ group('monitor-overlay')
+ add(monitorOverlay())
+ end(); end()
+ return true
+}
+
+function monitorOverlay() {
+ if (monitorMode === 0) {
+  const times = softFocusEnvelopeTimes()
+  if (!times) return ''
+  const x = [0], levels = [0, p[27]/127, p[29]/127, p[31]/127, p[31]/127, 0]
+  for (const time of times) x.push(x.at(-1) + time)
+  return monitorData.map(([i, progress, level, index, count]) => {
+   const dy = levels[i+1] - levels[i]
+   const t = dy ? Math.max(0, Math.min(1, (level-levels[i])/dy)) : progress
+   const center = 509 + 299 * (x[i] + times[i]*t) / x[5]
+   const cx = Math.max(509, Math.min(808-9*(count-1), center-4.5*(count-1))) + 9*index
+   return `<circle cx="${cx}" cy="${337-level*202}" r="${count === 1 ? 6 : 4.3}" fill="${accent}" stroke="${bg}" stroke-width="1.7"/>`
+  }).join('')
+ }
+ if (!monitorData.length) return ''
+ const fft = monitorMode === 1
+ const d = monitorData.map((v,i) => (i ? 'L' : 'M') +
+  ((fft ? 514 : 509) + (fft ? 289 : 299)*i/(monitorData.length-1)).toFixed(1) + ' ' +
+  (337 - 202*v/1000).toFixed(1)).join('')
+ return `<path d="${d}" fill="none" stroke="${fft ? accent : C}" stroke-width="1.6"/>`
+}
+window.softFocusMonitor = ([mode, data]) => {
+ if (mode !== subscribed) return
+ monitorData = data
+ const overlay = byId('monitor-overlay')
+ if (overlay) overlay.innerHTML = monitorOverlay()
+}
+
 let pendingPaint = false
 function paint() {
  if (pendingPaint) return
@@ -207,6 +265,11 @@ function paint() {
  requestAnimationFrame(() => {
   pendingPaint = false
   surface.innerHTML = render()
+  const next = !compact && !browsing && editor && !expanded && tab === 0 && menu < 0 && monitorMode !== null ? monitorMode : -1
+  if (next !== subscribed) {
+   subscribed = next
+   send(6, Math.max(0, next), Number(next >= 0))
+  }
   if (search) {
    search.hidden = !browsing || compact || confirmLoad || Boolean(picker)
    if (search.value !== query) search.value = query
@@ -265,6 +328,12 @@ function setFader(hit, x, y) {
 }
 
 function operate(hit) {
+ if (hit.action === 'monitor') {
+  monitorMode = hit.id
+  monitorData = []
+  paint()
+  return
+ }
  if (browsing || hit.action === 'browse') {
   if (hit.action === 'browse') releaseKeys()
   browseAction(hit.action === 'browse' ? 'open' : hit.action, hit.id)
@@ -387,7 +456,9 @@ window.softFocusSession = data => {
  refreshLibrary()
  paint()
 }
-window.softFocusPresentation = ([narrow, open]) => {
+window.softFocusPresentation = ([narrow, open, mode = 0]) => {
+ if (mode !== monitorMode) monitorData = []
+ monitorMode = mode
  compact = narrow
  if (open && !browsing) browseAction('open')
  paint()

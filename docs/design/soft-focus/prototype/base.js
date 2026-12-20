@@ -144,7 +144,7 @@ function macro(x,y,label,v,absolute=false){
  line(at,-13,at,13,v?'#ff6034':paper,2.2)
  end()
 }
-function response(){
+function response(cutoff=p[16]){
  group('frequency-response')
  pos(66,editor?135:95)
  let w=289, h=editor?202:93
@@ -158,7 +158,7 @@ function response(){
  ;[[20,'20 Hz','start'],[100,'100','middle'],[1000,'1k','middle'],[5000,'5k','middle'],[20000,'20k','end']].forEach(([f,l,a])=>txt(hz(f),h+21,l,editor?12:11.5,1,M,a,-.25))
  // Schematic response with a small resonance peak. Frequencies are illustrative.
 
- const peak=14+259*p[16]/127
+ const peak=14+259*cutoff/127
  function at(xx){
   let distance=xx-peak
   let highPass=(p[9]-1)*23*Math.pow(Math.max(0,1-xx/90),1.6)

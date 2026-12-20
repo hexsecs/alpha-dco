@@ -46,6 +46,7 @@ function fullEditor(i){
  hit(440,57,44,48,'reset',0)
  tallBank(65,419,[-1,-2,-3,-4],['Brilliance','Envelope|Time','Modulation|Rate','Modulation|Depth'])
  end()
+ if(typeof softFocusPlay==='function' && softFocusPlay())return
  group('env-preview');titleLine(508,301,'Envelope')
  path('M785 91L798 78M787 78H798V89',C,1.8)
  graph(509,135,299,202)

@@ -1,6 +1,7 @@
 #include "Voice.h"
 #include "PresetSession.h"
 #include "../ios/StandaloneMidi.h"
+#include "../ios/PlayMonitor.h"
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -706,10 +707,65 @@ void standaloneMidiTest() {
   CHECK(voice.tick() != 0);
 }
 
+void playMonitorTest() {
+  Voice voice;
+  voice.reset(48000);
+  PlayMonitor monitor;
+  CHECK(!monitor.update());
+  for (int i = 0; i < 6; ++i) voice.midi(0, 0x90, 60+i, 100);
+  advance(voice, 64);
+  monitor.publish(voice, 48000);
+  CHECK(monitor.update());
+  for (const auto& dot : monitor.voices) CHECK(dot.segment == 0 && dot.level > 0);
+  advance(voice, 100000);
+  monitor.publish(voice, 48000);
+  CHECK(monitor.update());
+  for (const auto& dot : monitor.voices) CHECK(dot.segment == 3);
+  int dots = 0;
+  monitor.forEachDot([&](const auto&, int index, int count) {
+    CHECK(index == dots && count == 6);
+    ++dots;
+  });
+  CHECK(dots == 6);
+  voice.midi(0, 0x80, 60, 0);
+  advance(voice, 1000);
+  monitor.publish(voice, 48000);
+  CHECK(monitor.update());
+  CHECK(monitor.voices[0].segment == 4);
+  advance(voice, 300000);
+  monitor.publish(voice, 48000);
+  CHECK(monitor.update() && monitor.voices[0].segment == -1);
+
+  for (double rate : {44100., 48000., 96000.}) {
+    monitor.select(PlayMonitor::Filter);
+    monitor.publish(voice, rate);
+    CHECK(!monitor.update()); // Discard the previous mode's in-flight frame.
+    for (int i = 0; i < PlayMonitor::size; ++i)
+      monitor.push(float(.5 * std::sin(2 * pi * 1000 * i / rate)));
+    monitor.publish(voice, rate);
+    CHECK(monitor.update());
+    auto peak = std::max_element(monitor.trace.begin(), monitor.trace.end());
+    const double hz = 20 * std::pow(1000., double(peak - monitor.trace.begin()) / PlayMonitor::points);
+    CHECK(std::abs(hz - 1000) < 35 && *peak > .90 && *peak < .95);
+    monitor.select(PlayMonitor::Scope);
+    monitor.publish(voice, rate);
+    CHECK(!monitor.update());
+    monitor.publish(voice, rate);
+    CHECK(monitor.update());
+    CHECK(monitor.trace.front() >= .5f && monitor.trace.front() < .58f);
+    CHECK(*std::max_element(monitor.trace.begin(), monitor.trace.end()) > .93f);
+    monitor.reset();
+    monitor.publish(voice, rate);
+    CHECK(monitor.update());
+    for (float v : monitor.trace) CHECK(v == .5f);
+  }
+}
+
 int main(int argc, char** argv) {
   if (argc != 2) return 2;
   const std::string_view test(argv[1]);
-  if (test == "patch") patchTest();
+  if (test == "play-monitor") playMonitorTest();
+  else if (test == "patch") patchTest();
   else if (test == "preset-session") presetSessionTest();
   else if (test == "midi") midiTest();
   else if (test == "render") renderTest();

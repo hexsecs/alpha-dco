@@ -39,6 +39,7 @@ AlphaJuno::AlphaJuno(const InstanceInfo& info)
 AlphaJuno::~AlphaJuno() { CloseWindow(); }
 
 void AlphaJuno::OnReset() {
+  monitor.reset();
   voice.reset(GetSampleRate());
   preview.reset(GetSampleRate());
   previewFrames = 0;
@@ -139,12 +140,14 @@ void AlphaJuno::ProcessBlock(sample**, sample** outputs, int frames) {
       stereo.right = std::clamp(stereo.right + gain * audition.right, -1.0, 1.0);
       --previewFrames;
     }
+    monitor.push(float(.5 * (stereo.left + stereo.right)));
     if (channels == 1) outputs[0][i] = static_cast<sample>(.5 * (stereo.left + stereo.right));
     else if (channels >= 2) {
       outputs[0][i] = static_cast<sample>(stereo.left);
       outputs[1][i] = static_cast<sample>(stereo.right);
     }
   }
+  monitor.publish(voice, GetSampleRate());
 }
 
 bool AlphaJuno::SerializeState(IByteChunk& chunk) const {

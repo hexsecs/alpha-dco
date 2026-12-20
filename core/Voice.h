@@ -13,6 +13,13 @@ public:
   bool midi(int frame, int status, int key, int velocity) noexcept;
   double tick() noexcept;
   StereoSample tickStereo() noexcept;
+  using Cursors = std::array<Envelope::Cursor, 6>;
+  Cursors cursors() const noexcept {
+    Cursors result{};
+    for (size_t i = 0; i < notes.size(); ++i)
+      if (notes[i].age) result[i] = notes[i].envelope.cursor();
+    return result;
+  }
 private:
   struct Event { int frame, status, key, velocity; };
   struct Note {
