@@ -193,13 +193,21 @@ for (const wide of [true, false]) {
   assert.match(surface.innerHTML, /id="full-graph"/)
   assert.doesNotMatch(surface.innerHTML, /keyboard-C3-C5|NaN/)
   messages.length = 0
-  click(160, 310)
+  click(50, 310)
+  assert.equal(evaluate('graphExpanded'), true)
   assert.equal(messages.length, 0, 'No hidden key or fader hits')
   click(788, 32)
   assert.equal(evaluate('graphExpanded'), false)
   assert.equal(evaluate('tab'), page)
   assert.equal(evaluate('editor'), wide)
   assert.equal(surface.innerHTML.includes('keyboard-C3-C5'), !wide)
+  click(page === 3 ? 540 : 200, wide ? 225 : 120)
+  assert.match(surface.innerHTML, /id="full-graph"/)
+  click(420, 200)
+  assert.equal(evaluate('graphExpanded'), false)
+  assert.equal(evaluate('tab'), page)
+  assert.equal(evaluate('editor'), wide)
+  assert.equal(messages.length, 0, 'Graph taps do not send notes or edit parameters')
  }
 }
 

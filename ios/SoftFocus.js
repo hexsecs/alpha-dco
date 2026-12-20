@@ -215,9 +215,14 @@ function graphSizeButton(x, y) {
 function panelGraphButton() {
  if (monitorMode === null) return
  const y = editor ? 83 : 74
- if (tab === 2) graphSizeButton(149, y)
- if (tab === 3) graphSizeButton(editor ? 520 : 562, y)
- if (tab === 4) graphSizeButton(191, y)
+ if (tab === 2 || tab === 4) {
+  graphSizeButton(tab === 2 ? 149 : 191, y)
+  hit(65, editor ? 110 : 95, 294, editor ? 258 : 119, 'graph-size', 0)
+ } else if (tab === 3) {
+  graphSizeButton(editor ? 520 : 562, y)
+  if (editor) hit(420, 136, 246, 200, 'graph-size', 0)
+  else hit(461, 95, 347, 48, 'graph-size', 0)
+ }
 }
 
 function fullGraph() {
@@ -237,6 +242,7 @@ function fullGraph() {
   }
   if (tab === 4) graph(66, 79, 742, 258)
  }
+ hit(65, 64, 744, 302, 'graph-size', 0)
  end()
  add('</svg>')
  return s

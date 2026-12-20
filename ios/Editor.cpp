@@ -849,8 +849,16 @@ public:
     SetActionFunction(action);
   }
 
+  void SetGraphBounds(const IRECT& bounds) { graphBounds = bounds; }
+
+  // Route plot taps through the button so they never start parameter edits.
+  bool IsHit(float x, float y) const override {
+    return IControl::IsHit(x, y) || graphBounds.Contains(x, y);
+  }
+
   void SetExpanded(bool value) {
     expanded = value;
+    graphBounds = IRECT();
     SetAccessibleLabel(value ? "Exit full screen graph" : "Full screen graph");
   }
 
@@ -868,6 +876,7 @@ public:
 
 private:
   bool expanded = false;
+  IRECT graphBounds;
 };
 
 class Editor final : public IControl {
@@ -1007,6 +1016,10 @@ public:
     graphSize->SetExpanded(graphExpanded);
     if (portrait) {
       LayoutPortrait(IRECT(20, 51, width - 20, height - 34));
+      if (!graphSize->IsHidden() && (page != 0 || graphExpanded)) {
+        auto* graph = page == 2 ? filter : page == 3 ? chorus : envelope;
+        graphSize->SetGraphBounds(graph->GetRECT());
+      }
       ui.SetAllControlsDirty();
       return;
     }
@@ -1228,6 +1241,7 @@ private:
     rules.fill(IRECT());
     const float width = canvas.W();
     envelope->SetPlay(page == 0);
+    if (graphExpanded) envelope->SetIgnoreMouse(true);
     if (graphExpanded) {
       keys->Hide(true);
       tabs->Hide(true);
