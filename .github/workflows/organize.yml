@@ -1,0 +1,47 @@
+name: Organize the initial instrument backlog
+on:
+  push:
+    branches: [iphone-first-voice]
+    paths: [.github/workflows/organize.yml]
+permissions:
+  issues: write
+jobs:
+  milestones:
+    if: github.repository == 'hexsecs/alpha-juno-vst'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Group the initial 17 issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          def api(path, method='GET', **fields):
+              req = urllib.request.Request('https://api.github.com/repos/hexsecs/alpha-juno-vst/' + path,
+                  data=json.dumps(fields).encode() if fields else None, method=method,
+                  headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Content-Type':'application/json'})
+              with urllib.request.urlopen(req) as response:
+                  return json.load(response)
+          existing = {m['title']: m['number'] for m in api('milestones?state=all')}
+          groups = [
+              ('0.1','Playable iPhone build',[1,2,3,4,5]),
+              ('0.2','Six-voice engine',[7,8,9]),
+              ('0.3','Full iPhone editor',[10,11]),
+              ('0.4','Preset management',[12]),
+              ('0.5','Hardware comparison',[6,13]),
+              ('0.6','iPad and Mac standalone',[14]),
+              ('0.7','Desktop VST3',[15]),
+              ('0.8','Maschine+',[16]),
+              ('1.0','Release qualification',[17])]
+          for version, name, numbers in groups:
+              title = 'v' + version + ' · ' + name
+              if title not in existing:
+                  existing[title] = api('milestones','POST',title=title)['number']
+              for number in numbers:
+                  path = f'issues/{number}'
+                  issue = api(path)
+                  if not issue['title'].startswith('[v'+version+'] ') or issue['milestone']:
+                      continue
+                  updated = api(path,'PATCH',milestone=existing[title])
+                  print(number, updated['milestone']['title'])
+          PY
