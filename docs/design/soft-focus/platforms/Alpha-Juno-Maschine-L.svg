@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="272" viewBox="0 0 480 272" fill="none"><title>A01 Soft Focus · Knobs 1–4</title>
+<rect x="0" y="0" width="480" height="272" rx="0" fill="#f3f2eb" stroke="none" stroke-width="1"/>
+<g id="display-1">
+<rect x="0" y="0" width="480" height="272" rx="0" fill="#181c20" stroke="none" stroke-width="1"/>
+<rect x="0" y="0" width="480" height="32" rx="0" fill="#30353b" stroke="none" stroke-width="1"/>
+<rect x="240" y="0" width="120" height="32" rx="0" fill="#f4f6f7" stroke="none" stroke-width="1"/>
+<text x="60" y="21" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-size="13" font-weight="700" fill="#b3bbc2" text-anchor="middle" letter-spacing="0.45" style="font-variant-numeric:tabular-nums">MASTER</text>
+<text x="180" y="21" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-size="13" font-weight="700" fill="#b3bbc2" text-anchor="middle" letter-spacing="0.45" style="font-variant-numeric:tabular-nums">GROUP</text>
+<text x="300" y="21" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-size="13" font-weight="700" fill="#181c20" text-anchor="middle" letter-spacing="0.45" style="font-variant-numeric:tabular-nums">SOUND</text>
+<path d="M120 0 L120 32" fill="none" stroke="#181c20" stroke-width="1" stroke-linecap="butt" stroke-linejoin="round" />
+<path d="M360 0 L360 32" fill="none" stroke="#181c20" stroke-width="1" stroke-linecap="butt" stroke-linejoin="round" />
+<rect x="15" y="51" width="38" height="28" rx="1" fill="#ff693d" stroke="none" stroke-width="1"/>
+<text x="34" y="71" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-size="15" font-weight="700" fill="#181c20" text-anchor="middle" letter-spacing="0" style="font-variant-numeric:tabular-nums">S1</text>
+<text x="66" y="73" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-size="23" font-weight="700" fill="#f4f6f7" text-anchor="start" letter-spacing="-0.6" style="font-variant-numeric:tabular-nums">A01   Soft Focus</text>
+<text x="464" y="71" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-size="13" font-weight="700" fill="#b3bbc2" text-anchor="end" letter-spacing="0.8" style="font-variant-numeric:tabular-nums">VST3</text>
+<rect x="0" y="97" width="480" height="26" rx="0" fill="#30353b" stroke="none" stroke-width="1"/>
+<text x="240" y="115" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-size="12" font-weight="700" fill="#f4f6f7" text-anchor="middle" letter-spacing="1.15" style="font-variant-numeric:tabular-nums">FILTER  /  OSCILLATOR</text>
+<text x="60" y="151" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-size="15" font-weight="700" fill="#f4f6f7" text-anchor="middle" letter-spacing="-0.2" style="font-variant-numeric:tabular-nums">Cutoff</text>
+<path d="M39.49390334559013 219.50609665440987 A29 29 0 1 1 80.50609665440989 219.50609665440987" fill="none" stroke="#42484e" stroke-width="4" stroke-linecap="butt" stroke-linejoin="round" />
+<path d="M39.49390334559013 219.50609665440987 A29 29 0 0 1 76.66634740155527 175.26747244201175" fill="none" stroke="#ff693d" stroke-width="4" stroke-linecap="butt" stroke-linejoin="round" />
+<text x="60" y="206" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-size="19" font-weight="700" fill="#f4f6f7" text-anchor="middle" letter-spacing="-0.4" style="font-variant-numeric:tabular-nums">80</text>
+<text x="60" y="254" font-family="DM Mono, Menlo, monospace" font-size="13" font-weight="400" fill="#b3bbc2" text-anchor="middle" letter-spacing="-0.35" style="font-variant-numeric:tabular-nums">01</text>
+<path d="M120 131 L120 261" fill="none" stroke="#373c41" stroke-width="1" stroke-linecap="butt" stroke-linejoin="round" />
+<text x="180" y="151" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-size="15" font-weight="700" fill="#f4f6f7" text-anchor="middle" letter-spacing="-0.2" style="font-variant-numeric:tabular-nums">Resonance</text>
+<path d="M159.49390334559013 219.50609665440987 A29 29 0 1 1 200.50609665440987 219.50609665440987" fill="none" stroke="#42484e" stroke-width="4" stroke-linecap="butt" stroke-linejoin="round" />
+<path d="M159.49390334559013 219.50609665440987 A29 29 0 0 1 154.22626273457118 185.7066006088493" fill="none" stroke="#ff693d" stroke-width="4" stroke-linecap="butt" stroke-linejoin="round" />
+<text x="180" y="206" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-size="19" font-weight="700" fill="#f4f6f7" text-anchor="middle" letter-spacing="-0.4" style="font-variant-numeric:tabular-nums">34</text>
+<text x="180" y="254" font-family="DM Mono, Menlo, monospace" font-size="13" font-weight="400" fill="#b3bbc2" text-anchor="middle" letter-spacing="-0.35" style="font-variant-numeric:tabular-nums">02</text>
+<path d="M240 131 L240 261" fill="none" stroke="#373c41" stroke-width="1" stroke-linecap="butt" stroke-linejoin="round" />
+<text x="300" y="151" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-size="15" font-weight="700" fill="#f4f6f7" text-anchor="middle" letter-spacing="-0.2" style="font-variant-numeric:tabular-nums">PWM</text>
+<path d="M279.4939033455901 219.50609665440987 A29 29 0 1 1 320.5060966544099 219.50609665440987" fill="none" stroke="#42484e" stroke-width="4" stroke-linecap="butt" stroke-linejoin="round" />
+<path d="M279.4939033455901 219.50609665440987 A29 29 0 0 1 294.1226808125657 170.60181133999887" fill="none" stroke="#ff693d" stroke-width="4" stroke-linecap="butt" stroke-linejoin="round" />
+<text x="300" y="206" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-size="19" font-weight="700" fill="#f4f6f7" text-anchor="middle" letter-spacing="-0.4" style="font-variant-numeric:tabular-nums">58</text>
+<text x="300" y="254" font-family="DM Mono, Menlo, monospace" font-size="13" font-weight="400" fill="#b3bbc2" text-anchor="middle" letter-spacing="-0.35" style="font-variant-numeric:tabular-nums">03</text>
+<path d="M360 131 L360 261" fill="none" stroke="#373c41" stroke-width="1" stroke-linecap="butt" stroke-linejoin="round" />
+<text x="420" y="151" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-size="15" font-weight="700" fill="#f4f6f7" text-anchor="middle" letter-spacing="-0.2" style="font-variant-numeric:tabular-nums">Env Amt</text>
+<path d="M399.4939033455901 219.50609665440987 A29 29 0 1 1 440.5060966544099 219.50609665440987" fill="none" stroke="#42484e" stroke-width="4" stroke-linecap="butt" stroke-linejoin="round" />
+<path d="M399.4939033455901 219.50609665440987 A29 29 0 0 1 428.99559901796846 171.4304661209529" fill="none" stroke="#ff693d" stroke-width="4" stroke-linecap="butt" stroke-linejoin="round" />
+<text x="420" y="206" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-size="19" font-weight="700" fill="#f4f6f7" text-anchor="middle" letter-spacing="-0.4" style="font-variant-numeric:tabular-nums">72</text>
+<text x="420" y="254" font-family="DM Mono, Menlo, monospace" font-size="13" font-weight="400" fill="#b3bbc2" text-anchor="middle" letter-spacing="-0.35" style="font-variant-numeric:tabular-nums">04</text>
+</g>
+</svg>

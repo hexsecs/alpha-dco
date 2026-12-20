@@ -1,6 +1,14 @@
 # Alpha Juno interface designs
 
-These are editable SVG mockups, not screenshots of a working instrument. iPhone remains the first implementation target. The iOS images show standalone layouts; the AUv3 editor must adapt to the host's available area and should not include a device status bar.
+## Current prototype
+
+Start with [Soft Focus](soft-focus/README.md) for the five-page iPhone landscape editor, preset browser, keyboard layouts, and companion designs. [Download the offline HTML](soft-focus/Alpha-Juno-Presets.html?raw=1) to audition the 16 example sounds or [open the linked PDF](soft-focus/Alpha-Juno-Presets.pdf) for a visual walkthrough.
+
+[![Soft Focus preset browser](soft-focus/presets/Presets.png)](soft-focus/README.md)
+
+## Original interaction references
+
+These editable sketches establish the first iPhone layout and the other platform targets. The iOS images show standalone apps. The AUv3 editor should fit the host’s available space and omit the device status bar.
 
 | Target | Artboard | Intent |
 | --- | --- | --- |

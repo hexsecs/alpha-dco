@@ -14,7 +14,7 @@ An independent virtual instrument project inspired by the Roland Alpha Juno-1 (J
 
 See the [platform build and validation plan](docs/platform-targets.md).
 
-See the [interface mockups and design research](docs/design/README.md).
+Explore the [Soft Focus interface prototype](docs/design/soft-focus/README.md) or the [original mockups and design research](docs/design/README.md).
 
 ## Initial scope
 
