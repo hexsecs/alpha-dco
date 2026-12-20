@@ -23,7 +23,6 @@ def check(app):
     main = scenes["UIWindowSceneSessionRoleApplication"][0]["UISceneStoryboardFile"]
     for name in (main, info["UILaunchStoryboardName"]):
         require((app / (name + ".storyboardc")).exists(), name)
-    require((app / "Roboto-Regular.ttf").is_file(), "font")
     inspect(app / "Frameworks/AlphaJunoAU.framework", bundle + ".AUv3Framework")
     ext = app / "PlugIns/AlphaJunoAppExtension.appex"
     extension = inspect(ext, bundle + ".AUv3")["NSExtension"]
@@ -31,6 +30,9 @@ def check(app):
     storyboard = extension["NSExtensionMainStoryboard"] + ".storyboardc"
     for directory in (app, ext):
         require((directory / storyboard).exists(), f"{storyboard} in {directory}")
+        for asset in ("Inter_400Regular.ttf", "Inter_700Bold.ttf", "DMMono_400Regular.ttf",
+                      "Inter-OFL.txt", "DM-Mono-OFL.txt", "SoftFocus.html"):
+            require((directory / asset).is_file(), f"{asset} in {directory}")
     component, = extension["NSExtensionAttributes"]["AudioComponents"]
     for field, expected in dict(type="aumu", subtype="Aj01", manufacturer="HxSc",
                                 factoryFunction="IPlugAUViewController_vAlphaJuno", version=256).items():

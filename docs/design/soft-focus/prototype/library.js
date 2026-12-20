@@ -22,7 +22,7 @@ const sounds=catalog.map(([name,type,desc,attack,cut,res,rate,release,pulse,saw,
 })
 let stars=new Set([0,3,6,9,14]),recent=[0],loaded=0,selected=0,collection=0,kind=0,query='',first=0,browsing=true,browseKeys=false,picker='',confirmLoad=false,playing=-1,soundError=false,homeMode=null
 const types=['All types','Pad','Bass','Lead','Keys','Brass','Strings'],groups=['All presets','Favorites','Recent','Bank A','Bank B']
-const nameSize=t=>Math.min(19,177/t.length)
+function nameSize(t){return Math.min(19,177/t.length)}
 function dirty(){return p.some((v,i)=>v!==sounds[loaded].patch[i])||offsets.some((v,i)=>v!==sounds[loaded].mods[i])}
 function savedPrefs(){
  try{let d=JSON.parse(localStorage.getItem('aj-preset-browser-v1'))
@@ -79,7 +79,7 @@ function bsHeader(){
  box(224,11,200,34,'#e7e6de',4)
  dot(241,26,5.5,'none',M,1.6);line(245,30,249,34,M,1.7,true)
  if(typeof document==='undefined'&&!query)txt(259,33,'Search presets',14,0,M,'start',-.3)
- else if(query){if(typeof document==='undefined')txt(259,33,query.slice(0,17).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),14,0,C,'start',-.3);path('M400 24L408 32M408 24L400 32',M,1.6);hit(386,2,40,52,'clear',0)}
+ else if(query){if(typeof document==='undefined')txt(259,33,query.slice(0,17),14,0,C,'start',-.3);path('M400 24L408 32M408 24L400 32',M,1.6);hit(386,2,40,52,'clear',0)}
  hit(222,2,query?164:204,52,'search',0)
  txt(448,33,types[kind],14,1,kind?C:M,'start',-.35);chev(529,28,'down',4.5,M,1.6)
  hit(431,2,117,52,'types',0)

@@ -2,14 +2,15 @@ const C='#242622', M='#555954', bg='#f3f2eb', paper='#fffef8', muted='#e6e5dd', 
 let s='', outputs=[]
 const add=v=>{s+=v+'\n'}
 function start(W,H,Z,title,color=bg){
-s='';add(`<svg xmlns="http://www.w3.org/2000/svg" width="${W*Z}" height="${H*Z}" viewBox="0 0 ${W} ${H}" fill="none"><title>${title}</title>`)
+s='';add(`<svg xmlns="http://www.w3.org/2000/svg" width="${W*Z}" height="${H*Z}" viewBox="0 0 ${W} ${H}" fill="none"><title>${xmlText(title)}</title>`)
 box(0,0,W,H,color)
 }
 function box(x,y,w,h,color,r=0,edge='none',th=1){add(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${color}" stroke="${edge}" stroke-width="${th}"/>`)}
 function dot(x,y,r,color,edge='none',th=1){add(`<circle cx="${x}" cy="${y}" r="${r}" fill="${color}" stroke="${edge}" stroke-width="${th}"/>`)}
 function path(d,color=C,th=1,fill='none',cap='round',etc=''){add(`<path d="${d}" fill="${fill}" stroke="${color}" stroke-width="${th}" stroke-linecap="${cap}" stroke-linejoin="round" ${etc}/>`)}
 function line(x,y,xx,yy,col=fine,w=1,round=false){path(`M${x} ${y} L${xx} ${yy}`,col,w,'none',round?'round':'butt')}
-function txt(x,y,t,size=14,b=1,col=C,align='start',track=0,font=sans){add(`<text x="${x}" y="${y}" font-family="${font}" font-size="${size}" font-weight="${b?700:400}" fill="${col}" text-anchor="${align}" letter-spacing="${track}" style="font-variant-numeric:tabular-nums">${t}</text>`)}
+function xmlText(value){return String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')}
+function txt(x,y,t,size=14,b=1,col=C,align='start',track=0,font=sans){add(`<text x="${x}" y="${y}" font-family="${font}" font-size="${size}" font-weight="${b?700:400}" fill="${col}" text-anchor="${align}" letter-spacing="${track}" style="font-variant-numeric:tabular-nums">${xmlText(t)}</text>`)}
 function mid(x,y,t,size,b=1,col=C,track=0){txt(x,y,t,size,b,col,'middle',track)}
 function num(x,y,t,size=15,col=C,align='middle'){txt(x,y,t,size,0,col,align,-.35,mono)}
 function group(title){add(`<g id="${title}">`)}
@@ -40,7 +41,9 @@ line(x-hw+(big?3:2),cy,x+hw-(big?3:2),cy,big&&v?'#ff6034':paper,big?2.5:1.6)
 }
 function graph(x,y,w,h,small=false){
 pos(x,y)
-let X=[0];for(let t of [p[26],p[28],p[30],52,p[32]])X.push(X.at(-1)+Math.max(20,t));X=X.map(a=>a/X.at(-1)*w);const Y=[0,p[27],p[29],p[31],p[31],0].map(a=>h*(1-a/127))
+const duration = (typeof softFocusEnvelopeTimes === 'function' && softFocusEnvelopeTimes()) ||
+ [p[26],p[28],p[30],52,p[32]].map(t=>Math.max(20,t))
+let X=[0];for(let t of duration)X.push(X.at(-1)+t);X=X.map(a=>a/X.at(-1)*w);const Y=[0,p[27],p[29],p[31],p[31],0].map(a=>h*(1-a/127))
 for(let i=0;i<=4;i++)line(0,i*h/4,w,i*h/4,i==4?fine:light,.75)
 for(let i=0;i<=(small?8:16);i++){let xx=w*i/(small?8:16);line(xx,0,xx,h,light,.65)}
 if(!small){

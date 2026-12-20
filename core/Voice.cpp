@@ -3,35 +3,39 @@
 
 namespace juno {
 void Voice::panic() noexcept {
-  held = 0;
-  gain = targetGain = phase = filter = 0;
+  notes = {};
+  channels = {};
+  age = 0;
+  stereoChorus.clear();
 }
 
 void Voice::reset(double sampleRate) noexcept {
   panic();
   cursor = 0;
   count = first = 0;
-  rate = sampleRate >= 8000 && sampleRate <= 384000 ? sampleRate : 48000;
+  rate = sampleRate >= 8000 && sampleRate <= maximumSampleRate ? sampleRate : 48000;
+  sampleSeconds = 1 / rate;
   smoothing = 1 - std::exp(-1 / (0.004 * rate));
-  control = -1;
-  setCutoff(parameters[cutoff].initial);
-  coefficient = target;
+  tailDecay = std::exp(-1 / (0.001 * rate));
+  pwmPhase = 0;
+  noiseState = 1;
+  stereoChorus.reset(rate, patch.get(chorus) != 0);
+  updateSettings();
+  highPass = highPassTarget;
+  highPassMix = patch.get(hpf) ? 1 : 0;
+  filterDamping = dampingTarget;
 }
 
 void Voice::setCutoff(int value) noexcept {
-  value = std::clamp(value, 0, 127);
-  if (value == control) return;
-  control = value;
-  const double hz = std::min(0.45 * rate, 32 * std::exp2(value / 14.0));
-  target = 1 - std::exp(-6.283185307179586 * hz / rate);
+  setParameter(cutoff, std::clamp(value, 0, 127));
 }
 
 bool Voice::midi(int frame, int status, int key, int velocity) noexcept {
   if (status < 128 || status > 255 || key < 0 || key > 127 ||
       velocity < 0 || velocity > 127) return false;
-  status &= 0xf0;
-  if (status != 0x80 && status != 0x90 &&
-      !(status == 0xb0 && (key == 120 || key == 123))) return false;
+  const int type = status & 0xf0;
+  if (type != 0x80 && type != 0x90 && type != 0xe0 && type != 0xa0 && type != 0xd0 &&
+      !(type == 0xb0 && (key == 64 || key == 120 || key == 123))) return false;
   // Recover safely if a flood would otherwise drop a note-off.
   if (count == queue.size()) {
     count = first = 0;
@@ -57,40 +61,301 @@ bool Voice::midi(int frame, int status, int key, int velocity) noexcept {
   return true;
 }
 
+void Voice::setParameter(ParameterId id, int value) noexcept {
+  Patch next = patch;
+  if (next.set(id, value)) setPatch(next);
+}
+
+void Voice::setPatch(const Patch& values) noexcept {
+  if (patch == values) return;
+  const bool pitchChanged = patch.get(dcoRange) != values.get(dcoRange) ||
+                            patch.get(bendRange) != values.get(bendRange);
+  const bool followChanged = patch.get(envelopeKeyFollow) != values.get(envelopeKeyFollow);
+  patch = values;
+  updateSettings();
+  if (pitchChanged || followChanged) {
+    for (auto& note : notes) {
+      if (!note.age) continue;
+      if (pitchChanged) updatePitch(note);
+      if (followChanged) note.keyRate = envelopeKeyRate(note.key, patch.get(envelopeKeyFollow));
+    }
+  }
+}
+
+void Voice::updateSettings() noexcept {
+  envelopeShape = {{envelopeTimeSeconds(patch.get(t1)), envelopeTimeSeconds(patch.get(t2)),
+                    envelopeTimeSeconds(patch.get(t3)), envelopeTimeSeconds(patch.get(t4))},
+                   {patch.get(l1) / 127.0, patch.get(l2) / 127.0, patch.get(l3) / 127.0}};
+  timeScale = envelopeTimeScale(patch.get(envelopeTime));
+  lfoStep = .1 * std::exp2(patch.effectiveLfoRate() / 16.0) * sampleSeconds;
+  lfoDelaySeconds = envelopeTimeSeconds(patch.get(lfoDelay));
+  pitchLfoRange = 2 * patch.effectiveLfoDepth(dcoLfoDepth) / 127.0;
+  pitchEnvelopeRange = 12 * patch.get(dcoEnvelopeDepth) / 127.0;
+  pitchPressureRange = 2 * patch.get(dcoAftertouch) / 127.0;
+
+  pwmStep = patch.get(pwmRate) ? .1 * std::exp2((patch.get(pwmRate) - 1) / 20.0) * sampleSeconds : 0;
+  stereoChorus.setRate(patch.get(chorusRate));
+  constexpr double highPassHz[]{70, 70, 140, 280};
+  highPassTarget = 1 - std::exp(-2 * pi * highPassHz[patch.get(hpf)] * sampleSeconds);
+  const double normalizedResonance = patch.get(resonance) / 127.0;
+  dampingTarget = 1 / (.7071067812 + 5.2928932188 * normalizedResonance * normalizedResonance);
+  baseCutoff = patch.effectiveCutoff();
+  filterLfoRange = 32 * patch.effectiveLfoDepth(vcfLfoDepth) / 127.0;
+  filterEnvRange = 63 * patch.get(vcfEnvelopeDepth) / 127.0;
+  filterKeyRange = 14 * patch.get(vcfKeyFollow) / (12.0 * 127);
+  filterPressureRange = 48 * patch.get(vcfAftertouch) / 127.0;
+  ampLevel = patch.get(vcaLevel) / 127.0;
+  ampPressureRange = .5 * patch.get(vcaAftertouch) / 127.0;
+}
+
+void Voice::updatePitch(Note& note) noexcept {
+  const int bend = channels[note.channel].bend - 8192;
+  const double semitones = patch.get(bendRange) * bend / (bend < 0 ? 8192.0 : 8191.0);
+  const double key = note.key + 12 * (1 - patch.get(dcoRange)) + semitones;
+  note.step = 440 * std::exp2((key - 69) / 12) / rate;
+}
+
+void Voice::noteOn(int channel, int key, int velocity) noexcept {
+  Note* slot = nullptr;
+  for (auto& note : notes) {
+    if (note.age && note.channel == channel && note.key == key) {
+      // Each channel/key owns one slot. Repeats retrigger its gain without stacking.
+      slot = &note;
+      break;
+    }
+    // Empty slots precede release tails, then pedal-held voices, then held keys.
+    const auto rank = [](const Note& n) {
+      return !n.age ? 0 : n.held ? 3 : n.sustained ? 2 : 1;
+    };
+    if (!slot || rank(note) < rank(*slot) ||
+        (rank(note) == rank(*slot) && note.age < slot->age)) slot = &note;
+  }
+  const double tail = slot->output + slot->tail;
+  const bool repeat = slot->age && slot->channel == channel && slot->key == key;
+  const double envelopeStart = repeat ? slot->envelope.value() : 0;
+  *slot = {};
+  slot->tail = tail;
+  slot->channel = channel;
+  slot->key = key;
+  slot->held = true;
+  slot->age = ++age;
+  slot->velocity = velocity / 127.0;
+  slot->keyRate = envelopeKeyRate(key, patch.get(envelopeKeyFollow));
+  slot->envelope.trigger(envelopeStart);
+  slot->filterCutoff = std::clamp(baseCutoff + filterKeyRange * (key - 60), 0.0, 127.0);
+  updatePitch(*slot);
+}
+
 void Voice::apply(Event e) noexcept {
-  if (e.status == 0xb0) {
-    held = 0;
-    targetGain = 0;
-    if (e.key == 120) panic();
+  const int channel = e.status & 15;
+  const int type = e.status & 0xf0;
+  auto& state = channels[channel];
+
+  if (type == 0x90 && e.velocity) {
+    noteOn(channel, e.key, e.velocity);
     return;
   }
-  auto end = keys.begin() + held;
-  held = static_cast<size_t>(std::remove(keys.begin(), end, e.key) - keys.begin());
-  if (e.status == 0x90 && e.velocity > 0) {
-    keys[held++] = e.key;
-    velocities[e.key] = e.velocity;
+  if (type == 0xd0) state.pressure = e.key;
+  if (type == 0xe0) state.bend = e.key | (e.velocity << 7);
+  if (type == 0xb0 && e.key == 64) state.sustain = e.velocity >= 64;
+
+  for (auto& note : notes) {
+    if (!note.age || note.channel != channel) continue;
+    if (type == 0xe0) {
+      updatePitch(note);
+    } else if (type == 0xa0 || type == 0xd0) {
+      if (type == 0xd0) note.pressure = 0;
+      else if (note.key == e.key) note.pressure = e.velocity;
+    } else if (type == 0xb0 && e.key == 64) {
+      if (!state.sustain) note.sustained = false;
+    } else if (type == 0xb0 && e.key == 120) {
+      note = {};
+    } else if (note.held && (type == 0xb0 || note.key == e.key)) {
+      note.held = false;
+      note.sustained = state.sustain;
+    }
   }
-  if (!held) { targetGain = 0; return; }
-  const int key = keys[held-1];
-  step = std::min(0.45, 440 * std::exp2((key-69) / 12.0) / rate);
-  targetGain = 0.35 * velocities[key] / 127.0;
+  if (type == 0xb0 && e.key == 120 &&
+      std::none_of(notes.begin(), notes.end(), [](const Note& n) { return n.age; }))
+    stereoChorus.clear();
+}
+
+namespace {
+double wrap(double phase) noexcept { return phase - std::floor(phase); }
+
+// Polynomial band-limited step around a periodic discontinuity.
+double blep(double phase, double step) noexcept {
+  if (phase < step) {
+    const double x = phase / step - 1;
+    return -x * x;
+  }
+  if (phase > 1 - step) {
+    const double x = (phase - 1) / step + 1;
+    return x * x;
+  }
+  return 0;
+}
+
+double edge(double phase, double at, double step) noexcept {
+  return blep(wrap(phase - at), step);
+}
+
+double gate(double phase, double width, double step) noexcept {
+  return (phase < width ? 1.0 : 0.0) - width +
+    0.5 * (blep(phase, step) - edge(phase, width, step));
+}
+
+double spectralGain(double step) noexcept {
+  return std::clamp((0.5 - step) / 0.1, 0.0, 1.0);
+}
+
+double saw(int mode, double phase, double step, double width) noexcept {
+  switch (mode) {
+    case 1: return 2 * phase - 1 - blep(phase, step);
+    case 2: {
+      // Ramp with a drop halfway through, then a jump at three quarters.
+      const double level = phase < 0.5 || phase >= 0.75 ? phase : 0;
+      return 2 * (level - 0.34375) - blep(phase, step) -
+        0.5 * edge(phase, 0.5, step) + 0.75 * edge(phase, 0.75, step);
+    }
+    case 3: {
+      const double level = phase < width ? 0 : phase;
+      return 2 * level - (1 - width * width) - blep(phase, step) +
+        width * edge(phase, width, step);
+    }
+    case 4:
+    case 5: {
+      const int teeth = mode == 4 ? 4 : 8;
+      const double position = phase * teeth;
+      const double cell = std::floor(position);
+      const double local = position - cell;
+      const double fastStep = step * teeth;
+      // Alternate flat and rising segments, with increasing tooth heights.
+      double value = (local < 0.5 ? 0 : phase) - (0.25 + 0.125 / teeth);
+      for (int i = 0; i < teeth; ++i) {
+        const double up = (i + 0.5) / teeth;
+        const double down = (i + 1.0) / teeth;
+        value += 0.5 * (up * edge(phase, up, step) - down * edge(phase, down, step));
+      }
+      // Suppress unresolved teeth, retaining the low-frequency ramp.
+      const double ramp = phase - 0.5 - 0.5 * blep(phase, step);
+      const double blend = spectralGain(fastStep);
+      return 2 * blend * value + (1 - blend) * ramp;
+    }
+    default: return 0;
+  }
+}
+
+double sub(int mode, double phase, double step) noexcept {
+  switch (mode) {
+    case 0: case 4: return gate(phase, 0.5, step);
+    case 1: case 5: return gate(phase, 0.75, step);
+    case 2: return gate(phase, 0.875, step);
+    case 3: return gate(phase, 0.5, step) + gate(phase, 0.875, step) - gate(phase, 0.625, step);
+    default: return 0;
+  }
+}
+} // namespace
+
+double Voice::oscillator(Note& note, double width, double pitchStep) noexcept {
+  note.phase += pitchStep;
+  if (note.phase >= 4) note.phase = 4 * wrap(note.phase * 0.25);
+  const double phase = wrap(note.phase);
+  const double step = std::min(pitchStep, 0.5);
+  const int pulse = patch.get(pulseWave);
+  const double pulseWidths[]{0, 0.5, 0.75, width};
+  double primary = pulse ? 2 * gate(phase, pulseWidths[pulse], step) : 0;
+  primary += saw(patch.get(sawWave), phase, step, width);
+
+  const int subMode = patch.get(subWave);
+  const double division = subMode < 4 ? 0.5 : 0.25;
+  const double subStep = pitchStep * division;
+  const double subWaveform = 2 * sub(subMode, wrap(note.phase * division), std::min(subStep, 0.5));
+  // Independent deterministic white noise, generated only while the bank is heard.
+  double noise = 0;
+  if (patch.get(noiseLevel)) {
+    noiseState ^= noiseState << 13;
+    noiseState ^= noiseState >> 17;
+    noiseState ^= noiseState << 5;
+    noise = (noiseState / 2147483648.0 - 1) * (patch.get(noiseLevel) / 3.0);
+  }
+  return 0.5 * spectralGain(pitchStep) * primary +
+    (patch.get(subLevel) / 3.0) * spectralGain(subStep) * subWaveform + 0.5 * noise;
 }
 
 double Voice::tick() noexcept {
+  const auto stereo = tickStereo();
+  return .5 * (stereo.left + stereo.right);
+}
+
+StereoSample Voice::tickStereo() noexcept {
   while (count && queue[first].frame == cursor) {
     apply(queue[first++]);
     --count;
   }
   if (count) ++cursor;
   else { first = 0; cursor = 0; }
-  coefficient += smoothing * (target - coefficient);
-  gain += smoothing * (targetGain - gain);
-  if (gain < 1e-9 && !held) { gain = filter = 0; return 0; }
-  // A triangle makes the cutoff audible while the hardware DCO is in development.
-  phase += step;
-  if (phase >= 1) phase -= 1;
-  const double wave = 4 * std::abs(phase - 0.5) - 1;
-  filter += coefficient * (gain * wave - filter);
-  return filter;
+  highPass += smoothing * (highPassTarget - highPass);
+  highPassMix += smoothing * ((patch.get(hpf) ? 1 : 0) - highPassMix);
+  if (highPassMix < 1e-9) highPassMix = 0;
+  filterDamping += smoothing * (dampingTarget - filterDamping);
+
+  constexpr double tau = 2 * pi;
+  const double depth = 0.45 * patch.get(pulseWidth) / 127.0;
+  const double width = 0.5 + depth * (pwmStep ? std::sin(tau * pwmPhase) : 1);
+  if (pwmStep) pwmPhase = wrap(pwmPhase + pwmStep);
+  double mixed = 0;
+  for (auto& note : notes) {
+    if (!note.age) continue;
+    const bool sounding = note.held || note.sustained;
+    if (!sounding) note.envelope.release();
+    const double envelope = note.envelope.tick(envelopeShape, sampleSeconds * note.keyRate / timeScale);
+    const int ampMode = patch.get(vcaEnvelopeMode);
+    const bool gateMode = ampMode & 1;
+    const double amplitude = gateMode ? double(sounding) : envelope;
+    const double velocity = ampMode & 2 ? note.velocity : 1;
+    const double pressure = std::max(note.pressure, channels[note.channel].pressure) / 127.0;
+    const double vca = std::min(1.0, ampLevel + ampPressureRange * pressure);
+    note.gain += smoothing * (amplitude * velocity * vca - note.gain);
+    if (!sounding && (gateMode || note.envelope.finished()) &&
+        note.gain < 1e-9 && std::abs(note.tail) < 1e-9) {
+      note = {};
+      continue;
+    }
+
+    double lfo = 0;
+    if ((pitchLfoRange || filterLfoRange) && note.lfoElapsed >= lfoDelaySeconds) {
+      const double fade = std::min(1.0, (note.lfoElapsed - lfoDelaySeconds) / .02);
+      lfo = std::sin(tau * note.lfoPhase) * fade;
+    }
+    if (note.lfoElapsed >= lfoDelaySeconds) note.lfoPhase = wrap(note.lfoPhase + lfoStep);
+    note.lfoElapsed += sampleSeconds;
+
+    const int pitchMode = patch.get(dcoEnvelopeMode);
+    const double pitchEnvelope = envelope * (pitchMode & 1 ? -1 : 1) *
+      (pitchMode & 2 ? note.velocity : 1);
+    const double pitch = pitchEnvelopeRange * pitchEnvelope + pitchLfoRange * lfo +
+                         pitchPressureRange * pressure;
+    const double pitchStep = note.step * (pitch == 0 ? 1 : std::exp2(pitch / 12));
+    const int filterMode = patch.get(vcfEnvelopeMode);
+    const double vcfEnvelope = filterMode == 3 ? note.velocity :
+      envelope * (filterMode == 1 ? -1 : filterMode == 2 ? note.velocity : 1);
+    const double cutoffTarget = std::clamp(baseCutoff + filterKeyRange * (note.key - 60) +
+      filterEnvRange * vcfEnvelope + filterPressureRange * pressure + filterLfoRange * lfo,
+      0.0, 127.0);
+    note.filterCutoff += smoothing * (cutoffTarget - note.filterCutoff);
+    const double hz = 32 * std::exp2(note.filterCutoff / 14.0);
+    const double g = std::tan(pi * std::min(.45, hz * sampleSeconds));
+    const double wave = oscillator(note, width, pitchStep);
+    note.output = note.gain * note.filter.tick(wave, highPass, highPassMix, g, filterDamping);
+    mixed += note.output + note.tail;
+    note.tail *= tailDecay;
+  }
+  constexpr double mixGain = .35 / 6;
+  double dry = mixGain * mixed;
+  // Leave ordinary levels untouched and cap extreme resonant peaks smoothly.
+  if (std::abs(dry) > .75)
+    dry = std::copysign(.75 + .25 * std::tanh(4 * (std::abs(dry) - .75)), dry);
+  return stereoChorus.tick(dry, patch.get(chorus) != 0);
 }
 } // namespace juno

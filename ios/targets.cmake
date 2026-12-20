@@ -1,14 +1,32 @@
 # Configured into the staging directory by ios/CMakeLists.txt.
 configure_file("${adapter}/config.h" config.h COPYONLY)
 include_directories("${adapter}")
+set(editor_resources resources/Inter_400Regular.ttf resources/Inter_700Bold.ttf
+                     resources/DMMono_400Regular.ttf resources/Inter-OFL.txt resources/DM-Mono-OFL.txt resources/SoftFocus.html)
 iplug_add_plugin(AlphaJuno
-  SOURCES "${adapter}/AlphaJuno.cpp" "${adapter}/AlphaJuno.h" "${adapter}/config.h"
-  RESOURCES resources/Roboto-Regular.ttf
-  LINK juno)
+  SOURCES "${adapter}/AlphaJuno.cpp" "${adapter}/AlphaJuno.h" "${adapter}/Editor.cpp" "${adapter}/Landscape.mm" "${adapter}/PresetBank.mm" "${adapter}/Editor.h" "${adapter}/config.h"
+  RESOURCES ${editor_resources}
+  LINK juno iPlug2::Extras::IWebViewControl)
 
+set_source_files_properties("${adapter}/Landscape.mm" "${adapter}/PresetBank.mm" PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 set(app AlphaJuno-ios-app)
-target_sources(AlphaJunoAUv3-ios-appex PRIVATE resources/AlphaJuno-iOS-MainInterface.storyboard)
-set_source_files_properties(resources/AlphaJuno-iOS-MainInterface.storyboard PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+get_target_property(app_sources ${app} SOURCES)
+list(FILTER app_sources EXCLUDE REGEX "/IPlugAUPlayer[.]mm$")
+set_property(TARGET ${app} PROPERTY SOURCES "${app_sources}")
+set(standalone_sources "${adapter}/StandaloneAudio.mm" "${adapter}/StandaloneMidiInput.mm")
+target_sources(${app} PRIVATE ${standalone_sources})
+set_source_files_properties(${standalone_sources} PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+target_include_directories(${app} PRIVATE "${IPLUG2_DIR}/IPlug/AUv3/iOSApp")
+target_link_libraries(${app} PRIVATE "-framework CoreMIDI")
+option(JUNO_VERIFY_STANDALONE_MIDI "Include the opt-in standalone MIDI device smoke test" OFF)
+if(JUNO_VERIFY_STANDALONE_MIDI)
+  set(device_test "${adapter}/../tests/standalone-device.mm")
+  target_sources(${app} PRIVATE "${device_test}")
+  set_source_files_properties("${device_test}" PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_compile_definitions(${app} PRIVATE JUNO_VERIFY_STANDALONE_MIDI=1)
+endif()
+target_sources(AlphaJunoAUv3-ios-appex PRIVATE resources/AlphaJuno-iOS-MainInterface.storyboard ${editor_resources})
+set_source_files_properties(resources/AlphaJuno-iOS-MainInterface.storyboard ${editor_resources} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 set(ext AlphaJunoAUv3-ios-appex)
 set(fw AlphaJunoAU-ios-framework)
 set(bundle com.hexsecs.AlphaJuno)

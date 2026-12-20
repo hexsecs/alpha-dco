@@ -1,6 +1,6 @@
 # First iPhone build
 
-The first milestone tests the audio path, parameter automation and host recall. A01 Soft Focus supplies the initial control settings. The sound is a single triangle oscillator with velocity, last-note priority, short gain ramps and a smoothed one-pole filter. The six-voice DCO, authentic envelope, chorus and five-page editor are later [milestones](https://github.com/hexsecs/alpha-juno-vst/issues/18).
+The first milestone tests the audio path, parameter automation and host recall. A01 Soft Focus supplies the initial control settings. The engine uses a six-voice DCO bank with a four-stage envelope, per-note LFO, HPF, resonant VCF, VCA and stereo chorus. Hardware comparison and calibration are later [milestones](https://github.com/hexsecs/alpha-juno-vst/issues/18).
 
 ## Run the engine locally
 
@@ -11,10 +11,12 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 build/juno_render build/first-voice.wav
+build/juno_render --stereo build/chorus-demo.wav
+build/juno_render --fixtures build/dco-fixtures
 (cd docs/design/soft-focus && node prototype/test.cjs)
 ```
 
-The WAV contains a repeated four-second test pattern with increasing cutoff. Tests check the patch format, invalid input, overlapping notes, MIDI timestamps, overflow recovery, pitch, filtering, release and block-size independence.
+The demo WAVs contain a four-second test phrase with increasing cutoff. The stereo render preserves both chorus outputs. The fixture command renders isolated pulse, saw, sub and noise settings at 44.1 and 48 kHz. Each WAV contains A4 followed by A7, with PWM running on the high note for the PWM waveform selections. Tests check patch compatibility, timestamped MIDI, overflow recovery, allocation, sustain, bend, release, tuning, filtering, block-size independence and folded spectral energy at A7. The signal-path tests cover all 36 tone controls and four offsets, filter stability from 8 to 384 kHz, and stereo chorus bypass.
 
 ## Build the app and AUv3
 
@@ -32,10 +34,48 @@ For a device build, add `-DJUNO_TEAM=YOUR_TEAM_ID` to the configure command. Ope
 
 ## What is connected
 
-- The instrument receives note events from the touch keyboard and AUv3 host. Standalone external MIDI routing still needs implementation and device testing.
-- The host has 40 stable parameter addresses. Cutoff (16) and Brilliance (36) affect this test voice. The other 38 values are stored for later DSP work. Moving the slider changes the base cutoff. Brilliance adds a signed offset without changing that base. Only the effective result clips at 0 or 127.
-- The audio thread reads cutoff once per block and smooths changes over approximately 4 ms. MIDI uses sample offsets. All channels share one voice. A full event queue silences the voice to prevent a stuck note.
-- The 44-byte v1 patch starts with ASCII AJ, version 1 and count 40, followed by one byte per [programmer and performance control](design/soft-focus/README.md). Each byte is the value minus the minimum in [Patch.h](../core/Patch.h). Offset zero encodes as 32. Invalid chunks leave the current patch unchanged. This is an internal format. JU-1 SysEx is separate.
+The standalone and AUv3 use the same Soft Focus PLAY, OSC, FILTER, AMP/FX and ENV panels. The four detailed pages expose all 36 tone settings. PLAY edits the four relative offsets, and Zero returns them to the stored patch values. The envelope and filter graphs reflect the current settings. Landscape renders the original Soft Focus editor artwork for the five panels and their Editor, Split and Keys modes. The controls send edits and keyboard MIDI to the same Audio Unit used by the compact native editor. Portrait follows the iPhone reference, with full-height PLAY faders, a live envelope preview, and a one-octave keyboard with octave shift and Hold. Keys mode expands it to two octaves. The camera and home indicator belong to iOS. Tap the preset name in landscape or **Presets** in portrait to open the browser.
+
+Run `node tests/soft-focus.cjs` to compare all 15 landscape views against the checked-in SVGs and exercise the native parameter and keyboard message paths.
+
+Select PW/PWM under Pulse or Saw to enable width and rate. Rate zero holds the width fixed. The envelope drives the amp and can sweep oscillator pitch in either direction. Gate modes bypass envelope amplitude shaping. Dynamics modes scale amp or pitch-envelope depth by note velocity. Sustain holds off T4 until pedal release, and early note-offs start T4 from the current level. The per-note LFO fades in after its delay and modulates pitch. Channel and polyphonic aftertouch can add up to two semitones. Envelope Time and the two modulation offsets act on the relevant envelope and pitch LFO settings without editing the stored tone.
+
+Envelope duration ranges from an instant at zero to approximately ten seconds at 127. Key follow speeds up the envelope as pitch rises. Both envelope previews use the DSP timing curve at middle C and illustrate the sustain interval. Timing and pitch modulation depths are provisional until the hardware comparison. The high-pass settings run from bypass through three progressively higher cutoff points. The resonant low-pass runs per voice. Filter envelope mode selects normal, inverted, velocity-scaled envelope, or velocity alone. Key follow, LFO and aftertouch also modulate cutoff. The amp combines gate or envelope level with the selected dynamics mode, amp level and aftertouch. Chorus modulates two delay taps and fades to dry mono when switched off. HPF frequencies, filter shape and chorus timing are provisional until the hardware comparison.
+
+- The instrument receives notes from its touch keyboard, standalone Core MIDI sources and the AUv3 host. The standalone app connects available Core MIDI sources automatically. It tracks held and sustained notes per source and releases them on disconnect. Route and interruption handling live in the standalone host. In AUv3, all external routing remains with the host.
+- The host has 40 stable parameter addresses. Pulse, saw, sub, footage, sub level, noise level, pulse width, PWM rate and bend range are connected to the DCO and MIDI paths. Cutoff (16) and Brilliance (36) control the filter. Moving the slider changes the base cutoff. Brilliance adds a signed offset without changing that base. Only the effective result clips at 0 or 127.
+- The audio thread reads the patch controls once per block and smooths filter changes over approximately 4 ms. MIDI uses sample offsets. The six voices are shared across MIDI channels. A repeated channel/key retriggers its slot. A new key first uses an empty slot, then steals the oldest releasing voice, then the oldest pedal-held voice, then the oldest held voice. Note-off releases the key or holds it until CC64 is lifted. Pitch bend and sustain are channel-specific. A full event queue silences all voices to prevent stuck notes.
+- The DCO shapes follow the editor's waveform drawings. PolyBLEP smooths waveform discontinuities and unresolved high-frequency content is attenuated. JU-1 hardware matching is tracked separately in [issue 13](https://github.com/hexsecs/alpha-juno-vst/issues/13).
+- The 44-byte v1 patch starts with ASCII AJ, version 1 and count 40, followed by one byte per [programmer and performance control](design/soft-focus/README.md). Each byte is the value minus the minimum in [Patch.h](../core/Patch.h). Offset zero encodes as 32. All four offsets have separate fields, and zeroing them restores the unmodified tone even after an effective setting clipped. Invalid chunks leave the current patch unchanged. This is an internal format. JU-1 SysEx is separate.
+
+## Presets and user banks
+
+Search by name, code or type, star favorites, and use Previous and Next to move through the filtered results. Preview plays the selected tone through a separate synth instance. Load adopts the selection, and Cancel leaves the working tone in place. Manage offers Save As and, for a user tone, Rename, Overwrite and Delete. Factory tones are protected.
+
+User-bank files live in Application Support. Standalone and AUv3 use their respective iOS containers. Updates use a file lock and atomic replacement. When the current bank is malformed, the previous valid snapshot is used. User tones have stable UUIDs. Bank version 1 migrates to version 2 without relying on the factory bank order.
+
+AUv3 session state contains the full edited patch and source label, plus the source tone used as the edit baseline. The host can restore that state after the source preset is renamed or deleted. The previous 44-byte state still loads.
+
+Run the portable session and browser tests with `ctest --test-dir build -R preset-session --output-on-failure` and `node tests/soft-focus.cjs`. On macOS, run the bank persistence and recovery test with:
+
+```sh
+xcrun --sdk macosx clang++ -std=c++17 -fobjc-arc -Icore -framework Foundation ios/PresetBank.mm tests/preset-bank.mm -o build/preset-bank-tests
+build/preset-bank-tests
+```
+
+## Issue 5 device verification
+
+On December 20, 2026, an opt-in development build from the working tree based on `2753cea` ran on Neil Armsloth (iPhone 16 Pro, iOS 27.2). The standalone route reported **Speaker, 48 kHz, 128 frames**. Loopy Pro 2.1 (build 834) was installed on the same phone. The diagnostic executable SHA-256 was `a974b1345e935862b1dc3f6ffa85c5c68b9ce22a34403ae62a69b27ed5107864`.
+
+| Check | Result |
+| --- | --- |
+| Core MIDI virtual source sent note-on, sustain and note-off | Passed. Mixer peak was 0.036042 while the released key was sustained. |
+| Virtual source disconnected with sustain active | Passed. Mixer peak fell to 0.000000 after the release interval. |
+| Simulated AVAudioSession interruption notifications | Passed. The engine paused and resumed. Playback from a replacement MIDI source reached a mixer peak of 0.032047. |
+| Physical controller, touch and live audio interruption | Still to verify with this build. |
+| Two Loopy Pro instances, cutoff automation, save/quit/reopen, UI recall and resizing | Still to verify with this build. |
+
+The portable routing test is `ctest --test-dir build -R standalone-midi --output-on-failure`. It exercises per-source sustain, overlapping notes, stale input after disconnect and panic recovery. For the on-device smoke test, configure the signed iOS build with `-DJUNO_VERIFY_STANDALONE_MIDI=ON` and launch the standalone with `JUNO_VERIFY_MIDI=1` in its environment. The assertions appear in the launch console. The standard build defaults to excluding the diagnostic.
 
 ## Physical acceptance test
 

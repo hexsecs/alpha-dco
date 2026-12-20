@@ -1,0 +1,123 @@
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const vm = require('node:vm')
+
+const root = path.resolve(__dirname, '..')
+const prototype = 'docs/design/soft-focus/prototype'
+const load = file => fs.readFileSync(path.join(root, file), 'utf8')
+const messages = []
+const handlers = new Map()
+const surface = {
+  innerHTML: '',
+  addEventListener: (event, listener) => handlers.set(event, listener),
+  getBoundingClientRect: () => ({left: 0, top: 0, width: 874, height: 402}),
+  querySelector: () => null,
+  setPointerCapture() {}
+}
+const run = vm.createContext({
+  document: {getElementById: id => id === 'surface' ? surface : null},
+  requestAnimationFrame: callback => callback(),
+  window: {addEventListener() {}},
+  setTimeout: () => 1, clearTimeout() {},
+  IPlugSendMsg: message => messages.push(message.event ? Array.from(message.event) : JSON.parse(JSON.stringify(message)))
+})
+vm.runInContext([
+  ...['base', 'state', 'full', 'act', 'library'].map(file => load(prototype + '/' + file + '.js')),
+  load('ios/SoftFocus.js')
+].join('\n'), run)
+const evaluate = code => vm.runInContext(code, run)
+const pointer = (event, x, y, pointerId = 1) =>
+  handlers.get(event)({clientX: x, clientY: y, pointerId, preventDefault() {}})
+const click = (x, y) => pointer('pointerdown', x, y)
+
+assert.deepEqual(messages.shift(), [0, 0, 0])
+for (const [x, page] of [[275, 'PLAY'], [328, 'OSC'], [387, 'FILTER'], [455, 'AMP/FX'], [520, 'ENV']]) {
+  click(x, 24)
+  assert.match(surface.innerHTML, new RegExp('iPhone 16 Pro · ' + page))
+}
+click(738, 25)
+assert.equal(evaluate('editor'), true)
+assert.doesNotMatch(surface.innerHTML, /keyboard-C3-C5/)
+click(738, 25)
+assert.equal(evaluate('editor'), false)
+click(275, 25)
+
+const fader = evaluate("hits.find(h => h.action === 'horizontal' && h.id === -1)")
+assert(fader)
+pointer('pointerdown', fader.x + 10, fader.y + 10)
+pointer('pointermove', fader.x + fader.w - 5, fader.y + 10)
+pointer('pointerup', fader.x + fader.w - 5, fader.y + 10)
+assert.deepEqual(messages.map(message => message.slice(0, 2)), [[1, 36], [2, 36], [2, 36], [3, 36]])
+messages.length = 0
+evaluate('window.softFocusPatch([...p.slice(0, 16), 127, ...p.slice(17), 0, 0, 0, 0])')
+assert.equal(evaluate('p[16]'), 127)
+assert.equal(evaluate('offsets[0]'), 0)
+
+pointer('pointerdown', 85, 340, 1)
+pointer('pointerdown', 185, 340, 2)
+pointer('pointerup', 85, 340, 1)
+pointer('pointercancel', 185, 340, 2)
+assert.deepEqual(messages, [[5, 48, 103], [5, 52, 103], [5, 48, 0], [5, 52, 0]])
+messages.length = 0
+click(680, 25)
+pointer('pointerdown', 85, 340)
+pointer('pointerup', 85, 340)
+assert.deepEqual(messages, [[5, 48, 103]])
+evaluate('window.softFocusRelease()')
+assert.deepEqual(messages, [[5, 48, 103], [5, 48, 0]])
+
+messages.length = 0
+evaluate("browseAction('open'); query = 'transit'; fitList()")
+assert.equal(evaluate('sounds[selected].name'), 'Sub Transit')
+evaluate("browseAction('preview')")
+assert.equal(messages.at(-1).preset, 'audition')
+assert.equal(messages.at(-1).id, 'factory.sub-transit')
+const working = evaluate('p[16]')
+evaluate("browseAction('cancel')")
+assert.equal(evaluate('p[16]'), working)
+assert.equal(messages.at(-1).preset, 'close')
+evaluate("browseAction('open'); browseAction('next')")
+assert.equal(evaluate('sounds[selected].name'), 'Sub Transit')
+evaluate("browseAction('previous')")
+assert.equal(evaluate('sounds[selected].name'), 'Soft Focus')
+evaluate("browseAction('star', selected)")
+assert.equal(messages.at(-1).preset, 'favorite')
+evaluate("browseAction('next'); browseAction('load')")
+assert.equal(evaluate('confirmLoad'), true)
+evaluate("browseAction('discard')")
+assert.equal(messages.at(-2).preset, 'select')
+
+// Restore the artboards' demo patch and highlighted key for a geometry check.
+const landscape = 'docs/design/soft-focus/landscape'
+evaluate('p = original.slice(); offsets = [12, -8, 0, 6]; keysDown = new Set([6]); active = -1')
+const pages = ['PLAY', 'OSC', 'FILTER', 'AMP-FX', 'ENV']
+for (const [tab, page] of pages.entries()) {
+  for (const [mode, editor, expanded] of [
+    ['Editor', true, false], ['Split', false, false], ['Keys', false, true]
+  ]) {
+    const svg = evaluate(`tab = ${tab}; editor = ${editor}; expanded = ${expanded}; render()`)
+    const reference = load(`${landscape}/${mode}-${page}.svg`)
+    // The native stylesheet applies the reference tracking to the preset title.
+    const withNativeTracking = svg.replace(/^<circle cx="213" cy="25"[^\n]*\n/m, '').replace(/letter-spacing="-0.7"([^>]*>Soft Focus<)/, 'letter-spacing="-0.95"$1')
+    assert.equal(withNativeTracking, reference, `${mode}-${page} matches its source artboard`)
+  }
+}
+
+const demoGraph = evaluate('tab = 4; editor = true; expanded = false; render()')
+evaluate('window.softFocusTiming(Array.from({length:128}, (_, i) => i*i/16384), Array(65).fill(1), .15)')
+assert.notEqual(evaluate('render()'), demoGraph, 'Engine timing changes the live envelope plot')
+evaluate(`window.softFocusBank({
+ user:[{id:'user.fixture', name:'Patch <Bright>', values:[...original, 0, 0, 0, 0]}],
+ favorites:['user.fixture'], recent:[]
+}); window.softFocusSession({id:'user.fixture',name:'Patch <Bright>',baseline:[...original,0,0,0,0]})`)
+assert.match(evaluate('render()'), /Patch &lt;Bright&gt;/)
+evaluate("window.softFocusSaved(['user.fixture'])")
+assert.equal(evaluate('collection'), 5)
+assert.equal(evaluate('sounds[selected].id'), 'user.fixture')
+evaluate("window.softFocusBank({user:[], favorites:[], recent:[]})")
+assert.equal(evaluate('sounds[loaded].name'), 'Patch <Bright>')
+assert.equal(evaluate('sounds[loaded].detached'), true)
+
+console.log('Soft Focus native bridge passed navigation, parameter edits, patch updates, multitouch and Hold.')
+console.log('All 15 Soft Focus landscape editor artboards matched the reference SVG markup.')

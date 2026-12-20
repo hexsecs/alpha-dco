@@ -1,4 +1,6 @@
 #include "Voice.h"
+#include "PresetSession.h"
+#include "../ios/StandaloneMidi.h"
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -37,9 +39,33 @@ void patchTest() {
   CHECK(!b.restore(bytes.data(), bytes.size()-1));
 }
 
+void presetSessionTest() {
+  PresetSession state;
+  state.id = "user.5";
+  state.name = "Daylight";
+  CHECK(state.patch.set(cutoff, 86) && state.baseline.set(cutoff, 32));
+  const auto encoded = state.save();
+  PresetSession restored;
+  CHECK(restored.restore(encoded.data(), encoded.size()));
+  CHECK(restored.id == state.id && restored.name == state.name);
+  CHECK(restored.patch == state.patch && restored.baseline == state.baseline);
+  CHECK(!restored.restore(encoded.data(), encoded.size() - 1));
+  auto invalid = encoded;
+  invalid[4] = 2;
+  CHECK(!restored.restore(invalid.data(), invalid.size()));
+  CHECK(restored.name == state.name && restored.patch == state.patch);
+  invalid = encoded;
+  invalid.back() = 0;
+  CHECK(!restored.restore(invalid.data(), invalid.size()));
+  const auto legacy = state.patch.save();
+  CHECK(restored.restore(legacy.data(), legacy.size()) && restored.patch == state.patch);
+  CHECK(restored.id == "factory.soft-focus" && restored.name == "Soft Focus");
+}
+
 void midiTest() {
   Voice v;
   v.reset(48000);
+  v.setParameter(vcaEnvelopeMode, 3);
   CHECK(!v.midi(0, 0x90, 128, 1));
   CHECK(v.midi(12, 0x90, 69, 93));
   for (int i=0; i<5; ++i) CHECK(v.tick() == 0);
@@ -61,10 +87,163 @@ void midiTest() {
   for (int i=0; i<300; ++i) CHECK(v.tick() == 0);
 }
 
+void isolate(Voice& voice, int rate, ParameterId wave, int mode, int cutoffValue = 127) {
+  Patch patch;
+  patch.set(vcaEnvelopeMode, 3);
+  patch.set(vcaLevel, 127);
+  patch.set(hpf, 0);
+  patch.set(resonance, 0);
+  patch.set(chorus, 0);
+  patch.set(vcfLfoDepth, 0);
+  patch.set(vcfEnvelopeDepth, 0);
+  patch.set(vcfKeyFollow, 0);
+  patch.set(vcfAftertouch, 0);
+  patch.set(dcoLfoDepth, 0);
+  patch.set(dcoEnvelopeDepth, 0);
+  patch.set(pulseWave, 0);
+  patch.set(sawWave, 0);
+  patch.set(noiseLevel, 0);
+  patch.set(subLevel, wave == subWave ? 3 : 0);
+  patch.set(pwmRate, 0);
+  patch.set(cutoff, cutoffValue);
+  patch.set(wave, mode);
+  voice.setPatch(patch);
+  voice.reset(rate);
+}
+
+void advance(Voice& voice, int frames) {
+  for (int i = 0; i < frames; ++i) voice.tick();
+}
+
+double tonePower(const std::vector<double>& samples, int rate, double hz) {
+  constexpr double tau = 6.283185307179586;
+  double cosine = 0, sine = 0;
+  for (size_t i = 0; i < samples.size(); ++i) {
+    const double phase = tau * hz * i / rate;
+    cosine += samples[i] * std::cos(phase);
+    sine += samples[i] * std::sin(phase);
+  }
+  const double size = samples.size();
+  return (cosine * cosine + sine * sine) * 2 / (size * size);
+}
+
+double totalPower(const std::vector<double>& samples) {
+  double sum = 0;
+  for (double value : samples) sum += value * value;
+  return sum / samples.size();
+}
+
+std::vector<double> capture(Voice& voice, int frames) {
+  std::vector<double> samples(frames);
+  for (auto& sample : samples) {
+    sample = voice.tick();
+    CHECK(std::isfinite(sample) && std::abs(sample) <= 0.35);
+  }
+  return samples;
+}
+
+void polyphonyTest() {
+  constexpr int rate = 48000;
+  Voice voice;
+  isolate(voice, rate, sawWave, 1);
+  const int keys[]{57, 61, 65, 69, 73, 77, 81};
+  const auto hz = [](int key) { return 440 * std::exp2((key - 69) / 12.0); };
+  for (int i = 0; i < 6; ++i) CHECK(voice.midi(0, 0x90, keys[i], 127));
+  advance(voice, rate / 10);
+  auto chord = capture(voice, rate / 2);
+  for (int i = 0; i < 6; ++i) CHECK(tonePower(chord, rate, hz(keys[i])) > 0.00005);
+
+  CHECK(voice.midi(0, 0x91, keys[6], 127));
+  CHECK(voice.midi(0, 0x80, keys[0], 0)); // Stolen key owns no slot.
+  advance(voice, rate / 10);
+  chord = capture(voice, rate / 2);
+  CHECK(tonePower(chord, rate, hz(keys[0])) < 0.000001);
+  for (int i = 1; i < 7; ++i) CHECK(tonePower(chord, rate, hz(keys[i])) > 0.00005);
+
+  CHECK(voice.midi(0, 0xb0, 123, 0)); // Channel 1 survives channel 0 all-notes-off.
+  CHECK(voice.midi(0, 0xe1, 127, 127));
+  advance(voice, rate / 10);
+  auto bent = capture(voice, rate / 2);
+  CHECK(tonePower(bent, rate, hz(keys[6] + 2)) > 0.00005);
+  CHECK(tonePower(bent, rate, hz(keys[6])) < 0.000001);
+  CHECK(voice.midi(0, 0xb1, 64, 127));
+  CHECK(voice.midi(0, 0x81, keys[6], 0));
+  advance(voice, rate / 10);
+  CHECK(totalPower(capture(voice, rate / 10)) > 0.00005);
+  CHECK(voice.midi(0, 0xb0, 64, 0)); // Another channel cannot release this pedal.
+  advance(voice, rate / 10);
+  CHECK(totalPower(capture(voice, rate / 10)) > 0.00005);
+  CHECK(voice.midi(0, 0x91, keys[6], 127));
+  CHECK(voice.midi(0, 0x91, keys[6], 100)); // Repeat replaces the same slot.
+  CHECK(voice.midi(0, 0xb1, 64, 0));
+  CHECK(voice.midi(0, 0x91, keys[6], 0));
+  advance(voice, rate / 5);
+  CHECK(voice.tick() == 0);
+}
+
+std::vector<double> isolatedWave(int rate, ParameterId wave, int mode, int key,
+                                 int range = 1, int width = 58, int speed = 0) {
+  Voice voice;
+  isolate(voice, rate, wave, mode);
+  voice.setParameter(dcoRange, range);
+  voice.setParameter(pulseWidth, width);
+  voice.setParameter(pwmRate, speed);
+  CHECK(voice.midi(0, 0x90, key, 127));
+  advance(voice, rate / 10);
+  return capture(voice, rate / 5);
+}
+
+void waveformTest() {
+  for (int rate : {44100, 48000}) {
+    for (auto wave : {pulseWave, sawWave, subWave}) {
+      std::vector<std::vector<double>> shapes;
+      for (int mode = 0; mode <= parameters[wave].maximum; ++mode) {
+        auto low = isolatedWave(rate, wave, mode, 69);
+        if (wave != subWave && mode == 0) {
+          CHECK(totalPower(low) == 0);
+          continue;
+        }
+        const int division = wave != subWave ? 1 : mode < 4 ? 2 : 4;
+        CHECK(tonePower(low, rate, 440.0 / division) > 0.000001);
+        for (const auto& previous : shapes) CHECK(low != previous);
+        shapes.push_back(low);
+
+        // At a coherent high pitch, energy outside harmonics below Nyquist is
+        // folded content. This bounds error without claiming alias-free output.
+        const auto high = isolatedWave(rate, wave, mode, 105);
+        const double power = totalPower(high);
+        double harmonicPower = tonePower(high, rate, 0) / 2;
+        const double fundamental = 3520.0 / division;
+        for (double hz = fundamental; hz < rate * 0.5; hz += fundamental)
+          harmonicPower += tonePower(high, rate, hz);
+        CHECK(power > 0.000001 && (power - harmonicPower) / power < 0.12);
+      }
+    }
+    for (int range = 0; range <= 3; ++range) {
+      const double hz = 440 * std::exp2(1 - range);
+      const auto samples = isolatedWave(rate, pulseWave, 1, 69, range);
+      CHECK(tonePower(samples, rate, hz) > 0.00005);
+    }
+    for (auto wave : {pulseWave, sawWave}) {
+      const auto manual = isolatedWave(rate, wave, 3, 69, 1, 0);
+      const auto wide = isolatedWave(rate, wave, 3, 69, 1, 127);
+      const auto slow = isolatedWave(rate, wave, 3, 69, 1, 127, 1);
+      const auto fast = isolatedWave(rate, wave, 3, 69, 1, 127, 127);
+      CHECK(manual != wide && wide != slow && slow != fast && wide != fast);
+    }
+    double last = 0;
+    for (int level = 0; level <= 3; ++level) {
+      const double power = totalPower(isolatedWave(rate, noiseLevel, level, 69));
+      if (level) CHECK(power > last);
+      else CHECK(power == 0);
+      last = power;
+    }
+  }
+}
+
 std::vector<double> audio(int rate, int block, int value) {
   Voice v;
-  v.reset(rate);
-  v.setCutoff(value);
+  isolate(v, rate, sawWave, 1, value);
   std::vector<double> result(rate);
   for (int start=0; start<rate; start+=block) {
     if (!start) CHECK(v.midi(0, 0x90, 69, 127));
@@ -95,11 +274,362 @@ void renderTest() {
   }
 }
 
+void envelopeTest() {
+  EnvelopeShape shape{{.125, .125, .125, .25}, {1, .75, .5}};
+  Envelope envelope;
+  CHECK(envelope.finished() && envelope.tick(shape, .125) == 0);
+  envelope.trigger();
+  CHECK(envelope.tick(shape, .0625) == .5);
+  CHECK(envelope.tick(shape, .0625) == 1);
+  CHECK(envelope.tick(shape, .0625) == .875);
+  CHECK(envelope.tick(shape, .0625) == .75);
+  CHECK(envelope.tick(shape, .0625) == .625);
+  CHECK(envelope.tick(shape, .0625) == .5);
+  CHECK(envelope.tick(shape, 8) == .5);
+  envelope.release();
+  CHECK(envelope.tick(shape, .125) == .25);
+  CHECK(envelope.tick(shape, .125) == 0 && envelope.finished());
+
+  for (double elapsed : {.0625, .1875, .3125}) {
+    envelope.trigger();
+    const double level = envelope.tick(shape, elapsed);
+    envelope.release();
+    CHECK(envelope.tick(shape, .125) == level / 2);
+    envelope.trigger(envelope.value());
+    CHECK(envelope.tick(shape, .0625) == (1 + level / 2) / 2);
+  }
+
+  EnvelopeShape instant{{0, 0, 0, 0}, {1, .75, .5}};
+  envelope.trigger();
+  CHECK(envelope.tick(instant, 0) == .5);
+  envelope.release();
+  CHECK(envelope.tick(instant, 0) == 0 && envelope.finished());
+
+  EnvelopeShape crossed{{.015625, 0, .015625, 0}, {1, .75, .5}};
+  envelope.trigger();
+  CHECK(envelope.tick(crossed, .0234375) == .625);
+  CHECK(envelopeTimeSeconds(0) == 0 && envelopeTimeSeconds(127) > 9.99);
+  CHECK(envelopeTimeScale(-16) == .5 && envelopeTimeScale(16) == 2);
+  CHECK(envelopeKeyRate(72, 127) == 2 && envelopeKeyRate(48, 127) == .5);
+  CHECK(envelopeKeyRate(24, 0) == 1);
+}
+
+void modulationTest() {
+  constexpr int rate = 48000;
+  const auto voiceAtA = [] {
+    Voice voice;
+    isolate(voice, rate, sawWave, 1);
+    voice.setParameter(t1, 0);
+    voice.setParameter(t2, 0);
+    voice.setParameter(t3, 0);
+    voice.setParameter(l3, 127);
+    return voice;
+  };
+  auto samplePitch = [&](int mode, int velocity) {
+    auto voice = voiceAtA();
+    voice.setParameter(dcoEnvelopeDepth, 127);
+    voice.setParameter(dcoEnvelopeMode, mode);
+    CHECK(voice.midi(0, 0x90, 69, velocity));
+    advance(voice, rate / 5);
+    return capture(voice, rate / 5);
+  };
+  const auto normal = samplePitch(0, 63);
+  const auto inverted = samplePitch(1, 63);
+  const double dynamicPitch = 440 * std::exp2(63.0 / 127);
+  CHECK(tonePower(normal, rate, 880) > .00004);
+  CHECK(tonePower(inverted, rate, 220) > .00004);
+  CHECK(tonePower(samplePitch(2, 63), rate, dynamicPitch) > .00004);
+  CHECK(tonePower(samplePitch(3, 63), rate, 440 * std::exp2(-63.0 / 127)) > .00004);
+
+  auto delayed = voiceAtA();
+  auto dry = delayed;
+  delayed.setParameter(dcoLfoDepth, 127);
+  delayed.setParameter(lfoDelay, 78);
+  CHECK(delayed.midi(0, 0x90, 69, 127) && dry.midi(0, 0x90, 69, 127));
+  const int before = int(envelopeTimeSeconds(78) * rate);
+  CHECK(capture(delayed, before) == capture(dry, before));
+  auto faster = delayed;
+  faster.setParameter(modulationRate, 16);
+  const auto modulated = capture(delayed, rate / 3);
+  CHECK(modulated != capture(dry, rate / 3) && modulated != capture(faster, rate / 3));
+
+  auto pressure = voiceAtA();
+  pressure.setParameter(dcoAftertouch, 127);
+  CHECK(pressure.midi(0, 0x90, 69, 127));
+  CHECK(pressure.midi(0, 0xa0, 69, 127));
+  advance(pressure, rate / 10);
+  const double pressedPitch = 440 * std::exp2(2.0 / 12);
+  CHECK(tonePower(capture(pressure, rate / 5), rate, pressedPitch) > .00005);
+  CHECK(pressure.midi(0, 0xd0, 0, 0));
+  advance(pressure, rate / 10);
+  CHECK(tonePower(capture(pressure, rate / 5), rate, 440) > .00005);
+
+  auto sustained = voiceAtA();
+  sustained.setParameter(vcaEnvelopeMode, 2);
+  sustained.setParameter(t4, 78);
+  CHECK(sustained.midi(0, 0x90, 69, 127));
+  advance(sustained, rate / 10);
+  CHECK(sustained.midi(0, 0xb0, 64, 127));
+  CHECK(sustained.midi(0, 0x80, 69, 0));
+  CHECK(totalPower(capture(sustained, rate / 5)) > .00005);
+  CHECK(sustained.midi(0, 0xb0, 64, 0));
+  advance(sustained, before / 2);
+  CHECK(totalPower(capture(sustained, 100)) > .000005);
+  advance(sustained, before + rate / 5);
+  CHECK(sustained.tick() == 0);
+
+  auto quiet = voiceAtA(), loud = quiet;
+  quiet.setParameter(vcaEnvelopeMode, 2);
+  loud.setParameter(vcaEnvelopeMode, 2);
+  CHECK(quiet.midi(0, 0x90, 69, 64) && loud.midi(0, 0x90, 69, 127));
+  advance(quiet, rate / 10);
+  advance(loud, rate / 10);
+  const double quietPower = totalPower(capture(quiet, rate / 10));
+  const double loudPower = totalPower(capture(loud, rate / 10));
+  CHECK(std::abs(quietPower / loudPower - std::pow(64.0 / 127, 2)) < 1e-9);
+}
+
+void filterTest() {
+  constexpr int rate = 48000;
+  auto fundamental = [](ParameterId id, int value, int note, int cutoffValue) {
+    Voice voice;
+    isolate(voice, rate, sawWave, 1, cutoffValue);
+    voice.setParameter(id, value);
+    CHECK(voice.midi(0, 0x90, note, 127));
+    advance(voice, rate / 10);
+    const double hz = 440 * std::exp2((note - 69) / 12.0);
+    return tonePower(capture(voice, rate / 5), rate, hz);
+  };
+  const auto bass = fundamental(hpf, 0, 45, 127);
+  double previous = bass;
+  for (int mode = 1; mode <= 3; ++mode) {
+    const auto filtered = fundamental(hpf, mode, 45, 127);
+    CHECK(filtered < previous);
+    previous = filtered;
+  }
+  CHECK(previous < bass * .2);
+  CHECK(fundamental(resonance, 127, 69, 53) > 10 * fundamental(resonance, 0, 69, 53));
+  CHECK(fundamental(vcaLevel, 0, 69, 127) == 0);
+
+  for (int sampleRate : {8000, 44100, 48000, 96000, 384000}) {
+    Voice voice;
+    Patch patch;
+    for (size_t id = 0; id < parameters.size(); ++id) CHECK(patch.set(id, parameters[id].maximum));
+    CHECK(patch.set(dcoRange, 1) && patch.set(pulseWave, 1) && patch.set(sawWave, 1));
+    voice.setPatch(patch);
+    voice.reset(sampleRate);
+    for (int i = 0; i < 6; ++i) {
+      CHECK(voice.midi(i, 0x90, 48 + i * 4, 127));
+      CHECK(voice.midi(i + 8, 0xa0, 48 + i * 4, 127));
+    }
+    bool stereo = false;
+    for (int i = 0; i < sampleRate / 3; ++i) {
+      if (i % 137 == 0) {
+        const int extreme = (i / 137) % 2;
+        voice.setCutoff(extreme * 127);
+        voice.setParameter(vcfEnvelopeMode, (i / 137) % 4);
+        voice.setParameter(hpf, extreme * 3);
+        voice.setParameter(chorusRate, extreme * 127);
+      }
+      const auto sample = voice.tickStereo();
+      CHECK(std::isfinite(sample.left) && std::isfinite(sample.right));
+      CHECK(std::abs(sample.left) <= 1 && std::abs(sample.right) <= 1);
+      stereo |= std::abs(sample.left - sample.right) > 1e-5;
+    }
+    CHECK(stereo);
+    CHECK(voice.midi(0, 0xb0, 120, 0));
+    for (int i = 0; i < sampleRate / 10; ++i) {
+      const auto sample = voice.tickStereo();
+      CHECK(sample.left == 0 && sample.right == 0);
+    }
+  }
+}
+
+void chorusTest() {
+  constexpr int rate = 48000;
+  Voice bypass, wet;
+  isolate(bypass, rate, sawWave, 1);
+  wet = bypass;
+  wet.setParameter(chorus, 1);
+  wet.setParameter(chorusRate, 127);
+  wet.reset(rate);
+  CHECK(bypass.midi(0, 0x90, 57, 127) && wet.midi(0, 0x90, 57, 127));
+  double stereoDifference = 0;
+  for (int i = 0; i < rate / 4; ++i) {
+    const auto dry = bypass.tickStereo();
+    const auto effected = wet.tickStereo();
+    CHECK(dry.left == dry.right);
+    stereoDifference += std::abs(effected.left - effected.right);
+  }
+  CHECK(stereoDifference > 1);
+  wet.setParameter(chorus, 0);
+  for (int i = 0; i < rate / 5; ++i) {
+    bypass.tickStereo();
+    wet.tickStereo();
+  }
+  for (int i = 0; i < 1000; ++i) {
+    const auto dry = bypass.tickStereo();
+    const auto effected = wet.tickStereo();
+    CHECK(effected.left == dry.left && effected.right == dry.right);
+  }
+}
+
+std::vector<double> exercisePatch(const Patch& patch) {
+  constexpr int rate = 16000;
+  Voice voice;
+  voice.setPatch(patch);
+  voice.reset(rate);
+  CHECK(voice.midi(0, 0x90, 69, 82));
+  CHECK(voice.midi(rate / 16, 0xa0, 69, 113));
+  CHECK(voice.midi(rate / 8, 0xe0, 127, 127));
+  CHECK(voice.midi(rate / 4, 0x90, 50, 107));
+  CHECK(voice.midi(rate / 2, 0x80, 69, 0));
+  CHECK(voice.midi(rate * 5 / 8, 0x80, 50, 0));
+  std::vector<double> samples;
+  samples.reserve(rate * 2);
+  for (int i = 0; i < rate; ++i) {
+    const auto sample = voice.tickStereo();
+    CHECK(std::isfinite(sample.left) && std::isfinite(sample.right));
+    samples.push_back(sample.left);
+    samples.push_back(sample.right);
+  }
+  return samples;
+}
+
+void signalControlsTest() {
+  Patch initial;
+  CHECK(initial.set(sawWave, 3));
+  CHECK(initial.set(subWave, 1));
+  CHECK(initial.set(dcoAftertouch, 37));
+  CHECK(initial.set(vcaEnvelopeMode, 2));
+  CHECK(initial.set(vcfKeyFollow, 28));
+  const auto baseline = exercisePatch(initial);
+
+  const int probes[]{3, 3, 3, 1, 1, 5, 2, 3, 2, 3, 0, 64, 64, 127, 110, 0,
+                     30, 127, 112, 115, 127, 112, 45, 115, 92, 91,
+                     69, 34, 80, 21, 84, 93, 99, 127, 127, 12, 24, 24, 24, 24};
+  static_assert(std::size(probes) == parameters.size());
+  for (size_t id = 0; id < parameters.size(); ++id) {
+    auto variation = initial;
+    CHECK(variation.set(id, probes[id]));
+    if (baseline == exercisePatch(variation)) {
+      std::cerr << parameters[id].name << " did not affect audio" << std::endl;
+      std::exit(1);
+    }
+  }
+  for (auto mode : {dcoEnvelopeMode, vcfEnvelopeMode, vcaEnvelopeMode}) {
+    for (int a = 0; a < 4; ++a) {
+      auto first = initial;
+      CHECK(first.set(mode, a));
+      const auto reference = exercisePatch(first);
+      for (int b = a + 1; b < 4; ++b) {
+        auto second = first;
+        CHECK(second.set(mode, b));
+        CHECK(reference != exercisePatch(second));
+      }
+    }
+  }
+}
+
+void toneModifyTest() {
+  for (int base : {4, 123}) {
+    Patch patch;
+    for (auto id : {cutoff, lfoRate, dcoLfoDepth, vcfLfoDepth}) CHECK(patch.set(id, base));
+    const auto stored = patch.save();
+    const auto original = exercisePatch(patch);
+    for (int limit : {-32, 32}) {
+      for (auto offset : {brilliance, envelopeTime, modulationRate, modulationDepth})
+        CHECK(patch.set(offset, limit));
+      const int effective = std::clamp(base + limit, 0, 127);
+      CHECK(patch.effectiveCutoff() == effective && patch.effectiveLfoRate() == effective);
+      CHECK(patch.effectiveLfoDepth(dcoLfoDepth) == effective);
+      CHECK(patch.effectiveLfoDepth(vcfLfoDepth) == effective);
+      CHECK(exercisePatch(patch) != original);
+      for (auto id : {cutoff, lfoRate, dcoLfoDepth, vcfLfoDepth}) CHECK(patch.get(id) == base);
+    }
+    for (auto offset : {brilliance, envelopeTime, modulationRate, modulationDepth})
+      CHECK(patch.set(offset, 0));
+    CHECK(patch.save() == stored);
+    CHECK(exercisePatch(patch) == original);
+  }
+}
+
+void standaloneMidiTest() {
+  StandaloneMidi router;
+  Voice voice;
+  isolate(voice, 48000, sawWave, 1);
+  std::vector<MidiMessage> events;
+  const auto send = [&](MidiMessage message) {
+    events.push_back(message);
+    CHECK(voice.midi(0, message.status, message.first, message.second));
+  };
+  constexpr StandaloneMidi::Source controller = 1, other = 2, replacement = 3;
+  router.connect(controller);
+  router.connect(other);
+
+  router.receive(controller, {0x90, 60, 100}, send);
+  router.receive(controller, {0xb0, 64, 127}, send);
+  router.receive(controller, {0x80, 60, 0}, send);
+  CHECK(events.size() == 1);
+  advance(voice, 4800);
+  CHECK(std::abs(voice.tick()) > 0);
+  router.disconnect(controller, send);
+  CHECK(events.size() == 2 && events.back().status == 0x80 && events.back().first == 60);
+  advance(voice, 9600);
+  CHECK(voice.tick() == 0);
+
+  // A delayed packet from an endpoint that disappeared cannot retrigger a key.
+  router.connect(replacement);
+  router.receive(controller, {0x90, 60, 127}, send);
+  CHECK(events.size() == 2);
+  router.receive(other, {0x91, 65, 90}, send);
+  router.receive(replacement, {0x91, 65, 100}, send);
+  router.disconnect(other, send);
+  CHECK(events.size() == 4);
+  router.receive(replacement, {0x91, 65, 0}, send);
+  CHECK(events.size() == 5 && events.back().status == 0x81);
+  advance(voice, 9600);
+  CHECK(voice.tick() == 0);
+
+  router.receive(replacement, {0x92, 50, 100}, send);
+  router.receive(replacement, {0xb2, 64, 127}, send);
+  router.receive(replacement, {0xb2, 123, 0}, send);
+  CHECK(events.size() == 6);
+  router.receive(replacement, {0xb2, 64, 0}, send);
+  CHECK(events.size() == 7 && events.back().status == 0x82);
+  router.receive(replacement, {0xd2, 64, 0}, send);
+  CHECK(events.back().size() == 2);
+  router.receive(replacement, {0xe2, 127, 127}, send);
+  CHECK(events.back().size() == 3);
+  router.disconnect(replacement, send);
+  CHECK(events.size() == 11 && events[9].status == 0xe2 && events[9].second == 64);
+  CHECK(events[10].status == 0xd2 && events[10].first == 0);
+
+  router.connect(other);
+  router.receive(other, {0x90, 60, 127}, send);
+  advance(voice, 1000);
+  router.panic(send);
+  for (int i = 0; i < 100; ++i) CHECK(voice.tick() == 0);
+  router.receive(other, {0x90, 60, 127}, send);
+  advance(voice, 1000);
+  CHECK(voice.tick() != 0);
+}
+
 int main(int argc, char** argv) {
   if (argc != 2) return 2;
   const std::string_view test(argv[1]);
   if (test == "patch") patchTest();
+  else if (test == "preset-session") presetSessionTest();
   else if (test == "midi") midiTest();
   else if (test == "render") renderTest();
+  else if (test == "polyphony") polyphonyTest();
+  else if (test == "waveforms") waveformTest();
+  else if (test == "envelope") envelopeTest();
+  else if (test == "modulation") modulationTest();
+  else if (test == "filter") filterTest();
+  else if (test == "chorus") chorusTest();
+  else if (test == "signal-controls") signalControlsTest();
+  else if (test == "tone-modify") toneModifyTest();
+  else if (test == "standalone-midi") standaloneMidiTest();
   else return 2;
 }

@@ -1,0 +1,334 @@
+#include "Editor.h"
+#include "AlphaJuno.h"
+#import "PresetBank.h"
+#include "Envelope.h"
+#include "IControl.h"
+#include "IPlugWebView.h"
+#import <WebKit/WebKit.h>
+
+#include <array>
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+using namespace iplug;
+using namespace igraphics;
+
+namespace {
+constexpr int landscapeTag = 541;
+
+class SoftFocusView final : public IControl, public IWebView {
+public:
+  explicit SoftFocusView(const IRECT& bounds) : IControl(bounds), IWebView(true, false) {
+    SetIgnoreMouse(true);
+  }
+
+  ~SoftFocusView() override {
+    Release();
+    Plugin().StopPresetPreview();
+    if (nativeView) GetUI()->RemovePlatformView(nativeView);
+  }
+
+  void OnAttached() override {
+    auto* ui = GetUI();
+    nativeView = OpenWebView(ui->GetWindow(), mRECT.L, mRECT.T, mRECT.W(), mRECT.H(), ui->GetDrawScale());
+    if (!nativeView) return;
+    auto* webView = (__bridge WKWebView*)nativeView;
+    // The reference reserves its own camera and system gesture margins.
+    webView.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    ui->AttachPlatformView(mRECT, nativeView);
+    EnableScroll(false);
+  }
+
+  void Draw(IGraphics&) override {}
+
+  void OnResize() override {
+    if (nativeView) {
+      const auto scale = GetUI()->GetDrawScale();
+      SetWebViewBounds(mRECT.L * scale, mRECT.T * scale, mRECT.W() * scale, mRECT.H() * scale, scale);
+    }
+  }
+
+  void Hide(bool hidden) override {
+    if (nativeView) HideWebView(hidden);
+    IControl::Hide(hidden);
+  }
+
+  void OnWebViewReady() override {
+    WDL_String path;
+    if (LocateResource("SoftFocus.html", "html", path, GetUI()->GetBundleID(), nullptr, nullptr) != kNotFound)
+      LoadFile(path.Get());
+  }
+
+  bool OnCanNavigateToURL(const char* url) override {
+    constexpr const char* file = "/SoftFocus.html";
+    const size_t size = std::strlen(url), suffix = std::strlen(file);
+    return !std::strncmp(url, "file://", 7) && size >= suffix &&
+           std::strcmp(url + size - suffix, file) == 0;
+  }
+
+  void Show(const IRECT& bounds, bool landscape) {
+    wide = landscape;
+    visible = wide || browser;
+    if (!visible) Release();
+    SetTargetAndDrawRECTs(bounds);
+    Hide(!visible || !ready);
+    if (ready) Present(false);
+  }
+
+  void OpenBrowser() {
+    browser = true;
+    visible = true;
+    if (!ready) return;
+    Hide(false);
+    Present(true);
+  }
+
+  void OnGUIIdle() override {
+    if (ready && visible) {
+      SendPatch(false);
+      SendSession(false);
+    }
+  }
+
+  void OnMessageFromWebView(const char* json) override {
+    if (!json) return;
+    int event, id, value, end = -1;
+    if (std::sscanf(json, " { \"event\" : [ %d , %d , %d ] } %n", &event, &id, &value, &end) != 3 ||
+        end < 0 || json[end]) {
+      PresetCommand(json);
+      return;
+    }
+
+    if (event == 0) {
+      ready = true;
+      SendEnvelopeTiming();
+      SendPatch(true);
+      SendSession(true);
+      SendBank();
+      Hide(!visible);
+      Present(browser);
+      return;
+    }
+    if (!visible || !ready) return;
+    if (event == 5) {
+      if (id >= 0 && id < 128 && value >= 0 && value <= 127) Note(id, value);
+      return;
+    }
+    if (id < 0 || id >= int(juno::parameters.size())) return;
+
+    const auto& param = juno::parameters[id];
+    switch (event) {
+      case 1:
+        if (!gestures[id]) GetDelegate()->BeginInformHostOfParamChangeFromUI(id);
+        gestures[id] = true;
+        break;
+      case 2:
+      case 4:
+        if (value < param.minimum || value > param.maximum || (event == 2 && !gestures[id])) break;
+        if (event == 4 && !gestures[id]) GetDelegate()->BeginInformHostOfParamChangeFromUI(id);
+        GetDelegate()->SendParameterValueFromUI(id, GetDelegate()->GetParam(id)->ToNormalized(value));
+        GetDelegate()->SendParameterValueFromDelegate(id, value, false);
+        if (event == 4 && !gestures[id]) GetDelegate()->EndInformHostOfParamChangeFromUI(id);
+        break;
+      case 3:
+        if (gestures[id]) GetDelegate()->EndInformHostOfParamChangeFromUI(id);
+        gestures[id] = false;
+        SendPatch(true);
+        break;
+    }
+  }
+
+private:
+  AlphaJuno& Plugin() { return *static_cast<AlphaJuno*>(GetDelegate()); }
+
+  void Call(const char* function, id data) {
+    NSData* json = [NSJSONSerialization dataWithJSONObject:data options:0 error:nullptr];
+    if (!json) return;
+    NSString* text = [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
+    if (!text) return;
+    const std::string call = std::string("window.") + function + "(" + text.UTF8String + ")";
+    EvaluateJavaScript(call.c_str());
+  }
+
+  void Present(bool open) {
+    Call("softFocusPresentation", @[@(!wide), @(open)]);
+    if (!visible) EvaluateJavaScript("window.softFocusRelease()");
+  }
+
+  void SendSession(bool force) {
+    const auto current = Plugin().CurrentPresetSession();
+    if (!force && current.id == sentId && current.name == sentName && current.baseline == sentBaseline) return;
+    sentId = current.id;
+    sentName = current.name;
+    sentBaseline = current.baseline;
+    Call("softFocusSession", @{@"id": [NSString stringWithUTF8String:current.id.c_str()] ?: @"",
+       @"name": [NSString stringWithUTF8String:current.name.c_str()] ?: @"Soft Focus",
+       @"baseline": juno::PresetValues(current.baseline)});
+  }
+
+  void SendBank() { Call("softFocusBank", bank.read()); }
+
+  NSDictionary* UserPreset(NSString* id) {
+    for (NSDictionary* row in bank.read()[@"user"])
+      if ([row[@"id"] isEqual:id]) return row;
+    return nil;
+  }
+
+  void PresetCommand(const char* bytes) {
+    if (!ready || !visible || std::strlen(bytes) > 4096) return;
+    NSData* data = [NSData dataWithBytes:bytes length:std::strlen(bytes)];
+    id object = [NSJSONSerialization JSONObjectWithData:data options:0 error:nullptr];
+    if (![object isKindOfClass:NSDictionary.class]) return;
+    NSDictionary* command = object;
+    NSString* action = command[@"preset"];
+    if (![action isKindOfClass:NSString.class]) return;
+
+    if ([action isEqualToString:@"open"]) {
+      browser = true;
+      SendBank();
+      return;
+    }
+    if ([action isEqualToString:@"close"]) {
+      browser = false;
+      if (!wide) Show(GetUI()->GetBounds(), false);
+      Plugin().StopPresetPreview();
+      return;
+    }
+    if ([action isEqualToString:@"stop"]) {
+      Plugin().StopPresetPreview();
+      return;
+    }
+
+    NSString* presetId = command[@"id"];
+    NSString* name = command[@"name"];
+    if (![presetId isKindOfClass:NSString.class]) presetId = @"";
+    if (![name isKindOfClass:NSString.class]) name = @"";
+    if ([action isEqualToString:@"select"] || [action isEqualToString:@"audition"]) {
+      NSDictionary* user = [presetId hasPrefix:@"user."] ? UserPreset(presetId) : nil;
+      if (user) name = user[@"name"];
+      juno::Patch patch;
+      if ((!user && ![presetId hasPrefix:@"factory."]) ||
+          !juno::ReadPresetValues(user ? user[@"values"] : command[@"values"], patch) ||
+          !presetId.UTF8String || !name.UTF8String ||
+          !juno::PresetSession::validText(presetId.UTF8String) ||
+          !juno::PresetSession::validText(name.UTF8String)) return;
+      if ([action isEqualToString:@"audition"]) {
+        NSNumber* note = command[@"note"];
+        const int key = [note isKindOfClass:NSNumber.class] ? note.intValue : -1;
+        if (key >= -1 && key <= 127) Plugin().PreviewPreset(patch, key);
+      } else {
+        Plugin().SelectPreset(presetId.UTF8String, name.UTF8String, patch);
+        bank.edit(@"recent", presetId, nil, nullptr);
+        SendPatch(true);
+        SendSession(true);
+        SendBank();
+      }
+      return;
+    }
+
+    const auto patch = Plugin().CurrentPatch();
+    NSDictionary* result = bank.edit(action, presetId, name, &patch);
+    if (!result) {
+      Call("softFocusStatus", @[@"The preset bank could not be updated."]);
+      return;
+    }
+    NSString* saved = result[@"saved"];
+    if (saved.length) {
+      for (NSDictionary* entry in result[@"bank"][@"user"]) {
+        if ([entry[@"id"] isEqual:saved]) {
+          Plugin().LabelPreset(saved.UTF8String, [entry[@"name"] UTF8String], patch);
+          SendSession(true);
+          break;
+        }
+      }
+    } else if ([action isEqualToString:@"rename"]) {
+      const auto current = Plugin().CurrentPresetSession();
+      if (current.id == presetId.UTF8String) {
+        NSDictionary* row = UserPreset(presetId);
+        if (row) Plugin().LabelPreset(current.id, [row[@"name"] UTF8String], current.baseline);
+        SendSession(true);
+      }
+    }
+    Call("softFocusBank", result[@"bank"]);
+    if (saved.length) Call("softFocusSaved", @[saved]);
+    Call("softFocusStatus", @[@""]);
+  }
+
+  void SendEnvelopeTiming() {
+    std::string call = "window.softFocusTiming([";
+    for (int value = 0; value <= 127; ++value) {
+      if (value) call += ',';
+      call += std::to_string(juno::envelopeTimeSeconds(value));
+    }
+    call += "],[";
+    for (int offset = -32; offset <= 32; ++offset) {
+      if (offset != -32) call += ',';
+      call += std::to_string(juno::envelopeTimeScale(offset));
+    }
+    call += "]," + std::to_string(juno::previewHoldSeconds) + ")";
+    EvaluateJavaScript(call.c_str());
+  }
+
+  void SendPatch(bool force) {
+    std::array<int, juno::parameters.size()> patch;
+    for (int id = 0; id < int(patch.size()); ++id) patch[id] = GetDelegate()->GetParam(id)->Int();
+    if (!force && patch == sent) return;
+    sent = patch;
+    std::string call = "window.softFocusPatch([";
+    for (size_t id = 0; id < patch.size(); ++id) {
+      if (id) call += ',';
+      call += std::to_string(patch[id]);
+    }
+    call += "])";
+    EvaluateJavaScript(call.c_str());
+  }
+
+  void Note(int key, int velocity) {
+    if (notes[key] == (velocity > 0)) return;
+    notes[key] = velocity > 0;
+    IMidiMsg msg;
+    if (velocity) msg.MakeNoteOnMsg(key, velocity, 0);
+    else msg.MakeNoteOffMsg(key, 0);
+    GetDelegate()->SendMidiMsgFromUI(msg);
+  }
+
+  void Release() {
+    for (int key = 0; key < int(notes.size()); ++key)
+      if (notes[key]) Note(key, 0);
+    for (int id = 0; id < int(gestures.size()); ++id) {
+      if (gestures[id]) GetDelegate()->EndInformHostOfParamChangeFromUI(id);
+      gestures[id] = false;
+    }
+  }
+
+  void* nativeView = nullptr;
+  juno::PresetBank bank;
+  juno::Patch sentBaseline;
+  std::string sentId, sentName;
+  bool ready = false, visible = false, wide = false, browser = false;
+  std::array<int, juno::parameters.size()> sent{};
+  std::array<bool, juno::parameters.size()> gestures{};
+  std::array<bool, 128> notes{};
+};
+} // namespace
+
+static SoftFocusView* PresetView(IGraphics* ui, bool create) {
+  auto* view = static_cast<SoftFocusView*>(ui->GetControlWithTag(landscapeTag));
+  if (!view && create) {
+    const auto bounds = ui->GetBounds();
+    view = new SoftFocusView(bounds);
+    ui->AttachControl(view, landscapeTag);
+  }
+  return view;
+}
+
+void LayoutSoftFocusLandscape(IGraphics* ui) {
+  const auto bounds = ui->GetBounds();
+  const bool wide = bounds.W() >= 620 && bounds.W() > bounds.H() * 1.55f;
+  if (auto* view = PresetView(ui, wide)) view->Show(bounds, wide);
+}
+
+void OpenSoftFocusPresets(IGraphics* ui) {
+  PresetView(ui, true)->OpenBrowser();
+}

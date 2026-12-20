@@ -1,25 +1,58 @@
 #pragma once
-#include "Patch.h"
+#include "Envelope.h"
+#include "SignalPath.h"
 
 namespace juno {
-// First playable signal path. One channel-agnostic voice, last held key wins.
 class Voice {
 public:
   void reset(double sampleRate) noexcept;
   void setCutoff(int value) noexcept;
+  void setParameter(ParameterId id, int value) noexcept;
+  void setPatch(const Patch& values) noexcept;
   // Enqueue before rendering. Events beyond a block carry over to the next.
   bool midi(int frame, int status, int key, int velocity) noexcept;
   double tick() noexcept;
+  StereoSample tickStereo() noexcept;
 private:
   struct Event { int frame, status, key, velocity; };
+  struct Note {
+    int channel = 0, key = 0;
+    bool held = false, sustained = false;
+    uint64_t age = 0;
+    double phase = 0, step = 0, gain = 0, velocity = 0;
+    double output = 0, tail = 0;
+    double keyRate = 1, lfoPhase = 0, lfoElapsed = 0;
+    double filterCutoff = 0;
+    int pressure = 0;
+    Envelope envelope;
+    VoiceFilter filter;
+  };
+  struct Channel { bool sustain = false; int bend = 8192, pressure = 0; };
+
   std::array<Event, 256> queue{};
   size_t first = 0, count = 0;
-  std::array<int, 128> keys{}, velocities{};
-  size_t held = 0;
-  int cursor = 0, control = -1;
-  double rate = 48000, phase = 0, step = 0, targetGain = 0, gain = 0;
-  double smoothing = 0, filter = 0, coefficient = 0, target = 0;
+  std::array<Note, 6> notes{};
+  std::array<Channel, 16> channels{};
+  uint64_t age = 0;
+  uint32_t noiseState = 1;
+  int cursor = 0;
+  Patch patch;
+  StereoChorus stereoChorus;
+  EnvelopeShape envelopeShape;
+  double lfoStep = 0, lfoDelaySeconds = 0, pitchLfoRange = 0, pitchEnvelopeRange = 0;
+  double timeScale = 1, sampleSeconds = 1.0 / 48000;
+  double rate = 48000, smoothing = 0, tailDecay = 0;
+  double pwmPhase = 0, pwmStep = 0;
+  double highPass = 0, highPassMix = 0, highPassTarget = 0;
+  double filterDamping = 0, dampingTarget = 0;
+  double pitchPressureRange = 0, filterLfoRange = 0, filterEnvRange = 0;
+  double filterKeyRange = 0, filterPressureRange = 0, ampPressureRange = 0;
+  double baseCutoff = 0, ampLevel = 0;
   void apply(Event event) noexcept;
+  void noteOn(int channel, int key, int velocity) noexcept;
+  void updatePitch(Note& note) noexcept;
+  void updateSettings() noexcept;
   void panic() noexcept;
+  double oscillator(Note& note, double width, double pitchStep) noexcept;
 };
 } // namespace juno

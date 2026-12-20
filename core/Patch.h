@@ -31,7 +31,14 @@ inline constexpr std::array<Parameter, 40> parameters{{
   {"Brilliance", 0, 32, -32}, {"Envelope Time", 0, 32, -32},
   {"Modulation Rate", 0, 32, -32}, {"Modulation Depth", 0, 32, -32}
 }};
-inline constexpr int cutoff = 16, brilliance = 36;
+enum ParameterId {
+  dcoEnvelopeMode = 0, vcfEnvelopeMode, vcaEnvelopeMode,
+  pulseWave, sawWave, subWave, dcoRange, subLevel, noiseLevel, hpf, chorus,
+  dcoLfoDepth, dcoEnvelopeDepth, dcoAftertouch, pulseWidth, pwmRate, cutoff, resonance,
+  vcfLfoDepth, vcfEnvelopeDepth, vcfKeyFollow, vcfAftertouch, vcaLevel, vcaAftertouch,
+  lfoRate, lfoDelay, t1, l1, t2, l2, t3, l3, t4, envelopeKeyFollow, chorusRate,
+  bendRange, brilliance, envelopeTime, modulationRate, modulationDepth
+};
 
 class Patch {
   std::array<int, parameters.size()> values{};
@@ -47,9 +54,11 @@ public:
     values[id] = value;
     return true;
   }
-  int effectiveCutoff() const noexcept {
-    return std::clamp(get(cutoff) + get(brilliance), 0, 127);
-  }
+  int effectiveCutoff() const noexcept { return effective(cutoff, brilliance); }
+  int effectiveLfoRate() const noexcept { return effective(lfoRate, modulationRate); }
+  int effectiveLfoDepth(ParameterId depth) const noexcept { return effective(depth, modulationDepth); }
+
+  bool operator==(const Patch& other) const noexcept { return values == other.values; }
 
   // 'A','J', schema version, field count, then one byte per field above minimum.
   using State = std::array<uint8_t, 4 + parameters.size()>;
@@ -67,6 +76,11 @@ public:
       if (!next.set(i, parameters[i].minimum + data[4+i])) return false;
     *this = next;
     return true;
+  }
+
+private:
+  int effective(ParameterId base, ParameterId offset) const noexcept {
+    return std::clamp(get(base) + get(offset), parameters[base].minimum, parameters[base].maximum);
   }
 };
 } // namespace juno

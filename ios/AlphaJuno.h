@@ -1,16 +1,34 @@
 #pragma once
 #include "Voice.h"
+#include "PresetSession.h"
+#include <mutex>
 #include "IPlug_include_in_plug_hdr.h"
 #include "IControls.h"
 
 class AlphaJuno final : public iplug::Plugin {
 public:
   explicit AlphaJuno(const iplug::InstanceInfo& info);
+  ~AlphaJuno() override;
   void OnReset() override;
   void ProcessMidiMsg(const iplug::IMidiMsg& msg) override;
   void ProcessBlock(iplug::sample**, iplug::sample** outputs, int frames) override;
   bool SerializeState(iplug::IByteChunk& chunk) const override;
   int UnserializeState(const iplug::IByteChunk& chunk, int pos) override;
+  juno::Patch CurrentPatch() const;
+  juno::PresetSession CurrentPresetSession() const;
+  void SelectPreset(const std::string& id, const std::string& name, const juno::Patch& patch);
+  void LabelPreset(const std::string& id, const std::string& name, const juno::Patch& baseline);
+  void PreviewPreset(const juno::Patch& patch, int note);
+  void StopPresetPreview();
+
 private:
-  juno::Voice voice;
+  struct PreviewCommand { juno::Patch patch; int note; };
+  void ApplyPatch(const juno::Patch& patch, bool notifyHost);
+  juno::Voice voice, preview;
+  iplug::IPlugQueue<PreviewCommand> previewCommands{16};
+  std::atomic<bool> previewOverflow{false};
+  int previewFrames = 0;
+  mutable std::mutex presetMutex;
+  juno::PresetSession preset;
+
 };

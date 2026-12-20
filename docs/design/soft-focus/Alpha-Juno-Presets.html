@@ -2,14 +2,15 @@
 let s='', outputs=[]
 const add=v=>{s+=v+'\n'}
 function start(W,H,Z,title,color=bg){
-s='';add(`<svg xmlns="http://www.w3.org/2000/svg" width="${W*Z}" height="${H*Z}" viewBox="0 0 ${W} ${H}" fill="none"><title>${title}</title>`)
+s='';add(`<svg xmlns="http://www.w3.org/2000/svg" width="${W*Z}" height="${H*Z}" viewBox="0 0 ${W} ${H}" fill="none"><title>${xmlText(title)}</title>`)
 box(0,0,W,H,color)
 }
 function box(x,y,w,h,color,r=0,edge='none',th=1){add(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${color}" stroke="${edge}" stroke-width="${th}"/>`)}
 function dot(x,y,r,color,edge='none',th=1){add(`<circle cx="${x}" cy="${y}" r="${r}" fill="${color}" stroke="${edge}" stroke-width="${th}"/>`)}
 function path(d,color=C,th=1,fill='none',cap='round',etc=''){add(`<path d="${d}" fill="${fill}" stroke="${color}" stroke-width="${th}" stroke-linecap="${cap}" stroke-linejoin="round" ${etc}/>`)}
 function line(x,y,xx,yy,col=fine,w=1,round=false){path(`M${x} ${y} L${xx} ${yy}`,col,w,'none',round?'round':'butt')}
-function txt(x,y,t,size=14,b=1,col=C,align='start',track=0,font=sans){add(`<text x="${x}" y="${y}" font-family="${font}" font-size="${size}" font-weight="${b?700:400}" fill="${col}" text-anchor="${align}" letter-spacing="${track}" style="font-variant-numeric:tabular-nums">${t}</text>`)}
+function xmlText(value){return String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')}
+function txt(x,y,t,size=14,b=1,col=C,align='start',track=0,font=sans){add(`<text x="${x}" y="${y}" font-family="${font}" font-size="${size}" font-weight="${b?700:400}" fill="${col}" text-anchor="${align}" letter-spacing="${track}" style="font-variant-numeric:tabular-nums">${xmlText(t)}</text>`)}
 function mid(x,y,t,size,b=1,col=C,track=0){txt(x,y,t,size,b,col,'middle',track)}
 function num(x,y,t,size=15,col=C,align='middle'){txt(x,y,t,size,0,col,align,-.35,mono)}
 function group(title){add(`<g id="${title}">`)}
@@ -40,7 +41,9 @@ line(x-hw+(big?3:2),cy,x+hw-(big?3:2),cy,big&&v?'#ff6034':paper,big?2.5:1.6)
 }
 function graph(x,y,w,h,small=false){
 pos(x,y)
-let X=[0];for(let t of [p[26],p[28],p[30],52,p[32]])X.push(X.at(-1)+Math.max(20,t));X=X.map(a=>a/X.at(-1)*w);const Y=[0,p[27],p[29],p[31],p[31],0].map(a=>h*(1-a/127))
+const duration = (typeof softFocusEnvelopeTimes === 'function' && softFocusEnvelopeTimes()) ||
+ [p[26],p[28],p[30],52,p[32]].map(t=>Math.max(20,t))
+let X=[0];for(let t of duration)X.push(X.at(-1)+t);X=X.map(a=>a/X.at(-1)*w);const Y=[0,p[27],p[29],p[31],p[31],0].map(a=>h*(1-a/127))
 for(let i=0;i<=4;i++)line(0,i*h/4,w,i*h/4,i==4?fine:light,.75)
 for(let i=0;i<=(small?8:16);i++){let xx=w*i/(small?8:16);line(xx,0,xx,h,light,.65)}
 if(!small){
@@ -539,7 +542,7 @@ const sounds=catalog.map(([name,type,desc,attack,cut,res,rate,release,pulse,saw,
 })
 let stars=new Set([0,3,6,9,14]),recent=[0],loaded=0,selected=0,collection=0,kind=0,query='',first=0,browsing=true,browseKeys=false,picker='',confirmLoad=false,playing=-1,soundError=false,homeMode=null
 const types=['All types','Pad','Bass','Lead','Keys','Brass','Strings'],groups=['All presets','Favorites','Recent','Bank A','Bank B']
-const nameSize=t=>Math.min(19,177/t.length)
+function nameSize(t){return Math.min(19,177/t.length)}
 function dirty(){return p.some((v,i)=>v!==sounds[loaded].patch[i])||offsets.some((v,i)=>v!==sounds[loaded].mods[i])}
 function savedPrefs(){
  try{let d=JSON.parse(localStorage.getItem('aj-preset-browser-v1'))
@@ -596,7 +599,7 @@ function bsHeader(){
  box(224,11,200,34,'#e7e6de',4)
  dot(241,26,5.5,'none',M,1.6);line(245,30,249,34,M,1.7,true)
  if(typeof document==='undefined'&&!query)txt(259,33,'Search presets',14,0,M,'start',-.3)
- else if(query){if(typeof document==='undefined')txt(259,33,query.slice(0,17).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),14,0,C,'start',-.3);path('M400 24L408 32M408 24L400 32',M,1.6);hit(386,2,40,52,'clear',0)}
+ else if(query){if(typeof document==='undefined')txt(259,33,query.slice(0,17),14,0,C,'start',-.3);path('M400 24L408 32M408 24L400 32',M,1.6);hit(386,2,40,52,'clear',0)}
  hit(222,2,query?164:204,52,'search',0)
  txt(448,33,types[kind],14,1,kind?C:M,'start',-.35);chev(529,28,'down',4.5,M,1.6)
  hit(431,2,117,52,'types',0)

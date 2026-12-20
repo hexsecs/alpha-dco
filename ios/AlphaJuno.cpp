@@ -1,4 +1,5 @@
 #include "AlphaJuno.h"
+#include "Editor.h"
 #include "IPlug_include_in_plug_src.h"
 
 using namespace iplug;
@@ -10,58 +11,155 @@ AlphaJuno::AlphaJuno(const InstanceInfo& info)
     const auto& p = juno::parameters[i];
     GetParam(i)->InitInt(p.name, p.initial, p.minimum, p.maximum);
   }
+  const auto initChoices = [this](int id,
+                                  std::initializer_list<const char*> choices) {
+    const auto& parameter = juno::parameters[id];
+    GetParam(id)->InitEnum(parameter.name, parameter.initial, choices);
+  };
+  initChoices(juno::pulseWave, {"Off", "Square", "Pulse", "PW/PWM"});
+  initChoices(juno::sawWave, {"Off", "Saw", "Saw 2", "PW/PWM", "Saw 4", "Saw 5"});
+  initChoices(juno::subWave, {"−1 Oct 1", "−1 Oct 2", "−1 Oct 3", "−1 Oct 4",
+                             "−2 Oct 1", "−2 Oct 2"});
+  initChoices(juno::dcoRange, {"4′", "8′", "16′", "32′"});
+  initChoices(juno::dcoEnvelopeMode, {"Normal", "Inverted", "Normal + Dynamics", "Inverted + Dynamics"});
+  initChoices(juno::vcfEnvelopeMode, {"Normal", "Inverted", "Normal + Dynamics", "Dynamics Only"});
+  initChoices(juno::vcaEnvelopeMode, {"Envelope", "Gate", "Envelope + Dynamics", "Gate + Dynamics"});
+  initChoices(juno::hpf, {"0", "1", "2", "3"});
+  initChoices(juno::chorus, {"Off", "On"});
+  initChoices(juno::bendRange, {"0 st", "1 st", "2 st", "3 st", "4 st", "5 st", "6 st",
+                              "7 st", "8 st", "9 st", "10 st", "11 st", "12 st"});
   MakeDefaultPreset("A01 Soft Focus");
   mMakeGraphicsFunc = [this]() {
     return MakeGraphics(*this, PLUG_WIDTH, PLUG_HEIGHT, PLUG_FPS,
                         GetScaleForScreen(PLUG_WIDTH, PLUG_HEIGHT));
   };
-  mLayoutFunc = [](IGraphics* ui) {
-    const IColor paper{255, 243, 241, 233}, ink{255, 44, 45, 42}, active{255, 210, 66, 30};
-    ui->AttachCornerResizer(EUIResizerMode::Scale, false);
-    ui->AttachPanelBackground(paper);
-    ui->EnableMultiTouch(true);
-    ui->LoadFont("Roboto-Regular", "Roboto-Regular.ttf");
-    const auto style = DEFAULT_STYLE.WithDrawShadows(false).WithColor(kBG, paper)
-      .WithColor(kFG, active).WithColor(kFR, ink).WithColor(kX1, active)
-      .WithLabelText(IText(15.f, ink)).WithValueText(IText(18.f, ink));
-    ui->AttachControl(new ITextControl(IRECT(18, 18, 372, 44), "ALPHA JUNO", IText(14.f, ink)));
-    ui->AttachControl(new ITextControl(IRECT(18, 46, 372, 82), "A01   Soft Focus", IText(25.f, ink)));
-    ui->AttachControl(new IVSliderControl(IRECT(28, 98, 362, 190), juno::cutoff,
-      "Cutoff", style, false, EDirection::Horizontal, 1., 12.f, 3.f));
-    ui->AttachControl(new IVKeyboardControl(IRECT(16, 208, 374, 336), 48, 60));
-  };
+  mLayoutFunc = LayoutAlphaJunoEditor;
 }
 
-void AlphaJuno::OnReset() { voice.reset(GetSampleRate()); }
+AlphaJuno::~AlphaJuno() { CloseWindow(); }
+
+void AlphaJuno::OnReset() {
+  voice.reset(GetSampleRate());
+  preview.reset(GetSampleRate());
+  previewFrames = 0;
+}
 
 void AlphaJuno::ProcessMidiMsg(const IMidiMsg& msg) {
   voice.midi(msg.mOffset, msg.mStatus, msg.mData1, msg.mData2);
 }
 
+juno::Patch AlphaJuno::CurrentPatch() const {
+  juno::Patch patch;
+  for (size_t id = 0; id < juno::parameters.size(); ++id)
+    patch.set(id, GetParam(static_cast<int>(id))->Int());
+  return patch;
+}
+
+juno::PresetSession AlphaJuno::CurrentPresetSession() const {
+  std::lock_guard<std::mutex> lock(presetMutex);
+  auto result = preset;
+  result.patch = CurrentPatch();
+  return result;
+}
+
+void AlphaJuno::LabelPreset(const std::string& id, const std::string& name, const juno::Patch& baseline) {
+  if (!juno::PresetSession::validText(id) || !juno::PresetSession::validText(name)) return;
+  std::lock_guard<std::mutex> lock(presetMutex);
+  preset.id = id;
+  preset.name = name;
+  preset.baseline = baseline;
+}
+
+void AlphaJuno::SelectPreset(const std::string& id, const std::string& name, const juno::Patch& patch) {
+  StopPresetPreview();
+  LabelPreset(id, name, patch);
+  ApplyPatch(patch, true);
+}
+
+void AlphaJuno::ApplyPatch(const juno::Patch& patch, bool notifyHost) {
+  if (notifyHost) {
+    for (int i = 0; i < NParams(); ++i) {
+      if (GetParam(i)->Int() == patch.get(i)) continue;
+      BeginInformHostOfParamChangeFromUI(i);
+      SendParameterValueFromUI(i, GetParam(i)->ToNormalized(patch.get(i)));
+      EndInformHostOfParamChangeFromUI(i);
+    }
+  } else {
+    for (int i = 0; i < NParams(); ++i) GetParam(i)->Set(patch.get(i));
+  }
+  OnParamReset(kPresetRecall);
+  SendCurrentParamValuesFromDelegate();
+}
+
+void AlphaJuno::PreviewPreset(const juno::Patch& patch, int note) {
+  if (!previewCommands.Push({patch, note})) previewOverflow.store(true);
+}
+
+void AlphaJuno::StopPresetPreview() {
+  PreviewPreset({}, -2);
+}
+
 void AlphaJuno::ProcessBlock(sample**, sample** outputs, int frames) {
-  voice.setCutoff(GetParam(juno::cutoff)->Int() + GetParam(juno::brilliance)->Int());
+  voice.setPatch(CurrentPatch());
+  PreviewCommand command, last;
+  bool hasCommand = false;
+  while (previewCommands.Pop(command)) {
+    last = command;
+    hasCommand = true;
+  }
+  if (previewOverflow.exchange(false)) previewFrames = 0;
+  else if (hasCommand) {
+    if (last.note == -2) previewFrames = 0;
+    else {
+      const auto rate = GetSampleRate();
+      preview.setPatch(last.patch);
+      preview.reset(rate);
+      previewFrames = static_cast<int>(2.5 * rate);
+      const auto play = [&](int key, int offset) {
+        preview.midi(offset, 0x90, key, 103);
+        preview.midi(offset + static_cast<int>(.75 * rate), 0x80, key, 0);
+      };
+      if (last.note >= 0) play(last.note, 0);
+      else {
+        play(48, 0);
+        play(55, static_cast<int>(.11 * rate));
+        play(63, static_cast<int>(.22 * rate));
+        play(67, static_cast<int>(.33 * rate));
+      }
+    }
+  }
+
   const int channels = NOutChansConnected();
   for (int i = 0; i < frames; ++i) {
-    const auto value = static_cast<sample>(voice.tick());
-    for (int ch = 0; ch < channels; ++ch) outputs[ch][i] = value;
+    auto stereo = voice.tickStereo();
+    if (previewFrames > 0) {
+      const auto audition = preview.tickStereo();
+      const double gain = .55 * std::min(1.0, previewFrames / (GetSampleRate() * .025));
+      stereo.left = std::clamp(stereo.left + gain * audition.left, -1.0, 1.0);
+      stereo.right = std::clamp(stereo.right + gain * audition.right, -1.0, 1.0);
+      --previewFrames;
+    }
+    if (channels == 1) outputs[0][i] = static_cast<sample>(.5 * (stereo.left + stereo.right));
+    else if (channels >= 2) {
+      outputs[0][i] = static_cast<sample>(stereo.left);
+      outputs[1][i] = static_cast<sample>(stereo.right);
+    }
   }
 }
 
 bool AlphaJuno::SerializeState(IByteChunk& chunk) const {
-  juno::Patch patch;
-  for (int i = 0; i < NParams(); ++i)
-    if (!patch.set(i, GetParam(i)->Int())) return false;
-  const auto bytes = patch.save();
-  const int end = chunk.Size() + static_cast<int>(bytes.size());
-  return chunk.PutBytes(bytes.data(), static_cast<int>(bytes.size())) == end;
+  const auto bytes = CurrentPresetSession().save();
+  if (bytes.empty()) return false;
+  const int size = static_cast<int>(bytes.size());
+  const int end = chunk.Size() + size;
+  return chunk.PutBytes(bytes.data(), size) == end;
 }
 
 int AlphaJuno::UnserializeState(const IByteChunk& chunk, int pos) {
-  juno::Patch patch;
+  juno::PresetSession restored;
   if (pos < 0 || pos > chunk.Size() ||
-      !patch.restore(chunk.GetData() + pos, chunk.Size() - pos)) return -1;
-  for (int i = 0; i < NParams(); ++i) GetParam(i)->Set(patch.get(i));
-  OnParamReset(kPresetRecall);
-  SendCurrentParamValuesFromDelegate();
+      !restored.restore(chunk.GetData() + pos, chunk.Size() - pos)) return -1;
+  LabelPreset(restored.id, restored.name, restored.baseline);
+  ApplyPatch(restored.patch, false);
   return chunk.Size();
 }
