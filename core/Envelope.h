@@ -31,8 +31,17 @@ inline double envelopeReleaseCurve(int value) noexcept {
 }
 
 inline double lfoDelayTimeSeconds(int value) noexcept {
-  // Keep the existing delay progression while the delay is measured separately.
-  return value == 0 ? 0 : .002 * std::exp2(std::log2(5000.0) * value / 127.0);
+  constexpr ReferencePoint points[]{
+    {0, 0}, {1, .0056}, {16, .0155}, {32, .045}, {48, .137}, {64, .417},
+    {80, 1.276}, {96, 3.899}, {112, 11.923}, {127, 34}
+  };
+  return referenceCurve(value, points);
+}
+
+inline double lfoFadeTimeSeconds(int value) noexcept {
+  constexpr ReferencePoint points[]{{0, 0}, {1, .328}, {32, .357}, {64, .392},
+    {96, .438}, {127, .490}};
+  return referenceCurve(value, points);
 }
 
 inline double envelopeTimeScale(int offset) noexcept {

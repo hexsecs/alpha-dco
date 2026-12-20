@@ -20,7 +20,7 @@ void Voice::reset(double sampleRate) noexcept {
   smoothing = 1 - std::exp(-1 / (0.004 * rate));
   oscillatorCoupling = 1 - std::exp(-2 * pi * 16 * sampleSeconds);
   tailDecay = std::exp(-1 / (0.001 * rate));
-  pwmPhase = 0;
+  lfoPhase = pwmPhase = 0;
   noiseState = 1;
   stereoChorus.reset(rate, patch.get(chorus) != 0);
   updateSettings();
@@ -97,8 +97,10 @@ void Voice::updateSettings() noexcept {
   timeScale = envelopeTimeScale(patch.get(envelopeTime));
   lfoStep = lfoRateHz(patch.effectiveLfoRate()) * sampleSeconds;
   lfoDelaySeconds = lfoDelayTimeSeconds(patch.get(lfoDelay));
-  pitchLfoRange = 2 * patch.effectiveLfoDepth(dcoLfoDepth) / 127.0;
-  pitchEnvelopeRange = 12 * patch.get(dcoEnvelopeDepth) / 127.0;
+  lfoFadeSeconds = lfoFadeTimeSeconds(patch.get(lfoDelay));
+  const double pitchDepth = patch.effectiveLfoDepth(dcoLfoDepth) / 127.0;
+  pitchLfoRange = pitchDepth * (.8 + 3.2 * pitchDepth);
+  pitchEnvelopeRange = dcoEnvelopeSemitones(patch.get(dcoEnvelopeDepth));
   pitchPressureRange = 2 * patch.get(dcoAftertouch) / 127.0;
 
   constexpr ReferencePoint pwmRates[]{
@@ -113,7 +115,7 @@ void Voice::updateSettings() noexcept {
   resonanceTarget = filterResonance(patch.get(resonance));
   baseCutoff = patch.effectiveCutoff();
   filterLfoRange = 32 * patch.effectiveLfoDepth(vcfLfoDepth) / 127.0;
-  filterEnvRange = 63 * patch.get(vcfEnvelopeDepth) / 127.0;
+  filterEnvRange = 122.5 * patch.get(vcfEnvelopeDepth) / 127.0;
   filterKeyRange = patch.get(vcfKeyFollow) / (12.0 * 127);
   filterPressureRange = 48 * patch.get(vcfAftertouch) / 127.0;
   ampLevel = patch.get(vcaLevel) / 127.0;
@@ -332,6 +334,9 @@ StereoSample Voice::tickStereo() noexcept {
   const double depth = patch.get(pulseWidth) / 127.0;
   const double width = depth * (pwmStep ? .5 - .5 * std::cos(tau * pwmPhase) : 1);
   if (pwmStep) pwmPhase = wrap(pwmPhase + pwmStep);
+  // The LFO runs continuously. Each note applies its own delay and fade.
+  const double triangle = 1 - 4 * std::abs(wrap(lfoPhase + .25) - .5);
+  lfoPhase = wrap(lfoPhase + lfoStep);
   double mixed = 0;
   for (auto& note : notes) {
     if (!note.age) continue;
@@ -353,10 +358,10 @@ StereoSample Voice::tickStereo() noexcept {
 
     double lfo = 0;
     if ((pitchLfoRange || filterLfoRange) && note.lfoElapsed >= lfoDelaySeconds) {
-      const double fade = std::min(1.0, (note.lfoElapsed - lfoDelaySeconds) / .02);
-      lfo = std::sin(tau * note.lfoPhase) * fade;
+      const double fade = lfoFadeSeconds > 0 ?
+        std::min(1.0, (note.lfoElapsed - lfoDelaySeconds) / lfoFadeSeconds) : 1;
+      lfo = triangle * fade;
     }
-    if (note.lfoElapsed >= lfoDelaySeconds) note.lfoPhase = wrap(note.lfoPhase + lfoStep);
     note.lfoElapsed += sampleSeconds;
 
     const int pitchMode = patch.get(dcoEnvelopeMode);

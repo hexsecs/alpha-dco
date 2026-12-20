@@ -77,7 +77,7 @@ The next pass used TAL-Pha 1.4.3 as the software reference. It measured dry saw 
 | Chorus modulation rate at 64 | 0.299 Hz | 0.299 Hz |
 | Chorus stereo difference/sum ratio at 64 | −3.8 dB | −4.1 dB |
 
-The cutoff calculation here uses a Hann window, which reduces leakage at strongly attenuated settings relative to the earlier sweep above. The endpoints, intermediate curves, and wet-delay topology are approximations. Pitch and filter modulation depths and the LFO delay still need dedicated comparisons.
+The cutoff calculation here uses a Hann window, which reduces leakage at strongly attenuated settings relative to the earlier sweep above. The endpoints, intermediate curves, and wet-delay topology are approximations.
 
 The oscillator pass rendered isolated pulse, saw and sub modes at 48 kHz with the cutoff open, HPF 1, and effects and other modulation disabled. In the C2 comparison, each waveform was averaged over steady cycles, normalized, and aligned in phase before computing correlation. Sub and noise levels use the RMS ratio to the dry C2 saw at maximum level.
 
@@ -90,6 +90,20 @@ The oscillator pass rendered isolated pulse, saw and sub modes at 48 kHz with th
 | Noise to saw RMS ratio | 0.94 | 1.51 | 1.51 |
 
 Saw mode 3 controls how much of each half-cycle ramp passes through. Manual width 0 gives the plain saw, width 64 approximates Saw 2, and width 127 closes both windows. With PWM running, the width sweeps from zero to the selected depth. The measured rate anchors include about 0.60 Hz at 64, 3.56 Hz at 96, and 20 Hz at 127. Intermediate rates are interpolated. Absolute output gain and note-on phase were outside this comparison.
+
+The modulation pass used held dry notes. Pitch depth was estimated from the periods of a C6 saw. Filter depth was estimated from C3 harmonics against a static cutoff sweep for each engine. The DCO envelope depth was checked at each of its 128 settings with the envelope held at full level.
+
+| Observable | TAL-Pha | AlphaJuno |
+| --- | ---: | ---: |
+| Peak vibrato at depth 64 | 122 cents | 122 cents |
+| Peak vibrato at depth 127 | 401 cents | 400 cents |
+| LFO onset at delay 64 | 417 ms | 417 ms |
+| LFO fade after onset at delay 64 | 392 ms | 392 ms |
+| Filter LFO swing at rate 64 and full depth | ±31.7 cutoff steps | ±31.9 cutoff steps |
+| Filter envelope at cutoff 64 and depth 32 | 94.8 cutoff | 95.0 cutoff |
+| Maximum pitch envelope rise | 31.5 semitones | 31.5 semitones |
+
+A single triangle LFO runs continuously. Each note applies its own delay and linear fade to both modulation destinations. Delay zero applies full depth immediately. At delay 127, the onset is about 34 seconds and the fade takes another 490 ms. The held-note comparison uses TAL-Pha's default LFO waveform and trigger setting.
 
 ## Presets and user banks
 

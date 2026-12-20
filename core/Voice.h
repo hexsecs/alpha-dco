@@ -21,7 +21,7 @@ private:
     uint64_t age = 0;
     double phase = 0, step = 0, gain = 0, velocity = 0;
     double output = 0, tail = 0, oscillatorLow = 0;
-    double keyRate = 1, lfoPhase = 0, lfoElapsed = 0;
+    double keyRate = 1, lfoElapsed = 0;
     double filterCutoff = 0, filterKeyScale = 1;
     int pressure = 0;
     Envelope envelope;
@@ -39,7 +39,8 @@ private:
   Patch patch;
   StereoChorus stereoChorus;
   EnvelopeShape envelopeShape;
-  double lfoStep = 0, lfoDelaySeconds = 0, pitchLfoRange = 0, pitchEnvelopeRange = 0;
+  double lfoPhase = 0, lfoStep = 0, lfoDelaySeconds = 0, lfoFadeSeconds = 0;
+  double pitchLfoRange = 0, pitchEnvelopeRange = 0;
   double timeScale = 1, sampleSeconds = 1.0 / 48000;
   double rate = 48000, smoothing = 0, tailDecay = 0;
   double pwmPhase = 0, pwmStep = 0, oscillatorCoupling = 0;

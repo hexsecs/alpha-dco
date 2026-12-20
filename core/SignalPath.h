@@ -35,6 +35,14 @@ inline double filterCutoffHz(double control) noexcept {
   return filterCutoffs[index] + (control - index) * (filterCutoffs[index + 1] - filterCutoffs[index]);
 }
 
+inline double dcoEnvelopeSemitones(int depth) noexcept {
+  // The envelope depth has half-semitone steps, spaced more closely at the top.
+  if (depth <= 64) return .5 * (std::max(0, depth - 2) / 4);
+  if (depth < 96) return 8 + .5 * ((depth - 65) / 2);
+  if (depth < 125) return .5 * (depth - 64);
+  return depth == 125 ? 31 : 31.5;
+}
+
 inline double lfoRateHz(int value) noexcept {
   constexpr ReferencePoint points[]{{0,.0165}, {32,.134}, {64,1.074}, {96,8.716}, {127,66.4}};
   return referenceCurve(value, points);

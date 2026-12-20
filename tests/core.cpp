@@ -356,23 +356,53 @@ void modulationTest() {
   };
   const auto normal = samplePitch(0, 63);
   const auto inverted = samplePitch(1, 63);
-  const double dynamicPitch = 440 * std::exp2(63.0 / 127);
-  CHECK(tonePower(normal, rate, 880) > .00004);
-  CHECK(tonePower(inverted, rate, 220) > .00004);
-  CHECK(tonePower(samplePitch(2, 63), rate, dynamicPitch) > .00004);
-  CHECK(tonePower(samplePitch(3, 63), rate, 440 * std::exp2(-63.0 / 127)) > .00004);
+  const double octaveShift = 31.5 / 12;
+  const double velocityShift = octaveShift * 63.0 / 127;
+  CHECK(tonePower(normal, rate, 440 * std::exp2(octaveShift)) > .00004);
+  CHECK(tonePower(inverted, rate, 440 * std::exp2(-octaveShift)) > .00004);
+  CHECK(tonePower(samplePitch(2, 63), rate, 440 * std::exp2(velocityShift)) > .00004);
+  CHECK(tonePower(samplePitch(3, 63), rate, 440 * std::exp2(-velocityShift)) > .00004);
+  CHECK(dcoEnvelopeSemitones(5) == 0 && dcoEnvelopeSemitones(6) == .5);
+  CHECK(dcoEnvelopeSemitones(64) == 7.5 && dcoEnvelopeSemitones(96) == 16);
 
   auto delayed = voiceAtA();
   auto dry = delayed;
   delayed.setParameter(dcoLfoDepth, 127);
-  delayed.setParameter(lfoDelay, 78);
+  delayed.setParameter(lfoDelay, 64);
+  delayed.setParameter(lfoRate, 64);
   CHECK(delayed.midi(0, 0x90, 69, 127) && dry.midi(0, 0x90, 69, 127));
-  const int before = int(lfoDelayTimeSeconds(78) * rate);
+  CHECK(std::abs(lfoDelayTimeSeconds(64) - .417) < 1e-9);
+  CHECK(std::abs(lfoFadeTimeSeconds(64) - .392) < 1e-9);
+  const int before = int(.417 * rate);
   CHECK(capture(delayed, before) == capture(dry, before));
   auto faster = delayed;
   faster.setParameter(modulationRate, 16);
   const auto modulated = capture(delayed, rate / 3);
   CHECK(modulated != capture(dry, rate / 3) && modulated != capture(faster, rate / 3));
+
+  const auto vibratoRange = [&](int depth) {
+    auto voice = voiceAtA();
+    voice.setParameter(lfoDelay, 0);
+    voice.setParameter(lfoRate, 64);
+    voice.setParameter(dcoLfoDepth, depth);
+    CHECK(voice.midi(0, 0x90, 84, 127));
+    advance(voice, rate / 5);
+    const auto samples = capture(voice, rate);
+    double last = 0, minimum = 0, maximum = 0;
+    for (size_t i = 1; i < samples.size(); ++i) {
+      if (samples[i - 1] < 0 || samples[i] >= 0) continue;
+      const double crossing = i - 1 + samples[i - 1] / (samples[i - 1] - samples[i]);
+      if (last) {
+        const double cents = 1200 * std::log2(rate / ((crossing - last) * 1046.502261));
+        minimum = std::min(minimum, cents);
+        maximum = std::max(maximum, cents);
+      }
+      last = crossing;
+    }
+    return (maximum - minimum) / 2;
+  };
+  CHECK(std::abs(vibratoRange(64) - 122) < 5);
+  CHECK(std::abs(vibratoRange(127) - 400) < 6);
 
   auto pressure = voiceAtA();
   pressure.setParameter(dcoAftertouch, 127);
