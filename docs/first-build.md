@@ -40,7 +40,7 @@ Run `node tests/soft-focus.cjs` to compare all 15 landscape views against the ch
 
 Select PW/PWM under Pulse or Saw to enable width and rate. Rate zero holds the width fixed. The envelope drives the amp and can sweep oscillator pitch in either direction. Gate modes bypass envelope amplitude shaping. Dynamics modes scale amp or pitch-envelope depth by note velocity. Sustain holds off T4 until pedal release, and early note-offs start T4 from the current level. The per-note LFO fades in after its delay and modulates pitch. Channel and polyphonic aftertouch can add up to two semitones. Envelope Time and the two modulation offsets act on the relevant envelope and pitch LFO settings without editing the stored tone.
 
-Envelope duration ranges from an instant at zero to approximately ten seconds at 127. Key follow speeds up the envelope as pitch rises. Both envelope previews use the DSP timing curve at middle C and illustrate the sustain interval. Timing and pitch modulation depths are provisional until the hardware comparison. The high-pass settings run from bypass through three progressively higher cutoff points. The resonant low-pass runs per voice with a 24 dB/octave slope. The cutoff control uses a logarithmic 8 Hz–33 kHz scale with the top end limited by the render sample rate. Filter envelope mode selects normal, inverted, velocity-scaled envelope, or velocity alone. Key follow, LFO and aftertouch also modulate cutoff. The amp combines gate or envelope level with the selected dynamics mode, amp level and aftertouch. Chorus modulates two delay taps and fades to dry mono when switched off. HPF frequencies, filter shape and chorus timing are provisional until the hardware comparison.
+Envelope time uses separate measured curves for T1–T4. At 64, the model reaches 90% attack in about 0.36 seconds and releases to 10% in about 0.90 seconds. Key follow speeds up the envelope as pitch rises. Both envelope previews use the DSP timing curve at middle C and illustrate the sustain interval. Timing and pitch modulation depths are provisional until the hardware comparison. The HPF settings provide a bass shelf, flat response, and two high-pass settings near 200 Hz and 800 Hz. The resonant low-pass runs per voice with a 24 dB/octave slope. The cutoff control interpolates measured frequency points with 8 Hz and 33 kHz endpoint targets, and limits the upper end by the render sample rate. Filter envelope mode selects normal, inverted, velocity-scaled envelope, or velocity alone. Key follow, LFO and aftertouch also modulate cutoff. The amp combines gate or envelope level with the selected dynamics mode, amp level and aftertouch. Chorus modulates two delay taps and fades to dry mono when switched off. HPF frequencies, filter shape and chorus timing are provisional until the hardware comparison.
 
 - The instrument receives notes from its touch keyboard, standalone Core MIDI sources and the AUv3 host. The standalone app connects available Core MIDI sources automatically. It tracks held and sustained notes per source and releases them on disconnect. Route and interruption handling live in the standalone host. In AUv3, all external routing remains with the host.
 - The host has 40 stable parameter addresses. Pulse, saw, sub, footage, sub level, noise level, pulse width, PWM rate and bend range are connected to the DCO and MIDI paths. Cutoff (16) and Brilliance (36) control the filter. Moving the slider changes the base cutoff. Brilliance adds a signed offset without changing that base. Only the effective result clips at 0 or 127.
@@ -62,6 +62,22 @@ The software comparison uses TAL-Pha 1.4.3 over CLAP and our core renderer at 48
 | 127 | 0.0 dB | 0.0 dB | 0.0 dB |
 
 At cutoff 32 the new model attenuates the upper harmonics more strongly than TAL-Pha. Confirm the low-cutoff response on a JU-1 before adjusting that part of the curve. The core filter test checks the cutoff endpoints, about 3 dB attenuation at cutoff, and about 24 dB of additional attenuation per octave well above cutoff.
+
+## TAL-Pha comparison pass
+
+The next pass used TAL-Pha 1.4.3 as the software reference. It measured dry saw notes at multiple pitches, isolated envelope stages, and chorus with saw and noise inputs. The measurements informed independent cutoff, resonance, HPF, envelope, LFO rate, and chorus curves. HPF 0 has a low shelf, HPF 1 is flat, and HPF 2 and 3 are approximately 200 and 800 Hz. Higher resonance now lowers the gain away from the peak. The chorus adds two short, filtered delay taps to the dry signal.
+
+| Observable | TAL-Pha | AlphaJuno |
+| --- | ---: | ---: |
+| C4 fourth harmonic at cutoff 64 relative to 127 | −24.7 dB | −24.9 dB |
+| C2 at HPF 3 relative to HPF 1 | −21.8 dB | −21.8 dB |
+| C5 at cutoff 64, resonance 64 relative to 0 | +8.1 dB | +8.3 dB |
+| T1 at 64, time to 90% amplitude | 365 ms | 355 ms |
+| T4 at 64, time to 10% amplitude | 925 ms | 895 ms |
+| Chorus modulation rate at 64 | 0.299 Hz | 0.299 Hz |
+| Chorus stereo difference/sum ratio at 64 | −3.8 dB | −4.1 dB |
+
+The cutoff calculation here uses a Hann window, which reduces leakage at strongly attenuated settings relative to the earlier sweep above. The endpoints, intermediate curves, and wet-delay topology are approximations. Oscillator waveforms, modulation depths and the LFO delay still need dedicated comparisons.
 
 ## Presets and user banks
 

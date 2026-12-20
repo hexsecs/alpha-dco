@@ -1,12 +1,37 @@
 #pragma once
 
 #include "Patch.h"
+#include "ReferenceCurve.h"
 #include <cmath>
 
 namespace juno {
-// Provisional timing curve. Hardware calibration can change the curve without
-// changing parameter values, automation, or the stored patch.
-inline double envelopeTimeSeconds(int value) noexcept {
+enum class EnvelopeTime { Attack, Break, Decay, Release };
+
+inline double envelopeTimeSeconds(int value, EnvelopeTime stage = EnvelopeTime::Attack) noexcept {
+  constexpr ReferencePoint attack[]{{0,0}, {16,.010}, {32,.038}, {48,.122}, {64,.412},
+    {80,1.06}, {96,3.46}, {112,9.66}, {127,31.2}};
+  constexpr ReferencePoint breakpoint[]{{0,0}, {16,.014}, {32,.052}, {48,.130}, {64,.330},
+    {80,.910}, {96,2.53}, {112,7.50}, {127,23.0}};
+  constexpr ReferencePoint decay[]{{0,0}, {16,.12}, {32,.36}, {48,.93}, {64,2.8},
+    {80,7.3}, {96,18.3}, {112,35.0}, {127,49.0}};
+  constexpr ReferencePoint release[]{{0,0}, {16,.11}, {32,.29}, {48,.8}, {64,2.27},
+    {80,5.03}, {96,16.8}, {112,24.0}, {127,40.0}};
+  switch (stage) {
+    case EnvelopeTime::Attack: return referenceCurve(value, attack);
+    case EnvelopeTime::Break: return referenceCurve(value, breakpoint);
+    case EnvelopeTime::Decay: return referenceCurve(value, decay);
+    case EnvelopeTime::Release: return referenceCurve(value, release);
+  }
+  return 0;
+}
+
+inline double envelopeReleaseCurve(int value) noexcept {
+  constexpr ReferencePoint curve[]{{0,5.75}, {64,5.75}, {80,5.1}, {96,5.75}, {112,2.0}, {127,.9}};
+  return referenceCurve(value, curve);
+}
+
+inline double lfoDelayTimeSeconds(int value) noexcept {
+  // Keep the existing delay progression while the delay is measured separately.
   return value == 0 ? 0 : .002 * std::exp2(std::log2(5000.0) * value / 127.0);
 }
 
@@ -24,6 +49,7 @@ inline constexpr double previewHoldSeconds = .15;
 struct EnvelopeShape {
   std::array<double, 4> seconds{};
   std::array<double, 3> levels{};
+  std::array<double, 4> curvature{};
 };
 
 class Envelope {
@@ -49,7 +75,13 @@ public:
       const double remaining = duration * (1 - progress);
       if (remaining > seconds) {
         progress += seconds / duration;
-        current = start + (target - start) * progress;
+        const double curve = shape.curvature[index];
+        if (curve != lastCurve) {
+          lastCurve = curve;
+          curveScale = curve > 0 ? 1 / std::expm1(-curve) : 0;
+        }
+        const double position = curve > 0 ? std::expm1(-curve * progress) * curveScale : progress;
+        current = start + (target - start) * position;
         return current;
       }
       seconds -= remaining;
@@ -74,5 +106,6 @@ private:
   enum Stage { Attack, Decay, Settle, Release, Sustain, Idle };
   Stage stage = Idle;
   double progress = 0, start = 0, current = 0;
+  double lastCurve = 0, curveScale = 0;
 };
 } // namespace juno

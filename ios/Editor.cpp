@@ -293,7 +293,8 @@ public:
     if (kind == PreviewKind::Envelope) {
       const int offset = static_cast<int>(std::lround(GetParam(7)->FromNormalized(GetValue(7))));
       const auto time = [this, scale = juno::envelopeTimeScale(offset)](int i) {
-        return scale * juno::envelopeTimeSeconds(static_cast<int>(std::lround(GetValue(i) * 127)));
+        return scale * juno::envelopeTimeSeconds(static_cast<int>(std::lround(GetValue(i) * 127)),
+                                                 static_cast<juno::EnvelopeTime>(i / 2));
       };
       const double duration[]{time(0), time(2), time(4), juno::previewHoldSeconds, time(6)};
       const double total = duration[0] + duration[1] + duration[2] + duration[3] + duration[4];

@@ -308,7 +308,15 @@ void envelopeTest() {
   EnvelopeShape crossed{{.015625, 0, .015625, 0}, {1, .75, .5}};
   envelope.trigger();
   CHECK(envelope.tick(crossed, .0234375) == .625);
-  CHECK(envelopeTimeSeconds(0) == 0 && envelopeTimeSeconds(127) > 9.99);
+  CHECK(envelopeTimeSeconds(0) == 0 && envelopeTimeSeconds(127) > 30);
+  CHECK(std::abs(envelopeTimeSeconds(64) - .412) < 1e-9);
+  CHECK(std::abs(envelopeTimeSeconds(64, EnvelopeTime::Release) - 2.27) < 1e-9);
+  EnvelopeShape curved{{0, 0, 0, 1}, {1, 1, 1}, {0, 0, 0, 5.75}};
+  envelope.trigger();
+  CHECK(envelope.tick(curved, 0) == 1);
+  envelope.release();
+  CHECK(envelope.tick(curved, .5) < .1);
+  CHECK(envelope.tick(curved, .5) == 0 && envelope.finished());
   CHECK(envelopeTimeScale(-16) == .5 && envelopeTimeScale(16) == 2);
   CHECK(envelopeKeyRate(72, 127) == 2 && envelopeKeyRate(48, 127) == .5);
   CHECK(envelopeKeyRate(24, 0) == 1);
@@ -346,7 +354,7 @@ void modulationTest() {
   delayed.setParameter(dcoLfoDepth, 127);
   delayed.setParameter(lfoDelay, 78);
   CHECK(delayed.midi(0, 0x90, 69, 127) && dry.midi(0, 0x90, 69, 127));
-  const int before = int(envelopeTimeSeconds(78) * rate);
+  const int before = int(lfoDelayTimeSeconds(78) * rate);
   CHECK(capture(delayed, before) == capture(dry, before));
   auto faster = delayed;
   faster.setParameter(modulationRate, 16);
@@ -375,7 +383,7 @@ void modulationTest() {
   CHECK(sustained.midi(0, 0xb0, 64, 0));
   advance(sustained, before / 2);
   CHECK(totalPower(capture(sustained, 100)) > .000005);
-  advance(sustained, before + rate / 5);
+  advance(sustained, int(envelopeTimeSeconds(78, EnvelopeTime::Release) * rate) + rate / 5);
   CHECK(sustained.tick() == 0);
 
   auto quiet = voiceAtA(), loud = quiet;
@@ -393,14 +401,17 @@ void filterTest() {
   constexpr int rate = 48000;
   CHECK(filterCutoffHz(0) == 8);
   CHECK(std::abs(filterCutoffHz(127) - 33000) < 1e-8);
-  CHECK(std::abs(filterCutoffHz(54 + filterUnitsPerOctave) / filterCutoffHz(54) - 2) < 1e-12);
+  CHECK(std::abs(filterCutoffHz(64) - 512.2) < 1e-9);
+  CHECK(filterCutoffHz(64.5) > filterCutoffHz(64) && filterCutoffHz(64.5) < filterCutoffHz(65));
+  CHECK(std::abs(chorusRateHz(64) - .299) < 1e-9);
+  CHECK(std::abs(lfoRateHz(64) - 1.074) < 1e-9);
   const auto gainDb = [](int hz) {
     VoiceFilter filter;
     const double g = std::tan(pi * 400 / rate);
-    const double damping = filterDamping(0);
+    const auto resonance = filterResonance(0);
     std::vector<double> rendered;
     for (int i = 0; i < rate / 4; ++i) {
-      const double out = filter.tick(std::sin(2 * pi * hz * i / rate), 0, 0, g, damping);
+      const double out = filter.tick(std::sin(2 * pi * hz * i / rate), 0, 0, g, resonance);
       if (i >= rate / 20) rendered.push_back(out);
     }
     return 10 * std::log10(tonePower(rendered, rate, hz) / .5);
@@ -424,7 +435,17 @@ void filterTest() {
     previous = filtered;
   }
   CHECK(previous < bass * .2);
+  const auto flat = fundamental(hpf, 1, 36, 127);
+  CHECK(fundamental(hpf, 0, 36, 127) > 3.5 * flat);
+  CHECK(fundamental(hpf, 2, 36, 127) < .12 * flat);
   CHECK(fundamental(resonance, 127, 69, 61) > 10 * fundamental(resonance, 0, 69, 61));
+  const auto resonanceAt = [&](int value) {
+    return 10 * std::log10(fundamental(resonance, value, 72, 64) /
+                           fundamental(resonance, 0, 72, 64));
+  };
+  CHECK(std::abs(resonanceAt(64) - 8.1) < .5);
+  CHECK(std::abs(resonanceAt(127) - 13.3) < 1.0);
+  CHECK(std::abs(10 * std::log10(fundamental(hpf, 3, 36, 127) / flat) + 21.8) < .5);
   CHECK(fundamental(vcaLevel, 0, 69, 127) == 0);
 
   for (int sampleRate : {8000, 44100, 48000, 96000, 384000}) {

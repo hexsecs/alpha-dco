@@ -22,7 +22,7 @@ private:
     double phase = 0, step = 0, gain = 0, velocity = 0;
     double output = 0, tail = 0;
     double keyRate = 1, lfoPhase = 0, lfoElapsed = 0;
-    double filterCutoff = 0;
+    double filterCutoff = 0, filterKeyScale = 1;
     int pressure = 0;
     Envelope envelope;
     VoiceFilter filter;
@@ -43,8 +43,8 @@ private:
   double timeScale = 1, sampleSeconds = 1.0 / 48000;
   double rate = 48000, smoothing = 0, tailDecay = 0;
   double pwmPhase = 0, pwmStep = 0;
-  double highPass = 0, highPassMix = 0, highPassTarget = 0;
-  double filterDamping = 0, dampingTarget = 0;
+  double highPass = 0, highPassMix = 0, highPassTarget = 0, shelfG = 0;
+  FilterResonance resonanceState{}, resonanceTarget{};
   double pitchPressureRange = 0, filterLfoRange = 0, filterEnvRange = 0;
   double filterKeyRange = 0, filterPressureRange = 0, ampPressureRange = 0;
   double baseCutoff = 0, ampLevel = 0;

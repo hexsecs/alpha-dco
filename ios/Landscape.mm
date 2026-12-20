@@ -257,9 +257,14 @@ private:
 
   void SendEnvelopeTiming() {
     std::string call = "window.softFocusTiming([";
-    for (int value = 0; value <= 127; ++value) {
-      if (value) call += ',';
-      call += std::to_string(juno::envelopeTimeSeconds(value));
+    for (int stage = 0; stage < 4; ++stage) {
+      if (stage) call += ',';
+      call += '[';
+      for (int value = 0; value <= 127; ++value) {
+        if (value) call += ',';
+        call += std::to_string(juno::envelopeTimeSeconds(value, static_cast<juno::EnvelopeTime>(stage)));
+      }
+      call += ']';
     }
     call += "],[";
     for (int offset = -32; offset <= 32; ++offset) {

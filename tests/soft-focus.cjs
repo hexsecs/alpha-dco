@@ -105,7 +105,7 @@ for (const [tab, page] of pages.entries()) {
 }
 
 const demoGraph = evaluate('tab = 4; editor = true; expanded = false; render()')
-evaluate('window.softFocusTiming(Array.from({length:128}, (_, i) => i*i/16384), Array(65).fill(1), .15)')
+evaluate('window.softFocusTiming(Array.from({length:4}, (_, stage) => Array.from({length:128}, (_, i) => i*i*(stage+1)/16384)), Array(65).fill(1), .15)')
 assert.notEqual(evaluate('render()'), demoGraph, 'Engine timing changes the live envelope plot')
 evaluate(`window.softFocusBank({
  user:[{id:'user.fixture', name:'Patch <Bright>', values:[...original, 0, 0, 0, 0]}],

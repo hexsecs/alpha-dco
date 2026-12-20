@@ -2,6 +2,7 @@
 #include <cmath>
 
 namespace juno {
+namespace { constexpr double hpfMix[]{-1, 0, 1, 1}; }
 void Voice::panic() noexcept {
   notes = {};
   channels = {};
@@ -22,8 +23,9 @@ void Voice::reset(double sampleRate) noexcept {
   stereoChorus.reset(rate, patch.get(chorus) != 0);
   updateSettings();
   highPass = highPassTarget;
-  highPassMix = patch.get(hpf) ? 1 : 0;
-  filterDamping = dampingTarget;
+  highPassMix = hpfMix[patch.get(hpf)];
+  shelfG = std::tan(pi * 340 * sampleSeconds);
+  resonanceState = resonanceTarget;
 }
 
 void Voice::setCutoff(int value) noexcept {
@@ -71,37 +73,42 @@ void Voice::setPatch(const Patch& values) noexcept {
   const bool pitchChanged = patch.get(dcoRange) != values.get(dcoRange) ||
                             patch.get(bendRange) != values.get(bendRange);
   const bool followChanged = patch.get(envelopeKeyFollow) != values.get(envelopeKeyFollow);
+  const bool filterFollowChanged = patch.get(vcfKeyFollow) != values.get(vcfKeyFollow);
   patch = values;
   updateSettings();
-  if (pitchChanged || followChanged) {
+  if (pitchChanged || followChanged || filterFollowChanged) {
     for (auto& note : notes) {
       if (!note.age) continue;
       if (pitchChanged) updatePitch(note);
       if (followChanged) note.keyRate = envelopeKeyRate(note.key, patch.get(envelopeKeyFollow));
+      if (filterFollowChanged) note.filterKeyScale = std::exp2(filterKeyRange * (note.key - 60));
     }
   }
 }
 
 void Voice::updateSettings() noexcept {
-  envelopeShape = {{envelopeTimeSeconds(patch.get(t1)), envelopeTimeSeconds(patch.get(t2)),
-                    envelopeTimeSeconds(patch.get(t3)), envelopeTimeSeconds(patch.get(t4))},
-                   {patch.get(l1) / 127.0, patch.get(l2) / 127.0, patch.get(l3) / 127.0}};
+  envelopeShape = {{envelopeTimeSeconds(patch.get(t1)), envelopeTimeSeconds(patch.get(t2), EnvelopeTime::Break),
+                    envelopeTimeSeconds(patch.get(t3), EnvelopeTime::Decay),
+                    envelopeTimeSeconds(patch.get(t4), EnvelopeTime::Release)},
+                   {patch.get(l1) / 127.0, patch.get(l2) / 127.0, patch.get(l3) / 127.0},
+                   {0, 0, 6.9, envelopeReleaseCurve(patch.get(t4))}};
   timeScale = envelopeTimeScale(patch.get(envelopeTime));
-  lfoStep = .1 * std::exp2(patch.effectiveLfoRate() / 16.0) * sampleSeconds;
-  lfoDelaySeconds = envelopeTimeSeconds(patch.get(lfoDelay));
+  lfoStep = lfoRateHz(patch.effectiveLfoRate()) * sampleSeconds;
+  lfoDelaySeconds = lfoDelayTimeSeconds(patch.get(lfoDelay));
   pitchLfoRange = 2 * patch.effectiveLfoDepth(dcoLfoDepth) / 127.0;
   pitchEnvelopeRange = 12 * patch.get(dcoEnvelopeDepth) / 127.0;
   pitchPressureRange = 2 * patch.get(dcoAftertouch) / 127.0;
 
   pwmStep = patch.get(pwmRate) ? .1 * std::exp2((patch.get(pwmRate) - 1) / 20.0) * sampleSeconds : 0;
   stereoChorus.setRate(patch.get(chorusRate));
-  constexpr double highPassHz[]{70, 70, 140, 280};
-  highPassTarget = 1 - std::exp(-2 * pi * highPassHz[patch.get(hpf)] * sampleSeconds);
-  dampingTarget = juno::filterDamping(patch.get(resonance));
+  constexpr double highPassHz[]{200, 200, 200, 800};
+  const double hpG = std::tan(pi * highPassHz[patch.get(hpf)] * sampleSeconds);
+  highPassTarget = hpG / (1 + hpG);
+  resonanceTarget = filterResonance(patch.get(resonance));
   baseCutoff = patch.effectiveCutoff();
   filterLfoRange = 32 * patch.effectiveLfoDepth(vcfLfoDepth) / 127.0;
   filterEnvRange = 63 * patch.get(vcfEnvelopeDepth) / 127.0;
-  filterKeyRange = filterUnitsPerOctave * patch.get(vcfKeyFollow) / (12.0 * 127);
+  filterKeyRange = patch.get(vcfKeyFollow) / (12.0 * 127);
   filterPressureRange = 48 * patch.get(vcfAftertouch) / 127.0;
   ampLevel = patch.get(vcaLevel) / 127.0;
   ampPressureRange = .5 * patch.get(vcaAftertouch) / 127.0;
@@ -141,7 +148,8 @@ void Voice::noteOn(int channel, int key, int velocity) noexcept {
   slot->velocity = velocity / 127.0;
   slot->keyRate = envelopeKeyRate(key, patch.get(envelopeKeyFollow));
   slot->envelope.trigger(envelopeStart);
-  slot->filterCutoff = std::clamp(baseCutoff + filterKeyRange * (key - 60), 0.0, 127.0);
+  slot->filterCutoff = baseCutoff;
+  slot->filterKeyScale = std::exp2(filterKeyRange * (key - 60));
   updatePitch(*slot);
 }
 
@@ -295,9 +303,12 @@ StereoSample Voice::tickStereo() noexcept {
   if (count) ++cursor;
   else { first = 0; cursor = 0; }
   highPass += smoothing * (highPassTarget - highPass);
-  highPassMix += smoothing * ((patch.get(hpf) ? 1 : 0) - highPassMix);
-  if (highPassMix < 1e-9) highPassMix = 0;
-  filterDamping += smoothing * (dampingTarget - filterDamping);
+  highPassMix += smoothing * (hpfMix[patch.get(hpf)] - highPassMix);
+  if (std::abs(highPassMix) < 1e-9) highPassMix = 0;
+  resonanceState.firstDamping += smoothing * (resonanceTarget.firstDamping - resonanceState.firstDamping);
+  resonanceState.secondDamping += smoothing * (resonanceTarget.secondDamping - resonanceState.secondDamping);
+  resonanceState.gain += smoothing * (resonanceTarget.gain - resonanceState.gain);
+  resonanceState.cutoffScale += smoothing * (resonanceTarget.cutoffScale - resonanceState.cutoffScale);
 
   constexpr double tau = 2 * pi;
   const double depth = 0.45 * patch.get(pulseWidth) / 127.0;
@@ -339,22 +350,24 @@ StereoSample Voice::tickStereo() noexcept {
     const int filterMode = patch.get(vcfEnvelopeMode);
     const double vcfEnvelope = filterMode == 3 ? note.velocity :
       envelope * (filterMode == 1 ? -1 : filterMode == 2 ? note.velocity : 1);
-    const double cutoffTarget = std::clamp(baseCutoff + filterKeyRange * (note.key - 60) +
+    const double cutoffTarget = std::clamp(baseCutoff +
       filterEnvRange * vcfEnvelope + filterPressureRange * pressure + filterLfoRange * lfo,
       0.0, 127.0);
     note.filterCutoff += smoothing * (cutoffTarget - note.filterCutoff);
-    const double hz = filterCutoffHz(note.filterCutoff);
+    const double hz = filterCutoffHz(note.filterCutoff) * note.filterKeyScale * resonanceState.cutoffScale;
     const double g = std::tan(pi * std::min(.45, hz * sampleSeconds));
     const double wave = oscillator(note, width, pitchStep);
-    note.output = note.gain * note.filter.tick(wave, highPass, highPassMix, g, filterDamping);
+    note.output = note.gain * note.filter.tick(wave, highPass, highPassMix, g, resonanceState, shelfG);
     mixed += note.output + note.tail;
     note.tail *= tailDecay;
   }
   constexpr double mixGain = .35 / 6;
-  double dry = mixGain * mixed;
-  // Leave ordinary levels untouched and cap extreme resonant peaks smoothly.
-  if (std::abs(dry) > .75)
-    dry = std::copysign(.75 + .25 * std::tanh(4 * (std::abs(dry) - .75)), dry);
-  return stereoChorus.tick(dry, patch.get(chorus) != 0);
+  const auto stereo = stereoChorus.tick(mixGain * mixed, patch.get(chorus) != 0);
+  // Leave ordinary levels untouched and cap extreme peaks smoothly after the chorus.
+  const auto bound = [](double value) {
+    const double magnitude = std::abs(value);
+    return magnitude <= .75 ? value : std::copysign(.75 + .25 * std::tanh(4 * (magnitude - .75)), value);
+  };
+  return {bound(stereo.left), bound(stereo.right)};
 }
 } // namespace juno

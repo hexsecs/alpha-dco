@@ -342,7 +342,8 @@ window.softFocusTiming = (times, scales, sustain) => {
 function softFocusEnvelopeTimes() {
  if (!timing) return null
  const scale = timing.scales[offsets[1] + 32]
- return [26, 28, 30, null, 32].map(id => id === null ? timing.sustain : timing.times[p[id]] * scale)
+ const [attack, breakpoint, decay, release] = [26, 28, 30, 32].map((id, stage) => timing.times[stage][p[id]] * scale)
+ return [attack, breakpoint, decay, timing.sustain, release]
 }
 window.softFocusPatch = values => {
  const editing = new Set([...gestures.values()].map(g => g.id))
