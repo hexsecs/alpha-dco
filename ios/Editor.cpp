@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <unordered_map>
 
 using namespace iplug;
@@ -21,6 +22,8 @@ const IColor quiet{255, 85, 89, 84};
 const IColor line{255, 184, 187, 179};
 const IColor surface{255, 231, 231, 221};
 const IColor accent{255, 237, 76, 32};
+const IColor tileFill{255, 251, 250, 243};
+const IColor tileSelected{255, 249, 231, 221};
 const IColor whiteKey{255, 252, 250, 241};
 const IColor blackKey{255, 39, 43, 37};
 
@@ -35,6 +38,173 @@ void Position(IControl& control, const IRECT& bounds) {
   control.Hide(false);
 }
 
+IText PanelText(float size, const IColor& color, EAlign align = EAlign::Near,
+                const char* font = "Inter-Bold") {
+  return IText(size, color, font).WithAlign(align);
+}
+
+void Chevron(IGraphics& g, float x, float y, const IColor& color) {
+  g.DrawLine(color, x - 4, y - 2, x, y + 2, nullptr, 1.4f);
+  g.DrawLine(color, x, y + 2, x + 4, y - 2, nullptr, 1.4f);
+}
+
+void DrawWave(IGraphics& g, const IRECT& r, int param, int mode, const IColor& color) {
+  const auto segment = [&](float x, float y, float endX, float endY) {
+    g.DrawLine(color, r.L + x * r.W(), r.B - y * r.H(),
+               r.L + endX * r.W(), r.B - endY * r.H(), nullptr, 1.6f);
+  };
+  if ((param == juno::pulseWave || param == juno::sawWave) && mode == 0) {
+    segment(0, .5f, 1, .5f);
+    return;
+  }
+
+  const bool saw = param == juno::sawWave;
+  if ((saw && mode == 1) || (param == juno::pulseWave && mode == 3)) {
+    segment(0, 0, .5f, 1);
+    segment(.5f, 1, .5f, 0);
+    segment(.5f, 0, 1, 1);
+    return;
+  }
+
+  const auto windows = [&](int slots, unsigned mask, float gap, float end, bool ramp) {
+    float cursor = 0;
+    for (int i = 0; i < slots; ++i) {
+      if (!(mask & (1u << i))) continue;
+      const float start = (i + gap) / slots;
+      const float finish = (i + end) / slots;
+      const float low = ramp ? .14f + .86f * start : 1.f;
+      const float high = ramp ? .14f + .86f * finish : 1.f;
+      segment(cursor, 0, start, 0);
+      segment(start, 0, start, low);
+      segment(start, low, finish, high);
+      segment(finish, high, finish, 0);
+      cursor = finish;
+    }
+    segment(cursor, 0, 1, 0);
+  };
+  if (saw) {
+    if (mode < 4) windows(2, 0x3, mode == 2 ? .5f : .64f, 1, true);
+    else windows(8, mode == 4 ? 0xff : 0xcc, .5f, 1, true);
+  } else if (param == juno::subWave && (mode == 2 || mode == 3)) {
+    if (mode == 2) windows(4, 0xc, .5f, 1, false);
+    else windows(8, 0xf0, .5f, 1, false);
+  } else {
+    const bool narrow = param == juno::pulseWave ? mode == 2 : mode == 1 || mode == 5;
+    windows(1, 1, 0, narrow ? .25f : .5f, false);
+  }
+}
+
+class WaveTile final : public IControl {
+public:
+  WaveTile(int id, const char* label, IActionFunction open)
+  : IControl(IRECT(), id, open), title(label), option(-1) {
+    SetAccessibleRole(EAccessibleRole::Button);
+    SetAccessibleLabel(label);
+  }
+
+  WaveTile(int id, int value, const char* label)
+  : IControl(IRECT(), id), title(label), option(value) {
+    SetAccessibleRole(EAccessibleRole::Button);
+    SetAccessibleLabel(label);
+  }
+
+  void Draw(IGraphics& g) override {
+    const int value = int(std::lround(GetParam()->FromNormalized(GetValue())));
+    const bool picker = option >= 0;
+    const bool selected = picker && option == value;
+    const auto& color = selected ? accent : ink;
+    g.FillRoundRect(selected ? tileSelected : tileFill, mRECT, 5);
+    g.DrawRoundRect(selected ? accent : line, mRECT, 5);
+    if (picker) {
+      const auto wave = mRECT.GetFromTop(mRECT.H() * .69f).GetCentredInside(
+        std::min(100.f, mRECT.W() - 30), std::min(34.f, mRECT.H() * .36f));
+      DrawWave(g, wave, GetParamIdx(), option, color);
+      const auto row = mRECT.GetFromBottom(26).GetHPadded(-12);
+      g.DrawText(PanelText(14, ink), title, row);
+      if (selected) {
+        const float x = row.R - 13, y = row.MH();
+        g.DrawLine(accent, x, y, x + 4, y + 4, nullptr, 1.8f);
+        g.DrawLine(accent, x + 4, y + 4, x + 12, y - 5, nullptr, 1.8f);
+      }
+    } else {
+      const auto area = mRECT.GetHPadded(-10);
+      const auto row = area.GetFromTop(std::min(28.f, area.H() * .48f));
+      g.DrawText(PanelText(13, ink), title, row);
+      char number[8];
+      std::snprintf(number, sizeof number, "%02d", value);
+      g.DrawText(PanelText(12, quiet, EAlign::Far, "DM-Mono"), number, row.GetReducedFromRight(18));
+      Chevron(g, row.R - 4, row.MH(), quiet);
+      const auto shape = area.GetReducedFromTop(row.H()).GetVPadded(-6);
+      if (!value && GetParamIdx() != juno::subWave)
+        g.DrawText(PanelText(12, quiet, EAlign::Center), "Off", shape);
+      else DrawWave(g, shape, GetParamIdx(), value, ink);
+    }
+  }
+
+  void OnMouseUp(float x, float y, const IMouseMod&) override {
+    if (mRECT.Contains(x, y)) Activate();
+  }
+
+  bool OnAccessibleAction(EAccessibleAction action, int node, double value) override {
+    if (action != EAccessibleAction::Click)
+      return IControl::OnAccessibleAction(action, node, value);
+    if (option >= 0) GetDelegate()->BeginInformHostOfParamChangeFromUI(GetParamIdx());
+    Activate();
+    if (option >= 0) GetDelegate()->EndInformHostOfParamChangeFromUI(GetParamIdx());
+    return true;
+  }
+
+private:
+  void Activate() {
+    if (option < 0) GetActionFunction()(this);
+    else {
+      const auto value = GetParam()->ToNormalized(option);
+      if (value == GetValue()) GetActionFunction()(this);
+      else SetValueFromUserInput(value);
+    }
+  }
+
+  const char* title;
+  int option;
+};
+
+class PortraitMenu final : public IControl {
+public:
+  PortraitMenu(int id, const char* name)
+  : IControl(IRECT(), id), title(name) {
+    DisablePrompt(false);
+    SetAccessibleRole(EAccessibleRole::ComboBox);
+    SetAccessibleLabel(name);
+  }
+
+  void Draw(IGraphics& g) override {
+    const auto row = mRECT.GetReducedFromRight(18);
+    const int value = int(std::lround(GetParam()->FromNormalized(GetValue())));
+    const char* label = GetParam()->GetDisplayText(value);
+    if (GetParamIdx() == juno::dcoEnvelopeMode) {
+      constexpr const char* compact[]{"Normal", "Inverted", "Norm + dyn", "Inv + dyn"};
+      label = compact[value];
+    }
+    const std::string display = std::string(title) + "  " + label;
+    g.DrawText(PanelText(row.W() < 88 ? 11 : 12.5f, quiet, EAlign::Far), display.c_str(), row);
+    Chevron(g, mRECT.R - 6, row.MH(), quiet);
+  }
+
+  void OnMouseUp(float x, float y, const IMouseMod&) override {
+    if (mRECT.Contains(x, y)) PromptUserInput(mRECT);
+  }
+
+  bool OnAccessibleAction(EAccessibleAction action, int node, double value) override {
+    if (action != EAccessibleAction::Click)
+      return IControl::OnAccessibleAction(action, node, value);
+    PromptUserInput(mRECT);
+    return true;
+  }
+
+private:
+  const char* title;
+};
+
 class Fader final : public IVSliderControl {
 public:
   Fader(int id, const char* name)
@@ -43,14 +213,42 @@ public:
       true, EDirection::Horizontal, 1., 7.f, 2.f) {}
 
   void Place(const IRECT& bounds, bool tall, bool performance = false) {
+    portraitLabel = nullptr;
     macro = performance;
     mDirection = tall ? EDirection::Vertical : EDirection::Horizontal;
     Position(*this, bounds);
   }
 
+  void PlacePortrait(const IRECT& bounds, const char* label) {
+    portraitLabel = label;
+    macro = false;
+    mDirection = EDirection::Vertical;
+    Position(*this, bounds);
+    SetAccessibleLabel(label);
+  }
+
+  bool IsHit(float x, float y) const override {
+    return portraitLabel ? mRECT.Contains(x, y) : IVSliderControl::IsHit(x, y);
+  }
+
+  void SetPortraitLabel(const char* label) {
+    if (!portraitLabel) return;
+    portraitLabel = label;
+    SetAccessibleLabel(label);
+    SetDirty(false);
+  }
+
   void Zero() { SetNonNormalizedValueFromUserInput(0, 0); }
 
   void Draw(IGraphics& g) override {
+    if (portraitLabel) {
+      g.DrawText(PanelText(12.5f, ink, EAlign::Center), portraitLabel, mRECT.GetFromTop(28), &mBlend);
+      DrawWidget(g);
+      WDL_String value;
+      GetParam()->GetDisplay(GetValue(), true, value);
+      g.DrawText(PanelText(17, ink, EAlign::Center, "DM-Mono"), value.Get(), mValueBounds, &mBlend);
+      return;
+    }
     if (!macro) {
       IVSliderControl::Draw(g);
       return;
@@ -70,7 +268,11 @@ public:
 
   void OnResize() override {
     IVSliderControl::OnResize();
-    if (macro) {
+    if (portraitLabel) {
+      mTrackBounds = mRECT.GetReducedFromTop(39).GetReducedFromBottom(43).GetMidHPadded(1.f);
+      mValueBounds = mRECT.GetFromBottom(29);
+      SetTargetRECT(mRECT);
+    } else if (macro) {
       const float clearance = mRECT.H() > 225 ? 16.f : 0.f;
       mTrackBounds = mRECT.GetReducedFromTop(43 + clearance)
                          .GetReducedFromBottom(33 + clearance).GetMidHPadded(1.f);
@@ -116,6 +318,7 @@ public:
 
 private:
   bool macro = false;
+  const char* portraitLabel = nullptr;
 
 };
 
@@ -391,8 +594,20 @@ public:
   PageTabs(IActionFunction action, const std::vector<const char*>& names)
   : IVTabSwitchControl(IRECT(), action, names, "", style.WithShowLabel(false)) {}
 
+  void SetSegmented(bool enabled) { segmented = enabled; }
+
   void DrawButton(IGraphics& g, const IRECT& r, bool selected, bool hover,
                   ETabSegment, bool disabled) override {
+    if (segmented) {
+      if (mRECT.W() > 250) {
+        g.FillRoundRect(surface, r, 4);
+        if (selected) {
+          g.FillRoundRect(tileFill, r.GetPadded(-3), 4);
+          g.DrawRoundRect(line, r.GetPadded(-3), 4);
+        }
+      } else if (selected || (hover && !disabled)) g.FillRoundRect(surface, r.GetPadded(-2), 5);
+      return;
+    }
     if (hover && !disabled) g.FillRect(surface, r);
     g.FillRect(selected && !disabled ? accent : line, r.GetFromBottom(selected ? 2.f : 1.f));
   }
@@ -401,6 +616,9 @@ public:
                       ETabSegment, bool disabled, const char* name) override {
     g.DrawText(IText(12.f, selected && !disabled ? ink : quiet, "Inter-Bold"), name, r, &mBlend);
   }
+
+private:
+  bool segmented = false;
 };
 
 class Editor final : public IControl {
@@ -436,19 +654,21 @@ public:
     portraitReset = Add(new ResetButton([this](IControl*) { ResetOffsets(); }));
     zeroHint = Add(new ITextControl(IRECT(), "0 = preset", IText(12.f, quiet, "Inter-Regular")));
     portraitBrowser = Add(new IVButtonControl(IRECT(), [this](IControl*) { OpenSoftFocusPresets(&ui); },
-      "Presets ›", trim.WithLabelText(IText(13.f, ink, "Inter-Bold"))));
+      "Presets ›", style.WithShowValue(false).WithColor(kFG, tileFill)
+        .WithLabelText(IText(13.f, ink, "Inter-Bold"))));
     compactBrowser = Add(new IVButtonControl(IRECT(), [this](IControl*) { OpenSoftFocusPresets(&ui); },
       "Presets ›", trim.WithLabelText(IText(13.f, ink, "Inter-Bold"))));
     title = Add(new ITextControl(IRECT(), "A01   Soft Focus", IText(19.f, ink, "Inter-Bold").WithAlign(EAlign::Near)));
     heading = MakeLabel("", 20.f);
-    section = MakeLabel("", 14.f);
     tabs = Add(new PageTabs([this](IControl* control) {
       page = int(std::lround(control->GetValue() * 4));
+      wavePicker = -1;
       Layout();
     }, {"PLAY", "OSC", "FILTER", "AMP/FX", "ENV"}));
     keyboardMode = Add(new PageTabs([this](IControl* control) {
       keys->ReleaseAll();
       mode = int(std::lround(control->GetValue() * 2));
+      wavePicker = -1;
       Layout();
     }, {"Editor", "Split", "Keys"}));
     keyboardMode->SetValue(.5);
@@ -462,6 +682,7 @@ public:
     filter = Add(new Preview(PreviewKind::Filter, {16, 17, 9}));
     chorus = Add(new Preview(PreviewKind::Chorus, {10, 34}));
     keys = Add(new Keys());
+    InitPortraitOscillator();
     UpdateAvailability();
     Layout();
   }
@@ -469,7 +690,7 @@ public:
   void Draw(IGraphics& g) override {
     if (!portrait) return;
     for (const auto& rect : rules)
-      if (rect.W() > 0) g.DrawLine(line, rect.L, rect.T, rect.R, rect.T);
+      if (rect.W() > 0 || rect.H() > 0) g.DrawLine(line, rect.L, rect.T, rect.R, rect.B);
   }
 
   void OnGUIIdle() override {
@@ -490,9 +711,16 @@ public:
     const float width = ui.Width(), height = ui.Height();
     SetTargetAndDrawRECTs(ui.GetBounds());
     portrait = width >= 320 && width <= 540 && height >= 620 && height > width * 1.3f;
+    keyboardMode->SetSegmented(portrait);
+    oscGroups->Hide(true);
+    for (auto* item : waveTiles) item->Hide(true);
+    for (auto& bank : waveChoices) for (auto* item : bank) if (item) item->Hide(true);
+    for (auto* item : oscSections) item->Hide(true);
+    for (auto* item : portraitMenus) item->Hide(true);
+    pickerDone->Hide(true);
     for (auto* item : controls) item->Hide(true);
     for (auto* item : std::initializer_list<IControl*>{
-           title, brand, programCode, portraitTitle, heading, section, reset, portraitReset, zeroHint, portraitBrowser, compactBrowser,
+           title, brand, programCode, portraitTitle, heading, reset, portraitReset, zeroHint, portraitBrowser, compactBrowser,
            envelope, filter, chorus, octaveTitle, octaveDown, octaveUp, octaveValue, holdButton,
            envelopeLink, envelopeArrow}) item->Hide(true);
     if (portrait) {
@@ -500,6 +728,7 @@ public:
       ui.SetAllControlsDirty();
       return;
     }
+    wavePicker = -1;
     keys->SetOctaves(2);
     envelope->SetStrip(false);
     const bool wide = width >= 620;
@@ -595,6 +824,105 @@ private:
     holdButton->SetAccessibleLabel(keys->IsHold() ? "Hold on" : "Hold off");
   }
 
+  void InitPortraitOscillator() {
+    oscGroups = Add(new PageTabs([this](IControl*) { Layout(); }, {"Mix & PWM", "Pitch & LFO"}));
+    oscGroups->SetSegmented(true);
+    constexpr int waves[]{juno::pulseWave, juno::sawWave, juno::subWave};
+    constexpr const char* names[]{"Pulse", "Saw", "Sub"};
+    for (int bank = 0; bank < 3; ++bank) {
+      const int id = waves[bank];
+      waveTiles[bank] = Add(new WaveTile(id, names[bank], [this, bank](IControl*) {
+        wavePicker = bank;
+        Layout();
+      }));
+      const auto* param = GetDelegate()->GetParam(id);
+      for (int i = 0; i <= juno::parameters[id].maximum; ++i) {
+        auto* choice = Add(new WaveTile(id, i, param->GetDisplayText(i)));
+        choice->SetActionFunction([this](IControl*) { CloseWavePicker(); });
+        waveChoices[bank][i] = choice;
+      }
+    }
+    portraitMenus = {Add(new PortraitMenu(juno::dcoRange, "Range")),
+                     Add(new PortraitMenu(juno::bendRange, "Bend")),
+                     Add(new PortraitMenu(juno::dcoEnvelopeMode, "Env"))};
+    constexpr const char* sections[]{"Mix", "PW/PWM", "Pitch", "LFO"};
+    for (size_t i = 0; i < oscSections.size(); ++i) oscSections[i] = MakeLabel(sections[i], 14.f);
+    pickerDone = Add(new IVButtonControl(IRECT(), [this](IControl*) { CloseWavePicker(); }, "Done",
+      style.WithShowValue(false).WithColor(kFG, tileFill).WithLabelText(PanelText(13, ink, EAlign::Center))));
+  }
+
+  void CloseWavePicker() {
+    wavePicker = -1;
+    Layout();
+  }
+
+  void LayoutWavePicker(const IRECT& body) {
+    constexpr const char* titles[]{"Pulse waveform", "Saw waveform", "Sub waveform"};
+    heading->SetStr(titles[wavePicker]);
+    const auto header = body.GetFromTop(46);
+    Position(*heading, header.GetReducedFromRight(78));
+    Position(*pickerDone, header.GetFromRight(70).GetVPadded(-4));
+    const auto cards = body.GetReducedFromTop(55).GetFromTop(std::min(336.f, body.H() - 62));
+    const auto& choices = waveChoices[wavePicker];
+    const int rows = choices[4] ? 3 : 2;
+    for (int i = 0; i < rows * 2; ++i)
+      Position(*choices[i], cards.SubRectVertical(rows, i / 2).SubRectHorizontal(2, i % 2).GetPadded(-3));
+  }
+
+  void LayoutPortraitOscillator(const IRECT& body) {
+    if (wavePicker >= 0) {
+      LayoutWavePicker(body);
+      return;
+    }
+    const float scale = std::clamp((body.H() - 126) / 196, .59f, 1.f);
+    const float headerHeight = 40 * scale;
+    const auto header = body.GetFromTop(headerHeight);
+    heading->SetStr("Oscillator");
+    Position(*heading, header.GetFromLeft(104));
+    const auto menus = header.GetReducedFromLeft(105);
+    Position(*portraitMenus[0], menus.SubRectHorizontal(2, 0));
+    Position(*portraitMenus[1], menus.SubRectHorizontal(2, 1));
+    rules[2] = IRECT(body.L, header.B, body.R, header.B);
+
+    const auto tiles = body.GetReducedFromTop(headerHeight + 10 * scale).GetFromTop(63 * scale);
+    for (int i = 0; i < 3; ++i)
+      Position(*waveTiles[i], tiles.SubRectHorizontal(3, i).GetHPadded(-3));
+    const auto groups = body.GetReducedFromTop(tiles.B - body.T + 10 * scale).GetFromTop(40 * scale);
+    Position(*oscGroups, groups);
+
+    const bool pitch = oscGroups->GetValue() > .5;
+    const float divider = body.L + body.W() * (pitch ? .58f : .5f);
+    const auto panel = body.GetReducedFromTop(groups.B - body.T + 4 * scale);
+    const auto left = panel.GetFromLeft(divider - panel.L - 9);
+    const auto right = panel.GetFromRight(panel.R - divider - 9);
+    const float sectionHeight = 32 * scale;
+    const auto leftTitle = left.GetFromTop(sectionHeight);
+    const auto rightTitle = right.GetFromTop(sectionHeight);
+    Position(*oscSections[pitch ? 2 : 0], leftTitle.GetFromLeft(60));
+    Position(*oscSections[pitch ? 3 : 1], rightTitle);
+    rules[3] = IRECT(left.L, leftTitle.B, left.R, leftTitle.B);
+    rules[4] = IRECT(right.L, rightTitle.B, right.R, rightTitle.B);
+    rules[5] = IRECT(divider, panel.T + 5, divider, panel.B - 10);
+
+    const auto place = [this, sectionHeight](int id, const char* label, const IRECT& area, int count, int index) {
+      const auto slot = area.GetReducedFromTop(sectionHeight + 5).SubRectHorizontal(count, index);
+      static_cast<Fader*>(controls[id])->PlacePortrait(slot, label);
+    };
+    if (pitch) {
+      Position(*portraitMenus[2], leftTitle.GetReducedFromLeft(40));
+      place(juno::dcoLfoDepth, "LFO", left, 3, 0);
+      place(juno::dcoEnvelopeDepth, "Env", left, 3, 1);
+      place(juno::dcoAftertouch, "Touch", left, 3, 2);
+      place(juno::lfoRate, "Rate", right, 2, 0);
+      place(juno::lfoDelay, "Delay", right, 2, 1);
+    } else {
+      place(juno::subLevel, "Sub level", left, 2, 0);
+      place(juno::noiseLevel, "Noise", left, 2, 1);
+      place(juno::pulseWidth, GetParam(1)->Int() ? "Depth" : "Width", right, 2, 0);
+      place(juno::pwmRate, "Rate", right, 2, 1);
+    }
+  }
+
   void LayoutPortrait(const IRECT& canvas) {
     rules.fill(IRECT());
     const float width = canvas.W();
@@ -602,20 +930,21 @@ private:
     Position(*brand, brandRow.GetFromLeft(width * .48f));
     Position(*keyboardMode, brandRow.GetFromRight(width * .52f).GetVPadded(-5));
     rules[0] = IRECT(canvas.L, brandRow.B, canvas.R, brandRow.B);
-    const auto presetRow = canvas.GetReducedFromTop(48).GetFromTop(63);
+    const auto presetRow = canvas.GetReducedFromTop(45).GetFromTop(57);
     Position(*programCode, presetRow.GetFromTop(22));
     Position(*portraitTitle, presetRow.GetReducedFromTop(19).GetReducedFromRight(95));
     Position(*portraitBrowser, presetRow.GetFromRight(90).GetVPadded(-11));
-    Position(*tabs, canvas.GetReducedFromTop(120).GetFromTop(39));
+    Position(*tabs, canvas.GetReducedFromTop(103).GetFromTop(39));
     tabs->SetDisabled(mode == 2);
 
-    auto body = canvas.GetReducedFromTop(170);
+    auto body = canvas.GetReducedFromTop(151);
+    if (mode == 1 && body.H() < 432) body.T -= 6;
     keys->SetOctaves(mode == 2 ? 2 : 1);
     envelope->SetStrip(page == 0);
     const bool keyboardVisible = mode != 0;
     if (keyboardVisible) {
       const float height = mode == 2 ? std::min(310.f, body.H() - 50.f)
-                                     : std::clamp(width * .36f, 95.f, 150.f);
+                                     : std::min(std::clamp(width * .36f, 95.f, 150.f), body.H() - 307);
       const auto keyBounds = canvas.GetFromBottom(height);
       if (keys->GetRECT() != keyBounds) keys->ReleaseAll();
       Position(*keys, keyBounds);
@@ -632,6 +961,11 @@ private:
       keys->Hide(true);
     }
     if (mode == 2) return;
+    if (page == 1) {
+      LayoutPortraitOscillator(body);
+      return;
+    }
+    wavePicker = -1;
 
     constexpr const char* headings[]{"Tone Modify", "Oscillator", "Filter", "Amplifier & Chorus", "Envelope"};
     heading->SetStr(headings[page]);
@@ -654,20 +988,6 @@ private:
           const auto slot = bank.SubRectHorizontal(std::size(playFaders), i).GetPadded(-2);
           fader->Place(slot, bank.H() >= 125, bank.H() >= 125);
         }
-        break;
-      }
-      case 1: {
-        const float menuHeight = std::clamp(area.H() * .24f, 65.f, 97.f);
-        PlaceFields(oscMenus, area.GetFromTop(menuHeight), 3, false);
-        auto bank = area.GetReducedFromTop(menuHeight + 9);
-        const float lfoHeight = std::clamp(bank.H() * .31f, 54.f, 115.f);
-        const auto lfo = bank.GetFromBottom(lfoHeight);
-        rules[2] = IRECT(lfo.L, lfo.T, lfo.R, lfo.T);
-        section->SetStr("LFO");
-        Position(*section, lfo.GetFromTop(22));
-        PlaceFields(oscFaders, lfo.GetReducedFromTop(24), 2, false, 7, 2);
-        const auto oscillator = bank.GetReducedFromBottom(lfoHeight + 4);
-        PlaceFields(oscFaders, oscillator, 4, oscillator.H() >= 170, 0, 7);
         break;
       }
       case 2: {
@@ -703,6 +1023,7 @@ private:
     auto* width = static_cast<Fader*>(controls[juno::pulseWidth]);
     width->SetDisabled(!pwm);
     width->SetLabelStr(GetParam(1)->Int() ? "PWM Depth" : "Pulse Width");
+    width->SetPortraitLabel(GetParam(1)->Int() ? "Depth" : "Width");
     width->OnResize();
     controls[juno::pwmRate]->SetDisabled(!pwm);
     controls[juno::chorusRate]->SetDisabled(GetParam(2)->Int() == 0);
@@ -750,14 +1071,20 @@ private:
   IVButtonControl* portraitBrowser = nullptr;
   IVButtonControl* compactBrowser = nullptr;
   bool portrait = false;
-  std::array<IRECT, 3> rules{};
+  std::array<IRECT, 6> rules{};
+  PageTabs* oscGroups = nullptr;
+  int wavePicker = -1;
+  std::array<WaveTile*, 3> waveTiles{};
+  std::array<std::array<WaveTile*, 6>, 3> waveChoices{};
+  std::array<PortraitMenu*, 3> portraitMenus{};
+  std::array<ITextControl*, 4> oscSections{};
+  IVButtonControl* pickerDone = nullptr;
   ITextControl* brand = nullptr;
   ITextControl* programCode = nullptr;
   ITextControl* portraitTitle = nullptr;
   ITextControl* octaveTitle = nullptr;
   ITextControl* octaveValue = nullptr;
   ITextControl* zeroHint = nullptr;
-  ITextControl* section = nullptr;
   IVButtonControl* octaveDown = nullptr;
   IVButtonControl* octaveUp = nullptr;
   IVButtonControl* holdButton = nullptr;
@@ -769,7 +1096,7 @@ private:
   ITextControl* title = nullptr;
   ITextControl* heading = nullptr;
   IVTabSwitchControl* tabs = nullptr;
-  IVTabSwitchControl* keyboardMode = nullptr;
+  PageTabs* keyboardMode = nullptr;
   IVButtonControl* reset = nullptr;
   Preview* envelope = nullptr;
   Preview* filter = nullptr;
