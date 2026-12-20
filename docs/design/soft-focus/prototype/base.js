@@ -144,10 +144,9 @@ function macro(x,y,label,v,absolute=false){
  line(at,-13,at,13,v?'#ff6034':paper,2.2)
  end()
 }
-function response(cutoff=p[16]){
+function response(cutoff=p[16], x=66, y=editor?135:95, w=289, h=editor?202:93){
  group('frequency-response')
- pos(66,editor?135:95)
- let w=289, h=editor?202:93
+ pos(x,y)
  const hz=f=>w*Math.log10(f/20)/3
  for(let i=0;i<5;i++)line(0,h*i/4,w,h*i/4,i===4?fine:light,.75)
  const grid=[20,30,40,50,70,100,200,300,400,500,700,1000,2000,3000,4000,5000,7000,10000,20000]
@@ -167,21 +166,20 @@ function response(cutoff=p[16]){
   return Math.max(1,Math.min(93,y))*h/93
  }
  let py=at(peak), d=''
- for(let xx=0;xx<=289;xx++){d+=(xx?'L':'M')+xx+' '+at(xx).toFixed(2)}
+ for(let xx=0;xx<=289;xx++){d+=(xx?'L':'M')+(xx*w/289)+' '+at(xx).toFixed(2)}
  path(d+'V'+h+'H0Z','none',0,C,'butt','opacity=".055"')
- path('M'+peak+' '+py+'V'+h,'#858981',1,'none','butt','stroke-dasharray="3 3"')
+ path('M'+(peak*w/289)+' '+py+'V'+h,'#858981',1,'none','butt','stroke-dasharray="3 3"')
  path(d,C,2.2)
- dot(peak,py,5.3,accent,bg,1.7)
+ dot(peak*w/289,py,5.3,accent,bg,1.7)
  end()
  end()
 }
-function chorusGraphic(){
+function chorusGraphic(left=editor?457:461, top=editor?136:95, w=editor?246:347, h=editor?200:48){
  group('chorus-modulation')
- pos(editor?457:461,editor?136:95)
- const w=editor?246:347,h=editor?200:48
+ pos(left,top)
  for(let i=0;i<=16;i++)line(w*i/16,0,w*i/16,h,light,.65)
  for(let i=0;i<=4;i++)line(0,h*i/4,w,h*i/4,i===2?fine:light,.75)
- const f=(x,phase)=>h/2-(editor?55:17)*Math.sin(x/w*(1.4+p[34]/25)*Math.PI+phase)
+ const f=(x,phase)=>h/2-(h===48?17:h*55/200)*Math.sin(x/w*(1.4+p[34]/25)*Math.PI+phase)
  for(let p of [1.55,0]){
  let d=''
  for(let x=0;x<=w;x+=1)d+=(x?'L':'M')+x+' '+f(x,p).toFixed(2)

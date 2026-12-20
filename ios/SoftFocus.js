@@ -202,28 +202,72 @@ const parameterValue = id => id < 36 ? p[id] : offsets[id - 36]
 
 // The native display tick updates only the overlay, leaving fader gestures intact.
 let monitorMode = null, subscribed = -1, monitorData = []
+let graphExpanded = false
+
+function graphSizeButton(x, y) {
+ pos(x, y)
+ path(graphExpanded ? 'M-10 -3H-4V-9M4 -9V-3H10M-10 3H-4V9M4 9V3H10'
+                    : 'M-10 -3V-9H-4M4 -9H10V-3M-10 3V9H-4M4 9H10V3', C, 1.8)
+ end()
+ hit(x-22, y-22, 44, 44, 'graph-size', 0)
+}
+
+function panelGraphButton() {
+ if (monitorMode === null) return
+ const y = editor ? 83 : 74
+ if (tab === 2) graphSizeButton(149, y)
+ if (tab === 3) graphSizeButton(editor ? 520 : 562, y)
+ if (tab === 4) graphSizeButton(191, y)
+}
+
+function fullGraph() {
+ hits = []
+ start(874, 402, 3, 'Alpha Juno · Full screen graph')
+ group('full-graph')
+ if (tab === 0) softFocusPlay()
+ else {
+  txt(65, 39, {2:'Filter', 3:'Chorus', 4:'Envelope'}[tab], 21, 1, C)
+  line(65, 56, 809, 56, fine)
+  graphSizeButton(788, 32)
+  if (tab === 2) response(p[16], 66, 79, 742, 258)
+  if (tab === 3) {
+   if (!p[10]) add('<g opacity=".4">')
+   chorusGraphic(66, 79, 742, 280)
+   if (!p[10]) end()
+  }
+  if (tab === 4) graph(66, 79, 742, 258)
+ }
+ end()
+ add('</svg>')
+ return s
+}
+
+function monitorBounds() {
+ if (graphExpanded) return [66, 79, 742, 258]
+ return monitorMode === 1 ? [514, 135, 289, 202] : [509, 135, 299, 202]
+}
+
 function softFocusPlay() {
  if (monitorMode === null) return false
  group('play-monitor')
+ const left = graphExpanded ? 65 : 508, top = graphExpanded ? 8 : 58
+ const step = (764-left)/3
  ;['Envelope', 'Filter + FFT', 'Scope'].forEach((label, i) => {
-  const x = 508 + i * 100
-  mid(x + 50, 89, label, 14, 1, i === monitorMode ? C : M)
-  line(x, 106, x + 100, 106, i === monitorMode ? accent : fine, i === monitorMode ? 3 : 1)
-  hit(x, 58, 100, 50, 'monitor', i)
+  const x = left + i * step
+  mid(x + step/2, top+31, label, graphExpanded ? 16 : 13, 1, i === monitorMode ? C : M)
+  line(x, top+48, x+step, top+48, i === monitorMode ? accent : fine, i === monitorMode ? 3 : 1)
+  hit(x, top, step, 50, 'monitor', i)
  })
- if (monitorMode === 0) {
-  graph(509, 135, 299, 202)
-  hit(508, 115, 301, 255, 'tab', 4)
- } else if (monitorMode === 1) {
-  pos(448, 0)
-  response(Math.max(0, Math.min(127, p[16] + offsets[0])))
-  end()
-  hit(508, 115, 301, 255, 'tab', 2)
- } else {
-  for (let i = 0; i <= 16; ++i) line(509+i*299/16, 135, 509+i*299/16, 337, light, .65)
-  for (let i = 0; i <= 4; ++i) line(509, 135+i*50.5, 808, 135+i*50.5, i===2 ? fine : light, .75)
-  mid(658, 358, '12 ms', 12, 1, M)
+ graphSizeButton(788, top+24)
+ const [x, y, w, h] = monitorBounds()
+ if (monitorMode === 0) graph(x, y, w, h)
+ else if (monitorMode === 1) response(Math.max(0, Math.min(127, p[16] + offsets[0])), x, y, w, h)
+ else {
+  for (let i = 0; i <= 16; ++i) line(x+i*w/16, y, x+i*w/16, y+h, light, .65)
+  for (let i = 0; i <= 4; ++i) line(x, y+i*h/4, x+w, y+i*h/4, i===2 ? fine : light, .75)
+  mid(x+w/2, y+h+21, '12 ms', 12, 1, M)
  }
+ if (!graphExpanded && monitorMode !== 2) hit(508, 115, 301, 255, 'tab', monitorMode === 0 ? 4 : 2)
  group('monitor-overlay')
  add(monitorOverlay())
  end(); end()
@@ -231,26 +275,27 @@ function softFocusPlay() {
 }
 
 function monitorOverlay() {
+ const [left, top, width, height] = monitorBounds()
  if (monitorMode === 0) {
   const times = softFocusEnvelopeTimes()
   if (!times) return ''
   const x = [0], levels = [0, p[27]/127, p[29]/127, p[31]/127, p[31]/127, 0]
   for (const time of times) x.push(x.at(-1) + time)
   return monitorData.map(([i, progress, index, count]) => {
-   const dx = 299 * times[i] / x[5], dy = 202 * (levels[i] - levels[i+1])
+   const dx = width * times[i] / x[5], dy = height * (levels[i] - levels[i+1])
    const length = Math.hypot(dx, dy)
    const spacing = count > 1 && length ? Math.min(8/length, 1/(count-1)) : 0
    const span = spacing * (count-1)
    const t = Math.max(0, Math.min(1-span, progress - span/2)) + index*spacing
-   const cx = 509 + 299*x[i]/x[5] + dx*t, cy = 337 - levels[i]*202 + dy*t
+   const cx = left + width*x[i]/x[5] + dx*t, cy = top + height*(1-levels[i]) + dy*t
    return `<circle cx="${cx}" cy="${cy}" r="${count === 1 ? 6 : 4.3}" fill="${accent}" stroke="${bg}" stroke-width="1.7"/>`
   }).join('')
  }
  if (!monitorData.length) return ''
  const fft = monitorMode === 1
  const d = monitorData.map((v,i) => (i ? 'L' : 'M') +
-  ((fft ? 514 : 509) + (fft ? 289 : 299)*i/(monitorData.length-1)).toFixed(1) + ' ' +
-  (337 - 202*v/1000).toFixed(1)).join('')
+  (left + width*i/(monitorData.length-1)).toFixed(1) + ' ' +
+  (top + height*(1-v/1000)).toFixed(1)).join('')
  return `<path d="${d}" fill="none" stroke="${fft ? accent : C}" stroke-width="1.6"/>`
 }
 window.softFocusMonitor = ([mode, data]) => {
@@ -266,7 +311,8 @@ function paint() {
  pendingPaint = true
  requestAnimationFrame(() => {
   pendingPaint = false
-  surface.innerHTML = render()
+  if (browsing || compact || expanded) graphExpanded = false
+  surface.innerHTML = graphExpanded ? fullGraph() : render()
   const next = !compact && !browsing && editor && !expanded && tab === 0 && menu < 0 && monitorMode !== null ? monitorMode : -1
   if (next !== subscribed) {
    subscribed = next
@@ -330,6 +376,12 @@ function setFader(hit, x, y) {
 }
 
 function operate(hit) {
+ if (hit.action === 'graph-size') {
+  for (const pointer of gestures.keys()) finishGesture(pointer)
+  graphExpanded = !graphExpanded
+  paint()
+  return
+ }
  if (hit.action === 'monitor') {
   monitorMode = hit.id
   monitorData = []
@@ -364,7 +416,7 @@ surface.addEventListener('pointerdown', event => {
   send(1, id)
   setFader(hit, x, y)
  } else if (hit) operate(hit)
- else {
+ else if (!graphExpanded) {
   const key = noteAt(x, y)
   if (key < 0) return
   if (browsing) {
@@ -472,6 +524,7 @@ window.softFocusStatus = ([status]) => {
  output.textContent = status
 }
 window.softFocusRelease = () => {
+ graphExpanded = false
  if (browsing) stopPreview()
  releaseAll()
 }

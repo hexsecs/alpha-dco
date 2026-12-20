@@ -155,5 +155,43 @@ click(640, 220)
 assert.equal(evaluate('tab'), 4)
 assert.deepEqual(messages.at(-1), [6, 0, 0])
 
+// Expand the live graph, switch sources without leaving it, then return to PLAY.
+click(275, 25)
+click(788, 82)
+assert.match(surface.innerHTML, /id="full-graph"/)
+assert.doesNotMatch(surface.innerHTML, /tone-modify/)
+assert.equal(evaluate('subscribed'), 0)
+evaluate('window.softFocusMonitor([0, [[4,.5,0,1]]])')
+assert.match(evaluate('monitorOverlay()'), /cy="208"/)
+click(410, 32)
+assert.equal(evaluate('subscribed'), 1)
+evaluate('window.softFocusMonitor([1, [0,1000,0]])')
+assert.match(evaluate('monitorOverlay()'), /M66.0 337.0L437.0 79.0L808.0 337.0/)
+click(650, 32)
+assert.equal(evaluate('subscribed'), 2)
+evaluate('window.softFocusMonitor([2, [500,1000,500]])')
+assert.match(evaluate('monitorOverlay()'), /M66.0 208.0L437.0 79.0/)
+click(788, 32)
+assert.match(surface.innerHTML, /tone-modify/)
+assert.equal(evaluate('monitorMode'), 2)
+assert.match(evaluate('monitorOverlay()'), /M509.0 236.0L658.5 135.0/)
+
+for (const wide of [true, false]) {
+ for (const [page, x] of [[2,149], [3,wide ? 520 : 562], [4,191]]) {
+  evaluate(`editor = ${wide}; tab = ${page}; paint()`)
+  click(x, wide ? 83 : 74)
+  assert.match(surface.innerHTML, /id="full-graph"/)
+  assert.doesNotMatch(surface.innerHTML, /keyboard-C3-C5|NaN/)
+  messages.length = 0
+  click(160, 310)
+  assert.equal(messages.length, 0, 'No hidden key or fader hits')
+  click(788, 32)
+  assert.equal(evaluate('graphExpanded'), false)
+  assert.equal(evaluate('tab'), page)
+  assert.equal(evaluate('editor'), wide)
+  assert.equal(surface.innerHTML.includes('keyboard-C3-C5'), !wide)
+ }
+}
+
 console.log('Soft Focus native bridge passed navigation, parameter edits, patch updates, multitouch and Hold.')
 console.log('All 15 Soft Focus landscape editor artboards matched the reference SVG markup.')

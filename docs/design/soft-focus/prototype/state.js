@@ -156,6 +156,7 @@ function render(){
   if(editor){if(menu>=0)largeChooser(menu);else fullEditor(tab)}
   else{if(menu>=0)chooser(menu);else controls(tab)}
  }
+ if(!expanded && menu<0 && typeof panelGraphButton==='function')panelGraphButton()
  if(expanded||!editor){group('keyboard-C3-C5');keys(65,expanded?64:224,744,expanded?312:152,15);end()}
  add('</svg>');return s
 }

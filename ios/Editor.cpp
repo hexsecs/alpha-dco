@@ -417,8 +417,12 @@ public:
     SetDirty(false);
   }
 
-  void ReleaseAll() {
+  void ReleaseTouches() {
     while (!touches.empty()) Release(touches.begin()->first);
+  }
+
+  void ReleaseAll() {
+    ReleaseTouches();
     for (int note = firstNote; note <= lastNote; ++note) {
       if (latched[note]) Send(note, 0);
       latched[note] = false;
@@ -817,6 +821,33 @@ private:
   bool segmented = false;
 };
 
+class GraphSizeButton final : public IControl {
+public:
+  explicit GraphSizeButton(IActionFunction action) : IControl(IRECT()) {
+    SetActionFunction(action);
+  }
+
+  void SetExpanded(bool value) {
+    expanded = value;
+    SetAccessibleLabel(value ? "Exit full screen graph" : "Full screen graph");
+  }
+
+  void OnMouseDown(float, float, const IMouseMod&) override { GetActionFunction()(this); }
+
+  void Draw(IGraphics& g) override {
+    for (int dx : {-1, 1}) for (int dy : {-1, 1}) {
+      const float x = mRECT.MW() + dx * (expanded ? 3 : 9);
+      const float y = mRECT.MH() + dy * (expanded ? 3 : 9);
+      const float arm = expanded ? 7 : -7;
+      g.DrawLine(ink, x, y, x + dx * arm, y, nullptr, 1.8f);
+      g.DrawLine(ink, x, y, x, y + dy * arm, nullptr, 1.8f);
+    }
+  }
+
+private:
+  bool expanded = false;
+};
+
 class Editor final : public IControl {
 public:
   explicit Editor(IGraphics& graphics)
@@ -840,6 +871,11 @@ public:
       UpdateKeyboardLabels();
     }, "○  Hold", trim.WithLabelText(IText(12.f, ink, "Inter-Bold"))));
     holdButton->SetAccessibleLabel("Hold off");
+    graphSize = Add(new GraphSizeButton([this](IControl*) {
+      graphExpanded = !graphExpanded;
+      if (graphExpanded) keys->ReleaseTouches();
+      Layout();
+    }));
     monitorTabs = Add(new PageTabs([this](IControl* control) {
       auto& monitor = static_cast<AlphaJuno*>(GetDelegate())->monitor;
       monitor.select(int(std::lround(control->GetValue() * 2)));
@@ -876,6 +912,7 @@ public:
     reset = Add(new IVButtonControl(IRECT(), [this](IControl*) { ResetOffsets(); }, "Zero", style.WithShowValue(false)));
     envelope = Add(new Preview(PreviewKind::Envelope, {26, 27, 28, 29, 30, 31, 32, juno::envelopeTime}));
     envelope->SetActionFunction([this](IControl*) {
+      if (graphExpanded) return;
       const auto mode = static_cast<AlphaJuno*>(GetDelegate())->monitor.mode;
       if (mode != juno::PlayMonitor::Scope)
         tabs->SetValueFromUserInput(mode == juno::PlayMonitor::Filter ? .5 : 1.);
@@ -937,7 +974,9 @@ public:
     for (auto* item : std::initializer_list<IControl*>{
            title, brand, programCode, portraitTitle, heading, reset, portraitReset, zeroHint, portraitBrowser, compactBrowser,
            envelope, filter, chorus, octaveTitle, octaveDown, octaveUp, octaveValue, holdButton,
-           monitorTabs}) item->Hide(true);
+           graphSize, monitorTabs}) item->Hide(true);
+    if (!portrait) graphExpanded = false;
+    graphSize->SetExpanded(graphExpanded);
     if (portrait) {
       LayoutPortrait(IRECT(20, 51, width - 20, height - 34));
       ui.SetAllControlsDirty();
@@ -1151,9 +1190,32 @@ private:
     }
   }
 
+  void LayoutMonitorHeader(const IRECT& row) {
+    monitorTabs->SetValue(static_cast<AlphaJuno*>(GetDelegate())->monitor.mode / 2.);
+    Position(*monitorTabs, row.GetReducedFromRight(46).GetVPadded(-3));
+    Position(*graphSize, row.GetFromRight(44));
+  }
+
   void LayoutPortrait(const IRECT& canvas) {
     rules.fill(IRECT());
     const float width = canvas.W();
+    envelope->SetPlay(page == 0);
+    if (graphExpanded) {
+      keys->Hide(true);
+      tabs->Hide(true);
+      keyboardMode->Hide(true);
+      const auto row = canvas.GetFromTop(44);
+      if (page == 0) LayoutMonitorHeader(row);
+      else {
+        heading->SetStr(page == 2 ? "Filter" : page == 3 ? "Chorus" : "Envelope");
+        Position(*heading, row.GetReducedFromRight(44));
+        Position(*graphSize, row.GetFromRight(44));
+        rules[0] = IRECT(row.L, row.B, row.R, row.B);
+      }
+      auto* graph = page == 2 ? filter : page == 3 ? chorus : envelope;
+      Position(*graph, canvas.GetReducedFromTop(56));
+      return;
+    }
     const auto brandRow = canvas.GetFromTop(43);
     Position(*brand, brandRow.GetFromLeft(width * .48f));
     Position(*keyboardMode, brandRow.GetFromRight(width * .52f).GetVPadded(-5));
@@ -1168,7 +1230,6 @@ private:
     auto body = canvas.GetReducedFromTop(151);
     if (mode == 1 && body.H() < 432) body.T -= 6;
     keys->SetOctaves(mode == 2 ? 2 : 1);
-    envelope->SetPlay(page == 0);
     const bool keyboardVisible = mode != 0;
     if (keyboardVisible) {
       const float height = mode == 2 ? std::min(310.f, body.H() - 50.f)
@@ -1209,9 +1270,8 @@ private:
         Position(*zeroHint, headingRow.GetReducedFromRight(41).GetFromRight(76));
         const float previewHeight = std::clamp(area.H() * .39f, 92.f, 208.f);
         const auto peek = area.GetFromBottom(previewHeight);
-        monitorTabs->SetValue(static_cast<AlphaJuno*>(GetDelegate())->monitor.mode / 2.);
-        Position(*monitorTabs, peek.GetFromTop(38));
-        Position(*envelope, peek.GetReducedFromTop(43));
+        LayoutMonitorHeader(peek.GetFromTop(44));
+        Position(*envelope, peek.GetReducedFromTop(45));
         const auto bank = area.GetReducedFromBottom(previewHeight + 7);
         for (int i = 0; i < int(std::size(playFaders)); ++i) {
           auto* fader = static_cast<Fader*>(controls[playFaders[i].id]);
@@ -1221,7 +1281,8 @@ private:
         break;
       }
       case 2: {
-        Position(*pickers[juno::vcfEnvelopeMode].button, headingRow.GetReducedFromLeft(85));
+        Position(*graphSize, headingRow.GetReducedFromLeft(58).GetFromLeft(44).GetVPadded(4));
+        Position(*pickers[juno::vcfEnvelopeMode].button, headingRow.GetReducedFromLeft(104));
         rules[2] = IRECT(area.L, area.T, area.R, area.T);
         const float previewHeight = std::min(170.f, area.H() * .4f);
         Position(*filter, area.GetReducedFromTop(8).GetFromTop(previewHeight));
@@ -1240,7 +1301,8 @@ private:
         static_cast<Fader*>(controls[juno::vcaLevel])->PlacePortrait(amp.SubRectHorizontal(2, 0), "Level");
         static_cast<Fader*>(controls[juno::vcaAftertouch])->PlacePortrait(amp.SubRectHorizontal(2, 1), "Aftertouch");
         const auto row = area.GetReducedFromTop(ampHeight).GetFromTop(44);
-        Position(*chorusHeading, row.GetFromLeft(120));
+        Position(*chorusHeading, row.GetFromLeft(80));
+        Position(*graphSize, row.GetReducedFromLeft(80).GetFromLeft(44));
         Position(*chorusSwitch, row.GetFromRight(95));
         rules[3] = IRECT(row.L, row.B, row.R, row.B);
         const auto fx = area.GetReducedFromTop(ampHeight + 44);
@@ -1249,6 +1311,7 @@ private:
         break;
       }
       case 4: {
+        Position(*graphSize, headingRow.GetFromRight(44).GetVPadded(4));
         const float previewHeight = std::clamp(area.H() * .38f, 51.f, 155.f);
         Position(*envelope, area.GetFromTop(previewHeight));
         const auto bank = area.GetReducedFromTop(previewHeight + 8);
@@ -1336,6 +1399,8 @@ private:
   IVButtonControl* octaveDown = nullptr;
   IVButtonControl* octaveUp = nullptr;
   IVButtonControl* holdButton = nullptr;
+  GraphSizeButton* graphSize = nullptr;
+  bool graphExpanded = false;
   PageTabs* monitorTabs = nullptr;
   IVButtonControl* portraitReset = nullptr;
   unsigned ticks = 0;
