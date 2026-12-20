@@ -624,21 +624,19 @@ private:
     g.PathStroke(ink, small ? 1.65f : 2.2f);
     const float radius = small ? 2.95f : 5.1f;
     for (int i = 1; i <= 4; ++i) {
-      g.FillCircle(i == 4 || play ? paper : accent, x[i], y[i], radius);
-      g.DrawCircle(i == 4 || play ? ink : paper, x[i], y[i], radius, nullptr, small ? 1.f : 1.7f);
+      g.FillCircle(paper, x[i], y[i], radius);
+      g.DrawCircle(ink, x[i], y[i], radius, nullptr, small ? 1.f : 1.7f);
     }
-    if (play) {
-      Monitor().forEachDot([&](const auto& dot, int index, int count) {
-        const int i = dot.segment;
-        const float dx = x[i+1] - x[i];
-        const float dy = y[i+1] - y[i];
-        const float t = juno::PlayMonitor::position(dot.progress, std::hypot(dx, dy), index, count);
-        const float cx = x[i] + t * dx;
-        const float level = y[i] + t * dy;
-        g.FillCircle(paper, cx, level, count == 1 ? 6.f : 4.3f);
-        g.FillCircle(accent, cx, level, count == 1 ? 4.6f : 3.3f);
-      });
-    }
+    Monitor().forEachDot([&](const auto& dot, int index, int count) {
+      const int i = dot.segment;
+      const float dx = x[i+1] - x[i];
+      const float dy = y[i+1] - y[i];
+      const float t = juno::PlayMonitor::position(dot.progress, std::hypot(dx, dy), index, count);
+      const float cx = x[i] + t * dx;
+      const float level = y[i] + t * dy;
+      g.FillCircle(paper, cx, level, count == 1 ? 6.f : 4.3f);
+      g.FillCircle(accent, cx, level, count == 1 ? 4.6f : 3.3f);
+    });
     if (small) return;
 
     // Very short stages can put several level markers at the same position.
@@ -966,8 +964,9 @@ public:
       ++ticks;
       if (!portrait && TickSoftFocusMonitor(&ui, ticks)) return;
       const bool filterPage = !filter->IsHidden();
-      if (!filterPage && monitorTabs->IsHidden()) return;
-      const auto source = filterPage ? juno::PlayMonitor::Filter : monitor.mode;
+      if (!filterPage && envelope->IsHidden()) return;
+      const auto source = filterPage ? juno::PlayMonitor::Filter :
+                          monitorTabs->IsHidden() ? juno::PlayMonitor::Env : monitor.mode;
       if (ticks % 2 && source != juno::PlayMonitor::Env) return;
       if (monitor.update(source)) (filterPage ? filter : envelope)->SetDirty(false);
       // Continuous animation can prevent iPlug's idle callback.

@@ -87,11 +87,12 @@ public:
   void TickMonitor(unsigned ticks) {
     if (!wide || !ready || !visible || !monitorVisible) return;
     auto& monitor = Plugin().monitor;
-    const auto source = filterPage ? juno::PlayMonitor::Filter : monitor.mode;
-    if (ticks % 2 && source != juno::PlayMonitor::Env) return;
+    const auto source = monitorSource;
+    const bool envelope = source == juno::PlayMonitor::Env || source == juno::PlayMonitor::Audition;
+    if (ticks % 2 && !envelope) return;
     if (!monitor.update(source)) return;
     NSMutableArray* data = [NSMutableArray array];
-    if (source == juno::PlayMonitor::Env) {
+    if (envelope) {
       monitor.forEachDot([&](const auto& cursor, int index, int count) {
         [data addObject:@[@(cursor.segment), @(cursor.progress), @(index), @(count)]];
       });
@@ -129,9 +130,10 @@ public:
     }
     if (!visible || !ready) return;
     if (event == 6) {
+      if (id < juno::PlayMonitor::Env || id > juno::PlayMonitor::Audition) return;
       monitorVisible = value != 0;
-      filterPage = value == 2;
-      if (wide && monitorVisible && !filterPage) Plugin().monitor.select(id);
+      monitorSource = static_cast<juno::PlayMonitor::Mode>(id);
+      if (wide && value == 1) Plugin().monitor.select(id);
       return;
     }
     if (event == 5) {
@@ -330,7 +332,8 @@ private:
   juno::PresetBank bank;
   juno::Patch sentBaseline;
   std::string sentId, sentName;
-  bool monitorVisible = false, filterPage = false;
+  bool monitorVisible = false;
+  juno::PlayMonitor::Mode monitorSource = juno::PlayMonitor::Env;
   bool ready = false, visible = false, wide = false, browser = false;
   std::array<int, juno::parameters.size()> sent{};
   std::array<bool, juno::parameters.size()> gestures{};

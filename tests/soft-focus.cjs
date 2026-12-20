@@ -147,7 +147,7 @@ assert.doesNotMatch(surface.innerHTML, /FFT/)
 evaluate('window.softFocusMonitor([0, [[3,.5,0,2],[3,.5,1,2]]])')
 assert.equal(evaluate('monitorOverlay().match(/<circle/g).length'), 2)
 assert.doesNotMatch(evaluate('monitorOverlay()'), /NaN/)
-evaluate('p[31] = 127; window.softFocusMonitor([0, [[4,.5,0,1]]])')
+evaluate('p[31] = 127; paint(); window.softFocusMonitor([0, [[4,.5,0,1]]])')
 assert.match(evaluate('monitorOverlay()'), /cy="236"/, 'Halfway through T4 follows the drawn release')
 click(655, 80)
 assert.deepEqual(messages.at(-1), [6, 1, 1])
@@ -166,7 +166,7 @@ assert.match(evaluate('monitorOverlay()'), /M509.0 236.0L658.5 135.0/)
 click(550, 80)
 click(640, 220)
 assert.equal(evaluate('tab'), 4)
-assert.deepEqual(messages.at(-1), [6, 0, 0])
+assert.deepEqual(messages.at(-1), [6, 0, 2])
 
 // Expand the live graph, switch sources without leaving it, then return to PLAY.
 click(275, 25)
@@ -199,7 +199,15 @@ for (const wide of [true, false]) {
    evaluate('window.softFocusMonitor([1, [0,1000,0]])')
    assert.match(evaluate('monitorOverlay()'), wide ? /M66.0 337.0L210.5 135.0/ : /M66.0 188.0L210.5 95.0/)
   }
+  if (page === 4) {
+   assert.deepEqual(messages.at(-1), [6, 0, 2])
+   assert.equal(evaluate('monitorMode'), 2, 'ENV leaves PLAY on Scope')
+   assert.match(surface.innerHTML, /id="monitor-overlay"/)
+   evaluate('window.softFocusMonitor([0, [[4,.5,0,1]]])')
+   assert.match(evaluate('monitorOverlay()'), wide ? /cy="236"/ : /cy="141.5"/)
+  }
   click(x, wide ? 83 : 74)
+  if (page === 4) assert.match(surface.innerHTML, /cy="208"/)
   if (page === 2) assert.match(surface.innerHTML, /M66.0 337.0L437.0 79.0/)
   assert.match(surface.innerHTML, /id="full-graph"/)
   assert.doesNotMatch(surface.innerHTML, /keyboard-C3-C5|NaN/)
@@ -221,6 +229,17 @@ for (const wide of [true, false]) {
   assert.equal(messages.length, 0, 'Graph taps do not send notes or edit parameters')
  }
 }
+
+evaluate("browseAction('open'); browseKeys = false; browseAction('preview')")
+assert.deepEqual(messages.at(-1), [6, 3, 2])
+assert.match(surface.innerHTML, /id="monitor-overlay"/)
+evaluate('window.softFocusMonitor([0, [[0,0,0,1]]])')
+assert.equal(evaluate('monitorOverlay()'), '', 'Main voices cannot drive preset auditions')
+evaluate('window.softFocusMonitor([3, [[0,0,0,1]]])')
+assert.match(evaluate('monitorOverlay()'), /cx="556" cy="231"/)
+evaluate("browseAction('preview')")
+assert.deepEqual(messages.at(-1), [6, 0, 0])
+assert.doesNotMatch(surface.innerHTML, /id="monitor-overlay"/)
 
 console.log('Soft Focus native bridge passed navigation, parameter edits, patch updates, multitouch and Hold.')
 console.log('All 15 Soft Focus landscape editor artboards matched the reference SVG markup.')

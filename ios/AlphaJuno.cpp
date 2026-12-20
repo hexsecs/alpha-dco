@@ -147,7 +147,7 @@ void AlphaJuno::ProcessBlock(sample**, sample** outputs, int frames) {
       outputs[1][i] = static_cast<sample>(stereo.right);
     }
   }
-  monitor.publish(voice, GetSampleRate());
+  monitor.publish(voice, GetSampleRate(), previewFrames > 0 ? &preview : nullptr);
 }
 
 bool AlphaJuno::SerializeState(IByteChunk& chunk) const {

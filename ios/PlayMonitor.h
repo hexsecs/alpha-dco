@@ -7,7 +7,7 @@ namespace juno {
 // Audio and display own separate buffers. Neither waits for the other.
 class PlayMonitor {
 public:
-  enum Mode { Env, Filter, Scope };
+  enum Mode { Env, Filter, Scope, Audition };
   static constexpr int size = 4096, points = 320;
   using Trace = std::array<float, points + 1>;
   Mode mode = Env; // UI thread only
@@ -62,9 +62,10 @@ public:
     head = (head + 1) % size;
   }
 
-  void publish(const Voice& voice, double rate) noexcept {
+  void publish(const Voice& voice, double rate, const Voice* audition = nullptr) noexcept {
     // Keep only the newest block, even if several arrive between display ticks.
-    frames[writer] = voice.cursors();
+    frames[writer].main = voice.cursors();
+    frames[writer].preview = audition ? audition->cursors() : Voice::Cursors{};
     writer = middle.exchange(writer | changed, std::memory_order_acq_rel) & ~changed;
 
     const int request = state.load(std::memory_order_acquire);
@@ -75,13 +76,13 @@ public:
     state.store(ready - request, std::memory_order_release);
   }
 
-  // The Filter page requests a spectrum without changing the selected PLAY graph.
+  // Panel and preset previews leave the selected PLAY graph unchanged.
   bool update() { return update(mode); }
   bool update(Mode source) {
-    if (source == Env) {
+    if (source == Env || source == Audition) {
       if (!(middle.load(std::memory_order_acquire) & changed)) return false;
       reader = middle.exchange(reader, std::memory_order_acq_rel) & ~changed;
-      voices = frames[reader];
+      voices = source == Audition ? frames[reader].preview : frames[reader].main;
       return true;
     }
     const int status = state.load(std::memory_order_acquire);
@@ -107,7 +108,8 @@ private:
   double sampleRate = 48000;
   // Triple buffer: the writer and reader swap their private slot with the middle slot.
   static constexpr int changed = 4;
-  std::array<Voice::Cursors, 3> frames{};
+  struct Frame { Voice::Cursors main, preview; };
+  std::array<Frame, 3> frames{};
   int writer = 0, reader = 1;
   std::atomic<int> middle{2};
 

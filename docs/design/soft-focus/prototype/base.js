@@ -57,8 +57,10 @@ if(!small){
 let d=X.map((xx,i)=>(i?'L':'M')+xx+' '+Y[i]).join(' ')
 path(d+'Z','none',0,'#242622','butt','opacity=".055"')
 path(d,C,small?1.65:2.2)
-for(let i=1;i<5;i++)dot(X[i],Y[i],small?2.95:5.1,i===4?bg:accent,i===4?C:bg,small?1:1.7)
+const live=typeof followEnvelope==='function' && followEnvelope(x,y,X,Y,small)
+for(let i=1;i<5;i++)dot(X[i],Y[i],small?2.95:5.1,i===4||live?bg:accent,i===4||live?C:bg,small?1:1.7)
 end()
+if(live)drawMonitorOverlay()
 }
 function keys(x,y,w,h,count,phone=false){
 pos(x,y);let u=w/count

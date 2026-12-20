@@ -201,7 +201,15 @@ const parameterId = hit => hit.id >= 0 ? hit.id : 35 - hit.id
 const parameterValue = id => id < 36 ? p[id] : offsets[id - 36]
 
 // The native display tick updates only the overlay, leaving fader gestures intact.
-let monitorMode = null, subscribed = -1, monitorData = [], filterPage = false
+let monitorMode = null, subscribed = -1, monitorData = [], panelSource = false
+let envelopePlot = null
+
+// Keep the exact vertices of the visible graph, including preset thumbnails.
+function followEnvelope(left, top, x, y, small) {
+ if (subscribed !== (small ? 3 : 0)) return false
+ envelopePlot = {left, top, x, y, small}
+ return true
+}
 let graphExpanded = false
 
 function graphSizeButton(x, y) {
@@ -279,7 +287,7 @@ function softFocusPlay() {
   mid(x+w/2, y+h+21, '12 ms', 12, 1, M)
  }
  if (!graphExpanded && monitorMode !== 2) hit(508, 115, 301, 255, 'tab', monitorMode === 0 ? 4 : 2)
- drawMonitorOverlay()
+ if (monitorMode !== 0) drawMonitorOverlay()
  end()
  return true
 }
@@ -291,22 +299,22 @@ function drawMonitorOverlay() {
 }
 
 function monitorOverlay() {
- const [left, top, width, height] = monitorBounds()
- if (subscribed === 0) {
-  const widths = envelopeWidths()
-  const x = [0], levels = [0, p[27]/127, p[29]/127, p[31]/127, p[31]/127, 0]
-  for (const width of widths) x.push(x.at(-1) + width)
+ if (!monitorData.length) return ''
+ if (subscribed === 0 || subscribed === 3) {
+  if (!envelopePlot) return ''
+  const {left, top, x, y, small} = envelopePlot
   return monitorData.map(([i, progress, index, count]) => {
-   const dx = width * widths[i] / x[5], dy = height * (levels[i] - levels[i+1])
+   const dx = x[i+1] - x[i], dy = y[i+1] - y[i]
    const length = Math.hypot(dx, dy)
-   const spacing = count > 1 && length ? Math.min(8/length, 1/(count-1)) : 0
+   const spacing = count > 1 && length ? Math.min(small ? 6/length : 8/length, 1/(count-1)) : 0
    const span = spacing * (count-1)
    const t = Math.max(0, Math.min(1-span, progress - span/2)) + index*spacing
-   const cx = left + width*x[i]/x[5] + dx*t, cy = top + height*(1-levels[i]) + dy*t
-   return `<circle cx="${cx}" cy="${cy}" r="${count === 1 ? 6 : 4.3}" fill="${accent}" stroke="${bg}" stroke-width="1.7"/>`
+   const cx = left + x[i] + dx*t, cy = top + y[i] + dy*t
+   const radius = small ? 3.3 : count === 1 ? 6 : 4.3
+   return `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="${accent}" stroke="${bg}" stroke-width="1.7"/>`
   }).join('')
  }
- if (!monitorData.length) return ''
+ const [left, top, width, height] = monitorBounds()
  const fft = subscribed === 1
  const d = monitorData.map((v,i) => (i ? 'L' : 'M') +
   (left + width*i/(monitorData.length-1)).toFixed(1) + ' ' +
@@ -328,15 +336,21 @@ function paint() {
   pendingPaint = false
   if (browsing || compact || expanded) graphExpanded = false
   const visible = !compact && !browsing && !expanded && menu < 0 && monitorMode !== null
-  const onFilter = visible && tab === 2
-  const next = onFilter ? 1 : visible && editor && tab === 0 ? monitorMode : -1
-  if (next !== subscribed || filterPage !== onFilter) {
+  const audition = monitorMode !== null && browsing && !compact && !browseKeys &&
+                   !picker && !confirmLoad && selected >= 0 && playing === selected
+  const panel = audition || (visible && (tab === 2 || tab === 4))
+  let next = -1
+  if (audition) next = 3
+  else if (panel) next = tab === 4 ? 0 : 1
+  else if (visible && editor && tab === 0) next = monitorMode
+  if (next !== subscribed || panelSource !== panel) {
    if (next !== subscribed) monitorData = []
    subscribed = next
-   filterPage = onFilter
-   // 0 stops updates, 1 selects a PLAY source, 2 follows the Filter page.
-   send(6, Math.max(0, next), filterPage ? 2 : Number(next >= 0))
+   panelSource = panel
+   // 0 stops updates, 1 selects a PLAY source, 2 follows an independent graph.
+   send(6, Math.max(0, next), panel ? 2 : Number(next >= 0))
   }
+  envelopePlot = null
   surface.innerHTML = graphExpanded ? fullGraph() : render()
   if (search) {
    search.hidden = !browsing || compact || confirmLoad || Boolean(picker)
