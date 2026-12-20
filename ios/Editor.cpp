@@ -533,14 +533,78 @@ public:
   Preview(PreviewKind kind, std::initializer_list<int> params)
   : IControl(IRECT(), params), kind(kind) { SetIgnoreMouse(true); }
 
-  void SetPlay(bool enabled) {
-    play = enabled;
-    SetIgnoreMouse(!enabled);
+  void OnInit() override { plugin = static_cast<AlphaJuno*>(GetDelegate()); }
+
+  ~Preview() override { EndDrag(); }
+
+  void SetPlay(bool enabled) { play = enabled; }
+
+  void EnableEditing(bool enabled, bool shortcut = false) {
+    EndDrag();
+    editing = enabled;
+    openPanelOnTap = shortcut;
+    SetIgnoreMouse(!editing && !openPanelOnTap);
   }
 
-  void OnMouseDown(float, float, const IMouseMod&) override {
-    if (play && GetActionFunction()) GetActionFunction()(this);
+  bool IsHit(float x, float y) const override {
+    return ClosestHandle(x, y) >= 0 || (openPanelOnTap && IControl::IsHit(x, y));
   }
+
+  void OnMouseDown(float x, float y, const IMouseMod&) override {
+    if (drag.handle >= 0) return;
+    const int handle = ClosestHandle(x, y);
+    if (handle < 0) {
+      if (openPanelOnTap && GetActionFunction()) GetActionFunction()(this);
+      return;
+    }
+    drag.handle = handle;
+    drag.x = x;
+    drag.y = y;
+    if (ShowsFilter()) {
+      drag.ids = {juno::cutoff, juno::resonance};
+      drag.width = FilterBounds().W();
+      drag.height = FilterBounds().H();
+    } else {
+      constexpr int times[]{juno::t1, juno::t2, juno::t3, juno::t4};
+      constexpr int levels[]{juno::l1, juno::l2, juno::l3, -1};
+      drag.ids = {times[handle], levels[handle]};
+      const auto bounds = EnvelopeBounds();
+      drag.width = bounds.W();
+      drag.height = bounds.H();
+      const auto widths = EnvelopeWidths();
+      for (int i = 0; i < 5; ++i) {
+        if (i < handle || (handle == 3 && i == 3)) drag.before += widths[i];
+        else if (i > handle && handle != 3) drag.after += widths[i];
+      }
+      drag.stageWidth = widths[handle == 3 ? 4 : handle];
+    }
+    for (int i = 0; i < 2; ++i) {
+      if (drag.ids[i] < 0) continue;
+      drag.values[i] = Parameter(drag.ids[i]);
+      GetDelegate()->BeginInformHostOfParamChangeFromUI(drag.ids[i]);
+    }
+  }
+
+  void OnMouseDrag(float x, float y, float, float, const IMouseMod&) override {
+    if (drag.handle < 0) return;
+    const float dx = (x - drag.x) / drag.width;
+    const float dy = (y - drag.y) / drag.height;
+    if (ShowsFilter()) {
+      SetParameter(drag.ids[0], drag.values[0] + dx * 127 * 289 / 259);
+      SetParameter(drag.ids[1], drag.values[1] - dy * 93 / .19f);
+      return;
+    }
+    const float total = drag.before + drag.after + drag.stageWidth;
+    const float start = (drag.before + (drag.handle == 3 ? 0 : drag.stageWidth)) / total;
+    const float position = std::clamp(start + dx, 0.0001f, .9999f);
+    const float width = drag.handle == 3 ? drag.before / position - drag.before
+                                        : position * drag.after / (1 - position) - drag.before;
+    SetParameter(drag.ids[0], drag.values[0] + width - drag.stageWidth);
+    if (drag.ids[1] >= 0) SetParameter(drag.ids[1], drag.values[1] - dy * 127);
+  }
+
+  void OnMouseUp(float, float, const IMouseMod&) override { EndDrag(); }
+  void OnTouchCancelled(float, float, const IMouseMod&) override { EndDrag(); }
 
   void Draw(IGraphics& g) override {
     if (play && Monitor().mode == juno::PlayMonitor::Scope) {
@@ -561,6 +625,102 @@ private:
   const IColor guide{255, 133, 137, 129};
 
   juno::PlayMonitor& Monitor() { return static_cast<AlphaJuno*>(GetDelegate())->monitor; }
+
+  struct Point { float x, y; };
+  struct Drag {
+    int handle = -1;
+    std::array<int, 2> ids{-1, -1}, values{};
+    float x = 0, y = 0, width = 0, height = 0;
+    int before = 0, after = 0, stageWidth = 0;
+  } drag;
+  bool editing = false, openPanelOnTap = false;
+  AlphaJuno* plugin = nullptr;
+
+  void EndDrag() {
+    if (drag.handle < 0) return;
+    for (int id : drag.ids)
+      if (id >= 0) GetDelegate()->EndInformHostOfParamChangeFromUI(id);
+    drag = Drag{};
+  }
+
+  int Parameter(int id) const { return plugin->GetParam(id)->Int(); }
+
+  void SetParameter(int id, float value) {
+    const int next = int(std::lround(std::clamp(value, 0.f, 127.f)));
+    if (next == Parameter(id)) return;
+    auto* delegate = GetDelegate();
+    delegate->SendParameterValueFromUI(id, delegate->GetParam(id)->ToNormalized(next));
+    delegate->SendParameterValueFromDelegate(id, next, false);
+    SetDirty(false);
+  }
+
+  bool ShowsFilter() const {
+    return kind == PreviewKind::Filter ||
+           (play && plugin->monitor.mode == juno::PlayMonitor::Filter);
+  }
+
+  IRECT EnvelopeBounds() const {
+    const auto bounds = mRECT.GetPadded(-6);
+    return mRECT.H() < 86 ? bounds : bounds.GetReducedFromTop(12).GetReducedFromBottom(22);
+  }
+
+  IRECT FilterBounds() const {
+    return mRECT.GetPadded(-6).GetReducedFromBottom(mRECT.H() < 88 ? 0 : 22);
+  }
+
+  std::array<int, 5> EnvelopeWidths() const {
+    return juno::PlayMonitor::envelopeWidths(Parameter(juno::t1), Parameter(juno::t2),
+                                            Parameter(juno::t3), Parameter(juno::t4));
+  }
+
+  std::array<Point, 6> EnvelopePoints(const IRECT& area) const {
+    const auto widths = EnvelopeWidths();
+    const float unit = area.W() / (widths[0] + widths[1] + widths[2] + widths[3] + widths[4]);
+    const int levels[]{0, Parameter(juno::l1), Parameter(juno::l2), Parameter(juno::l3), Parameter(juno::l3), 0};
+    std::array<Point, 6> points{};
+    points[0] = {area.L, area.B};
+    for (int i = 1; i <= 5; ++i)
+      points[i] = {points[i-1].x + widths[i-1] * unit, area.B - area.H() * levels[i] / 127};
+    return points;
+  }
+
+  float FilterPeak() const {
+    const int cutoff = std::clamp(Parameter(juno::cutoff) + (play ? Parameter(juno::brilliance) : 0), 0, 127);
+    return 14 + 259.f * cutoff / 127;
+  }
+
+  float FilterHeight(float position, float peak) const {
+    const float distance = position - peak;
+    const float rolloff = distance > 0 ? distance * distance / (distance + 20) : 0;
+    const float low = (Parameter(juno::hpf) - 1) * 23 * std::pow(std::max(0.f, 1 - position / 90), 1.6f);
+    const float resonance = .19f * Parameter(juno::resonance) * std::exp(-distance * distance / 361);
+    return std::clamp(26 - resonance + rolloff + low, 1.f, 93.f) / 93;
+  }
+
+  int ClosestHandle(float x, float y) const {
+    if (!editing || IsHidden() || !mRECT.GetPadded(8).Contains(x, y)) return -1;
+    if (ShowsFilter()) {
+      const auto area = FilterBounds();
+      if (area.W() <= 0 || area.H() <= 0) return -1;
+      const float peak = FilterPeak();
+      return std::hypot(x - (area.L + area.W() * peak / 289),
+                        y - (area.T + area.H() * FilterHeight(peak, peak))) <= 21 ? 0 : -1;
+    }
+    if (kind != PreviewKind::Envelope ||
+        (play && plugin->monitor.mode != juno::PlayMonitor::Env)) return -1;
+    const auto area = EnvelopeBounds();
+    if (area.W() <= 0 || area.H() <= 0) return -1;
+    const auto points = EnvelopePoints(area);
+    float closest = 21;
+    int handle = -1;
+    for (int i = 1; i <= 4; ++i) {
+      const float distance = std::hypot(x - points[i].x, y - points[i].y);
+      if (distance >= closest) continue;
+      closest = distance;
+      handle = i - 1;
+    }
+    return handle;
+  }
 
   void DrawSignal(IGraphics& g, const IRECT& area, juno::PlayMonitor::Mode source, const IColor& color) {
     if (Monitor().traceSource != source) return;
@@ -586,19 +746,15 @@ private:
   void DrawEnvelope(IGraphics& g) {
     g.FillRect(paper, mRECT);
     const bool small = mRECT.H() < 86;
-    const auto area = small ? mRECT.GetPadded(-6) : mRECT.GetPadded(-6).GetReducedFromTop(12).GetReducedFromBottom(22);
+    const auto area = EnvelopeBounds();
     if (area.W() <= 0 || area.H() <= 0) return;
     DrawGrid(g, area, small ? 8 : 16, 4);
 
-    const auto widths = juno::PlayMonitor::envelopeWidths(
-      int(Value(0)), int(Value(2)), int(Value(4)), int(Value(6)));
-    const float unit = area.W() / (widths[0] + widths[1] + widths[2] + widths[3] + widths[4]);
-    float x[6]{area.L};
-    const float sustain = area.B - float(GetValue(5)) * area.H();
-    const float y[]{area.B, area.B - float(GetValue(1)) * area.H(),
-                    area.B - float(GetValue(3)) * area.H(), sustain, sustain, area.B};
-    for (int i = 1; i <= 5; ++i) {
-      x[i] = x[i-1] + widths[i-1] * unit;
+    const auto points = EnvelopePoints(area);
+    float x[6], y[6];
+    for (int i = 0; i < 6; ++i) {
+      x[i] = points[i].x;
+      y[i] = points[i].y;
     }
 
     if (!small) {
@@ -673,7 +829,7 @@ private:
   void DrawFilter(IGraphics& g) {
     g.FillRect(paper, mRECT);
     const bool compact = mRECT.H() < 88;
-    const auto plot = mRECT.GetPadded(-6).GetReducedFromBottom(compact ? 0 : 22);
+    const auto plot = FilterBounds();
     if (plot.W() <= 0 || plot.H() <= 0) return;
     for (int i = 0; i <= 4; ++i) {
       const float y = plot.T + plot.H() * i / 4;
@@ -698,21 +854,9 @@ private:
     tick(20000, "20k", EAlign::Far);
 
     constexpr int width = 289;
-    const auto parameter = [this](int index, int id) {
-      return play ? float(GetDelegate()->GetParam(id)->Int()) : Value(index);
-    };
-    const float cutoff = parameter(0, juno::cutoff) + (play ? GetDelegate()->GetParam(juno::brilliance)->Int() : 0);
-    const float peak = 14 + 259 * std::clamp(cutoff, 0.f, 127.f) / 127;
-    const float resonance = .19f * parameter(1, juno::resonance);
-    const float highPass = (parameter(2, juno::hpf) - 1) * 23;
+    const float peak = FilterPeak();
     const auto x = [&](float u) { return plot.L + plot.W() * u / width; };
-    const auto y = [&](float u) {
-      const float d = u - peak;
-      const float rolloff = d > 0 ? d * d / (d + 20) : 0;
-      const float low = highPass * std::pow(std::max(0.f, 1 - u / 90), 1.6f);
-      const float response = 26 - resonance * std::exp(-d * d / 361) + rolloff + low;
-      return plot.T + plot.H() * std::clamp(response, 1.f, 93.f) / 93;
-    };
+    const auto y = [&](float u) { return plot.T + plot.H() * FilterHeight(u, peak); };
     const auto trace = [&] {
       g.PathClear();
       g.PathMoveTo(plot.L, y(0));
@@ -908,6 +1052,7 @@ public:
     }));
     monitorTabs = Add(new PageTabs([this](IControl* control) {
       auto& monitor = static_cast<AlphaJuno*>(GetDelegate())->monitor;
+      envelope->EnableEditing(true, !graphExpanded);
       monitor.select(int(std::lround(control->GetValue() * 2)));
       envelope->SetDirty(false);
     }, {"Envelope", "Filter", "Scope"}));
@@ -946,14 +1091,14 @@ public:
     }
 
     reset = Add(new IVButtonControl(IRECT(), [this](IControl*) { ResetOffsets(); }, "Zero", style.WithShowValue(false)));
-    envelope = Add(new Preview(PreviewKind::Envelope, {26, 27, 28, 29, 30, 31, 32}));
+    envelope = Add(new Preview(PreviewKind::Envelope, {}));
     envelope->SetActionFunction([this](IControl*) {
       if (graphExpanded) return;
       const auto mode = static_cast<AlphaJuno*>(GetDelegate())->monitor.mode;
       if (mode != juno::PlayMonitor::Scope)
         tabs->SetValueFromUserInput(mode == juno::PlayMonitor::Filter ? .5 : 1.);
     });
-    filter = Add(new Preview(PreviewKind::Filter, {16, 17, 9}));
+    filter = Add(new Preview(PreviewKind::Filter, {}));
     chorus = Add(new Preview(PreviewKind::Chorus, {10, 34}));
     keys = Add(new Keys());
     InitPortraitControls();
@@ -1015,6 +1160,8 @@ public:
            title, brand, programCode, portraitTitle, heading, reset, portraitReset, zeroHint, portraitBrowser, compactBrowser,
            envelope, filter, chorus, octaveTitle, octaveDown, octaveUp, octaveValue, holdButton,
            graphSize, monitorTabs}) item->Hide(true);
+    envelope->EnableEditing(portrait, portrait && page == 0 && !graphExpanded);
+    filter->EnableEditing(portrait);
     if (!portrait) graphExpanded = false;
     graphSize->SetExpanded(graphExpanded);
     if (portrait) {
@@ -1244,7 +1391,7 @@ private:
     rules.fill(IRECT());
     const float width = canvas.W();
     envelope->SetPlay(page == 0);
-    if (graphExpanded) envelope->SetIgnoreMouse(true);
+
     if (graphExpanded) {
       keys->Hide(true);
       tabs->Hide(true);

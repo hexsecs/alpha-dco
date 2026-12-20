@@ -203,6 +203,55 @@ const parameterValue = id => id < 36 ? p[id] : offsets[id - 36]
 // The native display tick updates only the overlay, leaving fader gestures intact.
 let monitorMode = null, subscribed = -1, monitorData = [], panelSource = false
 let envelopePlot = null
+let graphHandles = []
+
+function envelopeHandles(left, top, width, height, x, y, widths) {
+ if (subscribed !== 0) return
+ for (let i = 0; i < 4; ++i) {
+  const stage = i === 3 ? 4 : i
+  const before = widths.slice(0, stage).reduce((a, b) => a + b, 0)
+  const after = widths.slice(stage + 1).reduce((a, b) => a + b, 0)
+  graphHandles.push({x:left+x[i+1], y:top+y[i+1], width, height, before, after,
+                     stageWidth:widths[stage], ids:i === 3 ? [32] : [26+2*i, 27+2*i]})
+ }
+}
+
+function filterHandle(x, y, width, height) {
+ if (subscribed === 1) graphHandles.push({x, y, width, height, ids:[16,17]})
+}
+
+function graphHandleAt(x, y) {
+ let closest = 21, match = null
+ for (const handle of graphHandles) {
+  const distance = Math.hypot(x-handle.x, y-handle.y)
+  if (distance >= closest) continue
+  closest = distance
+  match = handle
+ }
+ return match
+}
+
+function dragGraph({handle, x, y, values}, pointerX, pointerY) {
+ const dx = (pointerX-x)/handle.width, dy = (pointerY-y)/handle.height
+ let next
+ if (handle.ids[0] === 16) next = [values[0]+dx*127*289/259, values[1]-dy*93/.19]
+ else {
+  const {before, after, stageWidth} = handle
+  const release = handle.ids[0] === 32
+  const start = (before + (release ? 0 : stageWidth))/(before+after+stageWidth)
+  const position = Math.max(.0001, Math.min(.9999, start + dx))
+  const width = release ? before/position-before : position*after/(1-position)-before
+  next = [values[0]+width-stageWidth, values[1]-dy*127]
+ }
+ for (const [i, id] of handle.ids.entries()) {
+  const value = Math.round(Math.max(0, Math.min(127, next[i])))
+  if (value === p[id]) continue
+  p[id] = value
+  active = id
+  send(2, id, value)
+ }
+ paint()
+}
 
 // Keep the exact vertices of the visible graph, including preset thumbnails.
 function followEnvelope(left, top, x, y, small) {
@@ -351,6 +400,7 @@ function paint() {
    send(6, Math.max(0, next), panel ? 2 : Number(next >= 0))
   }
   envelopePlot = null
+  graphHandles = []
   surface.innerHTML = graphExpanded ? fullGraph() : render()
   if (search) {
    search.hidden = !browsing || compact || confirmLoad || Boolean(picker)
@@ -410,6 +460,8 @@ function setFader(hit, x, y) {
 }
 
 function operate(hit) {
+ for (const [pointer, gesture] of gestures)
+  if (gesture.handle) finishGesture(pointer)
  if (hit.action === 'graph-size') {
   for (const pointer of gestures.keys()) finishGesture(pointer)
   graphExpanded = !graphExpanded
@@ -442,9 +494,16 @@ surface.addEventListener('pointerdown', event => {
  event.preventDefault()
  const [x, y] = point(event)
  const hit = findHit(x, y)
- if (hit?.action === 'slide' || hit?.action === 'horizontal') {
+ const handle = graphHandleAt(x, y)
+ const editing = editedParams()
+ if (handle) {
+  if ([...gestures.values()].some(g => g.handle) || handle.ids.some(id => editing.has(id))) return
+  surface.setPointerCapture(event.pointerId)
+  gestures.set(event.pointerId, {handle, x, y, values:handle.ids.map(id => p[id])})
+  for (const id of handle.ids) send(1, id)
+ } else if (hit?.action === 'slide' || hit?.action === 'horizontal') {
   const id = parameterId(hit)
-  if ([...gestures.values()].some(g => g.id === id)) return
+  if (editing.has(id)) return
   surface.setPointerCapture(event.pointerId)
   gestures.set(event.pointerId, {hit, id})
   send(1, id)
@@ -466,7 +525,8 @@ surface.addEventListener('pointermove', event => {
  const gesture = gestures.get(event.pointerId)
  if (!gesture) return
  const [x, y] = point(event)
- if (gesture.hit) setFader(gesture.hit, x, y)
+ if (gesture.handle) dragGraph(gesture, x, y)
+ else if (gesture.hit) setFader(gesture.hit, x, y)
  else moveKey(event.pointerId, noteAt(x, y))
 })
 
@@ -474,7 +534,8 @@ function finishGesture(pointer) {
  const gesture = gestures.get(pointer)
  if (!gesture) return
  gestures.delete(pointer)
- if (gesture.hit) send(3, gesture.id)
+ if (gesture.handle) for (const id of gesture.handle.ids) send(3, id)
+ else if (gesture.hit) send(3, gesture.id)
  else if (gesture.key >= 0 && !held && ![...gestures.values()].some(g => g.key === gesture.key))
   note(gesture.key, false)
 }
@@ -507,8 +568,11 @@ window.softFocusWaveforms = diagrams => {
  paint()
 }
 
+function editedParams() {
+ return new Set([...gestures.values()].flatMap(g => g.handle ? g.handle.ids : g.hit ? [g.id] : []))
+}
 window.softFocusPatch = values => {
- const editing = new Set([...gestures.values()].map(g => g.id))
+ const editing = editedParams()
  values.forEach((value, id) => {
   if (editing.has(id)) return
   if (id < 36) p[id] = value

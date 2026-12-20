@@ -241,5 +241,33 @@ evaluate("browseAction('preview')")
 assert.deepEqual(messages.at(-1), [6, 0, 0])
 assert.doesNotMatch(surface.innerHTML, /id="monitor-overlay"/)
 
+// Exercise the real pointer handlers and balanced host gestures.
+evaluate("browseAction('cancel'); editor = false; tab = 4; p = original.slice(); paint()")
+function dragPoint(index, dx, dy, end = 'pointerup') {
+ const {x, y} = evaluate(`graphHandles[${index}]`)
+ messages.length = 0
+ pointer('pointerdown', x, y)
+ pointer('pointermove', x + dx, y + dy)
+ pointer(end, x + dx, y + dy)
+}
+dragPoint(0, 16, -5)
+assert(evaluate('p[26] > original[26] && p[27] > original[27]'))
+assert.deepEqual(messages.map(m => m.slice(0, 2)), [[1,26],[1,27],[2,26],[2,27],[3,26],[3,27]])
+assert.equal(evaluate('graphExpanded'), false)
+click(191, 74)
+dragPoint(3, -32, -80)
+assert(evaluate('p[32] > original[32]'))
+assert.deepEqual(messages.map(m => m.slice(0, 2)), [[1,32],[2,32],[3,32]])
+click(788, 32)
+evaluate('tab = 2; paint()')
+dragPoint(0, 20, -5, 'pointercancel')
+assert(evaluate('p[16] > original[16] && p[17] > original[17]'))
+assert.deepEqual(messages.map(m => m.slice(0, 2)), [[1,16],[1,17],[2,16],[2,17],[3,16],[3,17]])
+assert.equal(evaluate('gestures.size'), 0)
+evaluate('tab = 0; editor = true; monitorMode = 1; paint()')
+dragPoint(0, -1000, 1000)
+assert.deepEqual(Array.from(evaluate('[p[16],p[17]]')), [0, 0])
+assert.equal(evaluate('tab'), 0)
+
 console.log('Soft Focus native bridge passed navigation, parameter edits, patch updates, multitouch and Hold.')
 console.log('All 15 Soft Focus landscape editor artboards matched the reference SVG markup.')

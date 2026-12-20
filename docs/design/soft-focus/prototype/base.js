@@ -61,6 +61,7 @@ const live=typeof followEnvelope==='function' && followEnvelope(x,y,X,Y,small)
 for(let i=1;i<5;i++)dot(X[i],Y[i],small?2.95:5.1,i===4||live?bg:accent,i===4||live?C:bg,small?1:1.7)
 end()
 if(live)drawMonitorOverlay()
+if(!small && typeof envelopeHandles==='function')envelopeHandles(x,y,w,h,X,Y,duration)
 }
 function keys(x,y,w,h,count,phone=false){
 pos(x,y);let u=w/count
@@ -176,6 +177,7 @@ function response(cutoff=p[16], x=66, y=editor?135:95, w=289, h=editor?202:93){
  path('M'+(peak*w/289)+' '+py+'V'+h,'#858981',1,'none','butt','stroke-dasharray="3 3"')
  path(d,C,2.2)
  dot(peak*w/289,py,5.3,accent,bg,1.7)
+ if(typeof filterHandle==='function')filterHandle(x+peak*w/289,y+py,w,h)
  end()
  end()
 }
