@@ -1,7 +1,6 @@
 #include "Editor.h"
 #include "Waveform.h"
 #include "AlphaJuno.h"
-#include "Envelope.h"
 #include "SignalPath.h"
 #include "IControls.h"
 
@@ -252,6 +251,11 @@ public:
     return portraitLabel ? mRECT.Contains(x, y) : IVSliderControl::IsHit(x, y);
   }
 
+  void SetSelected(bool value) {
+    selected = value;
+    SetDirty(false);
+  }
+
   void SetPortraitLabel(const char* label) {
     if (!portraitLabel) return;
     portraitLabel = label;
@@ -290,7 +294,8 @@ public:
   void OnResize() override {
     IVSliderControl::OnResize();
     if (portraitLabel) {
-      const float inset = std::min(41.f, mRECT.H() * .32f);
+      const float inset = IsEnvelope() ? std::min(32.f, mRECT.H() * .26f)
+                                       : std::min(41.f, mRECT.H() * .32f);
       mTrackBounds = mRECT.GetVPadded(-inset).GetMidHPadded(1.f);
       mValueBounds = mRECT.GetFromBottom(29);
       SetTargetRECT(mRECT);
@@ -307,6 +312,17 @@ public:
       return;
     }
     const float x = mTrackBounds.MW();
+    if (IsEnvelope()) {
+      g.DrawLine(ink, x, mTrackBounds.T, x, mTrackBounds.B, &mBlend, 3.2f);
+      for (int i = 0; i <= 16; ++i) {
+        const float y = mTrackBounds.T + mTrackBounds.H() * i / 16;
+        const bool major = i % 4 == 0;
+        for (int side : {-1, 1})
+          g.DrawLine(major ? quiet : line, x + side * 6, y, x + side * (major ? 13.f : 8.5f),
+                     y, &mBlend, major ? 1.f : .75f);
+      }
+      return;
+    }
     g.DrawLine(line, x, mTrackBounds.T, x, mTrackBounds.B, &mBlend, macro ? 5.f : 3.f);
     g.DrawLine(ink, x, mTrackBounds.T, x, mTrackBounds.B, &mBlend, macro ? 2.5f : 1.5f);
     const int ticks = macro ? 32 : GetParam()->GetMax() == 3 ? 3 : 16;
@@ -328,6 +344,13 @@ public:
       IVSliderControl::DrawHandle(g, bounds);
       return;
     }
+    if (IsEnvelope()) {
+      const auto cap = bounds.GetCentredInside(28, 16);
+      g.FillRoundRect(line, cap.GetTranslated(0, 1.6f), 2, &mBlend);
+      g.FillRoundRect(selected ? accent : ink, cap, 2, &mBlend);
+      g.DrawLine(paper, cap.L + 2, cap.MH(), cap.R - 2, cap.MH(), &mBlend, 1.6f);
+      return;
+    }
     const auto cap = bounds.GetCentredInside(macro ? 42.f : 28.f, macro ? 25.f : 15.f);
     const int id = GetParamIdx();
     const bool primary = !macro && (id == juno::cutoff || id == juno::pulseWidth || id == juno::chorusRate);
@@ -339,6 +362,10 @@ public:
   }
 
 private:
+  bool IsEnvelope() const {
+    return portraitLabel && GetParamIdx() >= juno::t1 && GetParamIdx() <= juno::envelopeKeyFollow;
+  }
+  bool selected = false;
   bool macro = false;
   const char* portraitLabel = nullptr;
 
@@ -557,25 +584,20 @@ private:
 
   void DrawEnvelope(IGraphics& g) {
     g.FillRect(paper, mRECT);
-    const bool small = mRECT.H() < 110;
+    const bool small = mRECT.H() < 86;
     const auto area = small ? mRECT.GetPadded(-6) : mRECT.GetPadded(-6).GetReducedFromTop(12).GetReducedFromBottom(22);
     if (area.W() <= 0 || area.H() <= 0) return;
     DrawGrid(g, area, small ? 8 : 16, 4);
 
-    const int offset = static_cast<int>(std::lround(GetParam(7)->FromNormalized(GetValue(7))));
-    const auto time = [this, scale = juno::envelopeTimeScale(offset)](int i) {
-      return scale * juno::envelopeTimeSeconds(static_cast<int>(std::lround(GetValue(i) * 127)),
-                                               static_cast<juno::EnvelopeTime>(i / 2));
-    };
-    const double duration[]{time(0), time(2), time(4), juno::previewHoldSeconds, time(6)};
-    const double total = duration[0] + duration[1] + duration[2] + duration[3] + duration[4];
-    const double unit = area.W() / total;
+    const auto widths = juno::PlayMonitor::envelopeWidths(
+      int(Value(0)), int(Value(2)), int(Value(4)), int(Value(6)));
+    const float unit = area.W() / (widths[0] + widths[1] + widths[2] + widths[3] + widths[4]);
     float x[6]{area.L};
     const float sustain = area.B - float(GetValue(5)) * area.H();
     const float y[]{area.B, area.B - float(GetValue(1)) * area.H(),
                     area.B - float(GetValue(3)) * area.H(), sustain, sustain, area.B};
     for (int i = 1; i <= 5; ++i) {
-      x[i] = x[i-1] + float(duration[i-1] * unit);
+      x[i] = x[i-1] + widths[i-1] * unit;
     }
 
     if (!small) {
@@ -584,7 +606,7 @@ private:
         if (i > 0 && y[i] < area.B)
           g.DrawDottedLine(guide, x[i], y[i], x[i], area.B, nullptr, 1, 3);
         if (x[i+1] - x[i] >= (i == 3 ? 30 : 18))
-          g.DrawText(PanelText(12, quiet, EAlign::Center, "Inter-Regular"), stages[i],
+          g.DrawText(PanelText(12, quiet, EAlign::Center), stages[i],
                      IRECT(x[i], area.B + 4, x[i+1], mRECT.B));
       }
     }
@@ -638,7 +660,7 @@ private:
           if (label.Intersects(labels[j])) clear = false;
         if (!clear) continue;
         labels[i-1] = label;
-        g.DrawText(PanelText(12, ink, EAlign::Center, "Inter-Regular"), levels[i-1], label);
+        g.DrawText(PanelText(12, ink, EAlign::Center), levels[i-1], label);
         break;
       }
     }
@@ -908,9 +930,15 @@ public:
     AddFields(playFaders, false); AddFields(oscMenus, true); AddFields(oscFaders, false);
     AddFields(filterMenus, true); AddFields(filterFaders, false); AddFields(ampMenus, true);
     AddFields(ampFaders, false); AddFields(envFaders, false);
+    for (const auto& field : envFaders) {
+      controls[field.id]->SetActionFunction([this](IControl* active) {
+        for (const auto& item : envFaders)
+          static_cast<Fader*>(controls[item.id])->SetSelected(controls[item.id] == active);
+      });
+    }
 
     reset = Add(new IVButtonControl(IRECT(), [this](IControl*) { ResetOffsets(); }, "Zero", style.WithShowValue(false)));
-    envelope = Add(new Preview(PreviewKind::Envelope, {26, 27, 28, 29, 30, 31, 32, juno::envelopeTime}));
+    envelope = Add(new Preview(PreviewKind::Envelope, {26, 27, 28, 29, 30, 31, 32}));
     envelope->SetActionFunction([this](IControl*) {
       if (graphExpanded) return;
       const auto mode = static_cast<AlphaJuno*>(GetDelegate())->monitor.mode;
@@ -1315,7 +1343,11 @@ private:
         const float previewHeight = std::clamp(area.H() * .38f, 51.f, 155.f);
         Position(*envelope, area.GetFromTop(previewHeight));
         const auto bank = area.GetReducedFromTop(previewHeight + 8);
-        PlaceFields(envFaders, bank, 4, bank.H() >= 170);
+        for (int i = 0; i < int(std::size(envFaders)); ++i) {
+          const auto slot = bank.SubRectVertical(2, i / 4).SubRectHorizontal(4, i % 4);
+          const auto& field = envFaders[i];
+          static_cast<Fader*>(controls[field.id])->PlacePortrait(slot, field.name);
+        }
         break;
       }
     }

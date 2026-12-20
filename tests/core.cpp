@@ -708,6 +708,9 @@ void standaloneMidiTest() {
 }
 
 void playMonitorTest() {
+  // Same reference values as the Soft Focus web view, including the fixed Hold.
+  CHECK((PlayMonitor::envelopeWidths(24, 41, 52, 76) == std::array<int, 5>{24, 41, 52, 52, 76}));
+  CHECK((PlayMonitor::envelopeWidths(0, 1, 19, 0) == std::array<int, 5>{20, 20, 20, 52, 20}));
   Voice voice;
   voice.reset(48000);
   PlayMonitor monitor;

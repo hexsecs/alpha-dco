@@ -113,9 +113,19 @@ assert.match(pulseMenu, />PW\/PWM<\/text>/)
 assert.match(pulseMenu, /stroke-dasharray="2 2"/)
 evaluate('menu = -1')
 
-const demoGraph = evaluate('tab = 4; editor = true; expanded = false; render()')
-evaluate('window.softFocusTiming(Array.from({length:4}, (_, stage) => Array.from({length:128}, (_, i) => i*i*(stage+1)/16384)), Array(65).fill(1), .15)')
-assert.notEqual(evaluate('render()'), demoGraph, 'Engine timing changes the live envelope plot')
+// Soft Focus at T4=76: the two orientations use the same schematic units.
+evaluate('tab = 4; editor = true; expanded = false; p[32] = 76')
+assert.deepEqual(Array.from(evaluate('envelopeWidths()')), [24,41,52,52,76])
+for (const wide of [true, false]) {
+  const diagram = evaluate(`editor = ${wide}; render()`)
+  for (const label of ['T1','T2','T3','Hold','T4']) assert(diagram.includes('>'+label+'</text>'))
+  const guides = Array.from(diagram.matchAll(/<path d="M([\d.]+) [^"]+"[^>]*stroke-dasharray="3 3"/g),
+                            match => Number(match[1]))
+  assert.deepEqual(guides, [24,65,117,169].map(x => x / 245 * (wide ? 290 : 289)))
+}
+evaluate('p[26] = p[28] = p[30] = p[32] = 0')
+assert.deepEqual(Array.from(evaluate('envelopeWidths()')), [20,20,20,52,20])
+evaluate('p = original.slice(); editor = true')
 evaluate(`window.softFocusBank({
  user:[{id:'user.fixture', name:'Patch <Bright>', values:[...original, 0, 0, 0, 0]}],
  favorites:['user.fixture'], recent:[]

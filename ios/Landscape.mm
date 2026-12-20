@@ -2,7 +2,6 @@
 #include "Waveform.h"
 #include "AlphaJuno.h"
 #import "PresetBank.h"
-#include "Envelope.h"
 #include "IControl.h"
 #include "IPlugWebView.h"
 #import <WebKit/WebKit.h>
@@ -119,7 +118,6 @@ public:
     if (event == 0) {
       ready = true;
       SendWaveforms();
-      SendEnvelopeTiming();
       SendPatch(true);
       SendSession(true);
       SendBank();
@@ -291,26 +289,6 @@ private:
       diagrams[@(bank).stringValue] = shapes;
     }
     Call("softFocusWaveforms", diagrams);
-  }
-
-  void SendEnvelopeTiming() {
-    std::string call = "window.softFocusTiming([";
-    for (int stage = 0; stage < 4; ++stage) {
-      if (stage) call += ',';
-      call += '[';
-      for (int value = 0; value <= 127; ++value) {
-        if (value) call += ',';
-        call += std::to_string(juno::envelopeTimeSeconds(value, static_cast<juno::EnvelopeTime>(stage)));
-      }
-      call += ']';
-    }
-    call += "],[";
-    for (int offset = -32; offset <= 32; ++offset) {
-      if (offset != -32) call += ',';
-      call += std::to_string(juno::envelopeTimeScale(offset));
-    }
-    call += "]," + std::to_string(juno::previewHoldSeconds) + ")";
-    EvaluateJavaScript(call.c_str());
   }
 
   void SendPatch(bool force) {

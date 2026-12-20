@@ -277,12 +277,11 @@ function softFocusPlay() {
 function monitorOverlay() {
  const [left, top, width, height] = monitorBounds()
  if (monitorMode === 0) {
-  const times = softFocusEnvelopeTimes()
-  if (!times) return ''
+  const widths = envelopeWidths()
   const x = [0], levels = [0, p[27]/127, p[29]/127, p[31]/127, p[31]/127, 0]
-  for (const time of times) x.push(x.at(-1) + time)
+  for (const width of widths) x.push(x.at(-1) + width)
   return monitorData.map(([i, progress, index, count]) => {
-   const dx = width * times[i] / x[5], dy = height * (levels[i] - levels[i+1])
+   const dx = width * widths[i] / x[5], dy = height * (levels[i] - levels[i+1])
    const length = Math.hypot(dx, dy)
    const spacing = count > 1 && length ? Math.min(8/length, 1/(count-1)) : 0
    const span = spacing * (count-1)
@@ -473,17 +472,6 @@ window.softFocusWaveforms = diagrams => {
  paint()
 }
 
-let timing = null
-window.softFocusTiming = (times, scales, sustain) => {
- timing = {times, scales, sustain}
- paint()
-}
-function softFocusEnvelopeTimes() {
- if (!timing) return null
- const scale = timing.scales[offsets[1] + 32]
- const [attack, breakpoint, decay, release] = [26, 28, 30, 32].map((id, stage) => timing.times[stage][p[id]] * scale)
- return [attack, breakpoint, decay, timing.sustain, release]
-}
 window.softFocusPatch = values => {
  const editing = new Set([...gestures.values()].map(g => g.id))
  values.forEach((value, id) => {

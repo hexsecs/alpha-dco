@@ -39,10 +39,13 @@ box(x-hw,cy-hh,2*hw,hh*2,select?accent:ink,big?3:2)
 if(big){for(let k of [-9,-6,6,9])line(x-13,cy+k,x+13,cy+k,'#42443f',.8)}
 line(x-hw+(big?3:2),cy,x+hw-(big?3:2),cy,big&&v?'#ff6034':paper,big?2.5:1.6)
 }
+// Schematic units, shared by the envelope plot and its live voice overlay.
+function envelopeWidths(){
+ return [p[26],p[28],p[30],52,p[32]].map(t=>Math.max(20,t))
+}
 function graph(x,y,w,h,small=false){
 pos(x,y)
-const duration = (typeof softFocusEnvelopeTimes === 'function' && softFocusEnvelopeTimes()) ||
- [p[26],p[28],p[30],52,p[32]].map(t=>Math.max(20,t))
+const duration = envelopeWidths()
 let X=[0];for(let t of duration)X.push(X.at(-1)+t);X=X.map(a=>a/X.at(-1)*w);const Y=[0,p[27],p[29],p[31],p[31],0].map(a=>h*(1-a/127))
 for(let i=0;i<=4;i++)line(0,i*h/4,w,i*h/4,i==4?fine:light,.75)
 for(let i=0;i<=(small?8:16);i++){let xx=w*i/(small?8:16);line(xx,0,xx,h,light,.65)}

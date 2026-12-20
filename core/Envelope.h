@@ -53,8 +53,6 @@ inline double envelopeKeyRate(int key, int amount) noexcept {
   return std::exp2((key - 60) * (amount / (12.0 * 127)));
 }
 
-inline constexpr double previewHoldSeconds = .15;
-
 struct EnvelopeShape {
   std::array<double, 4> seconds{};
   std::array<double, 3> levels{};

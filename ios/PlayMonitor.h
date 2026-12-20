@@ -37,6 +37,12 @@ public:
     }
   }
 
+  // Match envelopeWidths() in the landscape reference. These are diagram
+  // proportions only. Live cursors still use the engine's stage progress.
+  static constexpr std::array<int, 5> envelopeWidths(int t1, int t2, int t3, int t4) {
+    return {std::max(20, t1), std::max(20, t2), std::max(20, t3), 52, std::max(20, t4)};
+  }
+
   // Separate coincident voices along the segment, including vertical attacks.
   static float position(float progress, float length, int index, int count) {
     if (count <= 1 || length <= 0) return progress;
