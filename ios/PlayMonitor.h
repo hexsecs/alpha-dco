@@ -12,12 +12,13 @@ public:
   using Trace = std::array<float, points + 1>;
   Mode mode = Env; // UI thread only
   Trace trace{};
+  Mode traceSource = Env;
   Voice::Cursors voices{};
 
   void select(int value) {
     if (value == mode || value < Env || value > Scope) return;
     mode = Mode(value);
-    trace.fill(mode == Scope ? .5f : 0);
+    traceSource = Env;
     voices = {};
   }
 
@@ -74,10 +75,10 @@ public:
     state.store(ready - request, std::memory_order_release);
   }
 
-  // Called only while a PLAY preview is visible. FFT and trigger detection
-  // run here, never in the render callback.
-  bool update() {
-    if (mode == Env) {
+  // The Filter page requests a spectrum without changing the selected PLAY graph.
+  bool update() { return update(mode); }
+  bool update(Mode source) {
+    if (source == Env) {
       if (!(middle.load(std::memory_order_acquire) & changed)) return false;
       reader = middle.exchange(reader, std::memory_order_acq_rel) & ~changed;
       voices = frames[reader];
@@ -85,14 +86,15 @@ public:
     }
     const int status = state.load(std::memory_order_acquire);
     if (status >= 0) return false;
-    const bool fresh = status == ready - mode;
+    const bool fresh = status == ready - source;
     if (fresh) {
+      traceSource = source;
       if (std::all_of(samples.begin(), samples.end(), [](float v) { return std::abs(v) < 1.e-6f; }))
-        trace.fill(mode == Scope ? .5f : 0);
-      else if (mode == Filter) spectrum();
+        trace.fill(source == Scope ? .5f : 0);
+      else if (source == Filter) spectrum();
       else scope();
     }
-    state.store(mode, std::memory_order_release);
+    state.store(source, std::memory_order_release);
     return fresh;
   }
 

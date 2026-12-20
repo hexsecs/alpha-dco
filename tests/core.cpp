@@ -770,6 +770,16 @@ void playMonitorTest() {
     monitor.publish(voice, rate);
     CHECK(monitor.update());
     for (float v : monitor.trace) CHECK(v == .5f);
+    monitor.publish(voice, rate);
+    CHECK(!monitor.update(PlayMonitor::Filter)); // Discard the outstanding scope request.
+    monitor.publish(voice, rate);
+    CHECK(monitor.update(PlayMonitor::Filter));
+    CHECK(monitor.mode == PlayMonitor::Scope && monitor.traceSource == PlayMonitor::Filter);
+    for (float v : monitor.trace) CHECK(v == 0.f);
+    monitor.publish(voice, rate);
+    CHECK(!monitor.update());
+    monitor.publish(voice, rate);
+    CHECK(monitor.update() && monitor.traceSource == PlayMonitor::Scope);
   }
 }
 

@@ -84,19 +84,21 @@ public:
     Present(true);
   }
 
-  void TickMonitor() {
+  void TickMonitor(unsigned ticks) {
     if (!wide || !ready || !visible || !monitorVisible) return;
     auto& monitor = Plugin().monitor;
-    if (!monitor.update()) return;
+    const auto source = filterPage ? juno::PlayMonitor::Filter : monitor.mode;
+    if (ticks % 2 && source != juno::PlayMonitor::Env) return;
+    if (!monitor.update(source)) return;
     NSMutableArray* data = [NSMutableArray array];
-    if (monitor.mode == juno::PlayMonitor::Env) {
+    if (source == juno::PlayMonitor::Env) {
       monitor.forEachDot([&](const auto& cursor, int index, int count) {
         [data addObject:@[@(cursor.segment), @(cursor.progress), @(index), @(count)]];
       });
     } else {
       for (float point : monitor.trace) [data addObject:@(int(std::round(point * 1000)))];
     }
-    Call("softFocusMonitor", @[@(int(monitor.mode)), data]);
+    Call("softFocusMonitor", @[@(int(source)), data]);
   }
 
   void OnGUIIdle() override {
@@ -128,7 +130,8 @@ public:
     if (!visible || !ready) return;
     if (event == 6) {
       monitorVisible = value != 0;
-      if (wide && monitorVisible) Plugin().monitor.select(id);
+      filterPage = value == 2;
+      if (wide && monitorVisible && !filterPage) Plugin().monitor.select(id);
       return;
     }
     if (event == 5) {
@@ -327,7 +330,7 @@ private:
   juno::PresetBank bank;
   juno::Patch sentBaseline;
   std::string sentId, sentName;
-  bool monitorVisible = false;
+  bool monitorVisible = false, filterPage = false;
   bool ready = false, visible = false, wide = false, browser = false;
   std::array<int, juno::parameters.size()> sent{};
   std::array<bool, juno::parameters.size()> gestures{};
@@ -355,6 +358,9 @@ void OpenSoftFocusPresets(IGraphics* ui) {
   PresetView(ui, true)->OpenBrowser();
 }
 
-void TickSoftFocusMonitor(IGraphics* ui) {
-  if (auto* view = PresetView(ui, false)) view->TickMonitor();
+bool TickSoftFocusMonitor(IGraphics* ui, unsigned ticks) {
+  auto* view = PresetView(ui, false);
+  if (!view || view->IsHidden()) return false;
+  view->TickMonitor(ticks);
+  return true;
 }

@@ -201,7 +201,7 @@ const parameterId = hit => hit.id >= 0 ? hit.id : 35 - hit.id
 const parameterValue = id => id < 36 ? p[id] : offsets[id - 36]
 
 // The native display tick updates only the overlay, leaving fader gestures intact.
-let monitorMode = null, subscribed = -1, monitorData = []
+let monitorMode = null, subscribed = -1, monitorData = [], filterPage = false
 let graphExpanded = false
 
 function graphSizeButton(x, y) {
@@ -215,6 +215,7 @@ function graphSizeButton(x, y) {
 function panelGraphButton() {
  if (monitorMode === null) return
  const y = editor ? 83 : 74
+ if (tab === 2) drawMonitorOverlay()
  if (tab === 2 || tab === 4) {
   graphSizeButton(tab === 2 ? 149 : 191, y)
   hit(65, editor ? 110 : 95, 294, editor ? 258 : 119, 'graph-size', 0)
@@ -234,7 +235,10 @@ function fullGraph() {
   txt(65, 39, {2:'Filter', 3:'Chorus', 4:'Envelope'}[tab], 21, 1, C)
   line(65, 56, 809, 56, fine)
   graphSizeButton(788, 32)
-  if (tab === 2) response(p[16], 66, 79, 742, 258)
+  if (tab === 2) {
+   response(p[16], ...monitorBounds())
+   drawMonitorOverlay()
+  }
   if (tab === 3) {
    if (!p[10]) add('<g opacity=".4">')
    chorusGraphic(66, 79, 742, 280)
@@ -250,6 +254,7 @@ function fullGraph() {
 
 function monitorBounds() {
  if (graphExpanded) return [66, 79, 742, 258]
+ if (tab === 2) return editor ? [66, 135, 289, 202] : [66, 95, 289, 93]
  return monitorMode === 1 ? [514, 135, 289, 202] : [509, 135, 299, 202]
 }
 
@@ -258,7 +263,7 @@ function softFocusPlay() {
  group('play-monitor')
  const left = graphExpanded ? 65 : 508, top = graphExpanded ? 8 : 58
  const step = (764-left)/3
- ;['Envelope', 'Filter + FFT', 'Scope'].forEach((label, i) => {
+ ;['Envelope', 'Filter', 'Scope'].forEach((label, i) => {
   const x = left + i * step
   mid(x + step/2, top+31, label, graphExpanded ? 16 : 13, 1, i === monitorMode ? C : M)
   line(x, top+48, x+step, top+48, i === monitorMode ? accent : fine, i === monitorMode ? 3 : 1)
@@ -274,15 +279,20 @@ function softFocusPlay() {
   mid(x+w/2, y+h+21, '12 ms', 12, 1, M)
  }
  if (!graphExpanded && monitorMode !== 2) hit(508, 115, 301, 255, 'tab', monitorMode === 0 ? 4 : 2)
+ drawMonitorOverlay()
+ end()
+ return true
+}
+
+function drawMonitorOverlay() {
  group('monitor-overlay')
  add(monitorOverlay())
- end(); end()
- return true
+ end()
 }
 
 function monitorOverlay() {
  const [left, top, width, height] = monitorBounds()
- if (monitorMode === 0) {
+ if (subscribed === 0) {
   const widths = envelopeWidths()
   const x = [0], levels = [0, p[27]/127, p[29]/127, p[31]/127, p[31]/127, 0]
   for (const width of widths) x.push(x.at(-1) + width)
@@ -297,7 +307,7 @@ function monitorOverlay() {
   }).join('')
  }
  if (!monitorData.length) return ''
- const fft = monitorMode === 1
+ const fft = subscribed === 1
  const d = monitorData.map((v,i) => (i ? 'L' : 'M') +
   (left + width*i/(monitorData.length-1)).toFixed(1) + ' ' +
   (top + height*(1-v/1000)).toFixed(1)).join('')
@@ -317,12 +327,17 @@ function paint() {
  requestAnimationFrame(() => {
   pendingPaint = false
   if (browsing || compact || expanded) graphExpanded = false
-  surface.innerHTML = graphExpanded ? fullGraph() : render()
-  const next = !compact && !browsing && editor && !expanded && tab === 0 && menu < 0 && monitorMode !== null ? monitorMode : -1
-  if (next !== subscribed) {
+  const visible = !compact && !browsing && !expanded && menu < 0 && monitorMode !== null
+  const onFilter = visible && tab === 2
+  const next = onFilter ? 1 : visible && editor && tab === 0 ? monitorMode : -1
+  if (next !== subscribed || filterPage !== onFilter) {
+   if (next !== subscribed) monitorData = []
    subscribed = next
-   send(6, Math.max(0, next), Number(next >= 0))
+   filterPage = onFilter
+   // 0 stops updates, 1 selects a PLAY source, 2 follows the Filter page.
+   send(6, Math.max(0, next), filterPage ? 2 : Number(next >= 0))
   }
+  surface.innerHTML = graphExpanded ? fullGraph() : render()
   if (search) {
    search.hidden = !browsing || compact || confirmLoad || Boolean(picker)
    if (search.value !== query) search.value = query

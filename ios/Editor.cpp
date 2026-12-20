@@ -547,7 +547,7 @@ public:
       g.FillRect(paper, mRECT);
       const auto area = mRECT.GetPadded(-5);
       DrawGrid(g, area, 16, 2);
-      DrawSignal(g, area, ink);
+      DrawSignal(g, area, juno::PlayMonitor::Scope, ink);
       return;
     }
     if (kind == PreviewKind::Filter || (play && Monitor().mode == juno::PlayMonitor::Filter))
@@ -562,7 +562,8 @@ private:
 
   juno::PlayMonitor& Monitor() { return static_cast<AlphaJuno*>(GetDelegate())->monitor; }
 
-  void DrawSignal(IGraphics& g, const IRECT& area, const IColor& color) {
+  void DrawSignal(IGraphics& g, const IRECT& area, juno::PlayMonitor::Mode source, const IColor& color) {
+    if (Monitor().traceSource != source) return;
     const auto& trace = Monitor().trace;
     g.PathClear();
     g.PathMoveTo(area.L, area.B - area.H() * trace[0]);
@@ -724,7 +725,7 @@ private:
     g.PathLineTo(plot.L, plot.B);
     g.PathClose();
     g.PathFill(IColor{14, 36, 38, 34});
-    if (play) DrawSignal(g, plot, accent);
+    DrawSignal(g, plot, juno::PlayMonitor::Filter, accent);
     g.DrawDottedLine(guide, x(peak), y(peak), x(peak), plot.B, nullptr, 1, 3);
     trace();
     g.PathStroke(ink, 2.2f);
@@ -911,7 +912,7 @@ public:
       auto& monitor = static_cast<AlphaJuno*>(GetDelegate())->monitor;
       monitor.select(int(std::lround(control->GetValue() * 2)));
       envelope->SetDirty(false);
-    }, {"Envelope", "Filter + FFT", "Scope"}));
+    }, {"Envelope", "Filter", "Scope"}));
     monitorTabs->SetSegmented(true);
     monitorTabs->SetAccessibleLabel("Live PLAY graph");
     portraitReset = Add(new ResetButton([this](IControl*) { ResetOffsets(); }));
@@ -962,12 +963,15 @@ public:
     Layout();
     ui.SetDisplayTickFunc([this] {
       auto& monitor = static_cast<AlphaJuno*>(GetDelegate())->monitor;
-      if (++ticks % 2 && monitor.mode != juno::PlayMonitor::Env) return;
-      if (portrait && !monitorTabs->IsHidden()) {
-        if (monitor.update()) envelope->SetDirty(false);
-        // Continuous animation can prevent iPlug's idle callback.
-        if (ticks % 12 == 0) OnGUIIdle();
-      } else if (!portrait) TickSoftFocusMonitor(&ui);
+      ++ticks;
+      if (!portrait && TickSoftFocusMonitor(&ui, ticks)) return;
+      const bool filterPage = !filter->IsHidden();
+      if (!filterPage && monitorTabs->IsHidden()) return;
+      const auto source = filterPage ? juno::PlayMonitor::Filter : monitor.mode;
+      if (ticks % 2 && source != juno::PlayMonitor::Env) return;
+      if (monitor.update(source)) (filterPage ? filter : envelope)->SetDirty(false);
+      // Continuous animation can prevent iPlug's idle callback.
+      if (ticks % 12 == 0) OnGUIIdle();
     });
   }
 
