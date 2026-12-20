@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 #include <unordered_map>
+#include <vector>
 
 using namespace iplug;
 using namespace igraphics;
@@ -63,7 +64,7 @@ void DrawWave(IGraphics& g, const IRECT& r, int param, int mode, bool compact) {
 class PickerClose final : public IVButtonControl {
 public:
   explicit PickerClose(IActionFunction close) : IVButtonControl(IRECT(), close) {
-    SetAccessibleLabel("Close waveform picker");
+    SetAccessibleLabel("Close picker");
   }
 
   void Draw(IGraphics& g) override {
@@ -73,15 +74,46 @@ public:
   }
 };
 
-class WaveTile final : public IControl {
+void DrawMode(IGraphics& g, const IRECT& plot, int id, int option) {
+  const bool inverted = id == juno::dcoEnvelopeMode ? (option & 1) : id == juno::vcfEnvelopeMode && option == 1;
+  const bool gate = (id == juno::vcaEnvelopeMode && (option & 1)) ||
+                    (id == juno::vcfEnvelopeMode && option == 3);
+  const auto curve = [&](float height, bool dashed) {
+    float x = plot.L, y = inverted ? plot.T : plot.B;
+    const auto to = [&](float time, float level) {
+      const float nextX = plot.L + time * plot.W();
+      const float nextY = inverted ? plot.T + level * height : plot.B - level * height;
+      if (dashed) g.DrawDottedLine(quiet, x, y, nextX, nextY, nullptr, 1.2f, 3);
+      else g.DrawLine(ink, x, y, nextX, nextY, nullptr, 1.9f);
+      x = nextX;
+      y = nextY;
+    };
+    if (gate) {
+      to(.09f, 0);
+      to(.09f, 1);
+      to(.9f, 1);
+      to(.9f, 0);
+    } else {
+      to(.16f, 1);
+      to(.35f, .72f);
+      to(.52f, .45f);
+      to(.78f, .45f);
+    }
+    to(1, 0);
+  };
+  if (option >= 2) curve(plot.H() * .46f, true);
+  curve(plot.H(), false);
+}
+
+class PickerTile final : public IControl {
 public:
-  WaveTile(int id, const char* label, IActionFunction open)
+  PickerTile(int id, const char* label, IActionFunction open)
   : IControl(IRECT(), id, open), title(label), option(-1) {
     SetAccessibleRole(EAccessibleRole::Button);
     SetAccessibleLabel(label);
   }
 
-  WaveTile(int id, int value, const char* label)
+  PickerTile(int id, int value, const char* label)
   : IControl(IRECT(), id), title(label), option(value) {
     SetAccessibleRole(EAccessibleRole::Button);
     SetAccessibleLabel(label);
@@ -89,16 +121,48 @@ public:
 
   void Draw(IGraphics& g) override {
     const int value = int(std::lround(GetParam()->FromNormalized(GetValue())));
+    const int id = GetParamIdx();
+    const bool waveform = id == juno::pulseWave || id == juno::sawWave || id == juno::subWave;
     const bool picker = option >= 0;
+    if (!picker && !waveform) {
+      const auto row = mRECT.GetReducedFromRight(18);
+      std::string label = GetParam()->GetDisplayText(value);
+      const auto dynamics = label.find(" + Dynamics");
+      if (dynamics != std::string::npos) label.replace(dynamics, std::string::npos, " + dyn");
+      const std::string display = std::string(title) + "  " + label;
+      const float size = row.W() < 100 || (row.W() < 125 && display.size() > 14) ? 11.f : 12.5f;
+      g.DrawText(PanelText(size, quiet, EAlign::Far), display.c_str(), row);
+      Chevron(g, mRECT.R - 6, row.MH(), quiet);
+      return;
+    }
     const bool selected = picker && option == value;
     g.FillRoundRect(selected ? choicePaper : choiceFill, mRECT, 3);
     g.DrawRoundRect(selected ? ink : choiceBorder, mRECT, 3, nullptr, selected ? 1.25f : .8f);
     if (picker) {
       if (selected) g.FillRoundRect(accent, mRECT.GetHPadded(-1).GetReducedFromTop(1).GetFromTop(3), 1);
+      if (id == juno::bendRange || id == juno::dcoRange) {
+        const auto label = id == juno::bendRange ? std::to_string(option) : std::string(title);
+        const float size = id == juno::bendRange ? std::min(24.f, mRECT.H() * .43f) : 32.f;
+        g.DrawText(PanelText(size, ink, EAlign::Center, id == juno::bendRange ? "DM-Mono" : "Inter-Regular"), label.c_str(), mRECT);
+        if (selected) g.FillCircle(accent, mRECT.MW(), mRECT.B - 8, 2.8f);
+        return;
+      }
       const auto row = mRECT.GetHPadded(-11).GetFromTop(std::min(41.f, mRECT.H() * .39f));
       char number[8];
       std::snprintf(number, sizeof number, "%02d", option);
       g.DrawText(PanelText(13, quiet, EAlign::Near, "DM-Mono"), number, row);
+      if (!waveform) {
+        const std::string label(title);
+        const auto split = label.find(" + ");
+        const auto main = label.substr(0, split);
+        g.DrawText(PanelText(13, ink, EAlign::Far), main.c_str(), row);
+        if (split != std::string::npos)
+          g.DrawText(PanelText(12, quiet, EAlign::Far, "Inter-Regular"), label.c_str() + split + 1,
+                     row.GetTranslated(0, 16));
+        const auto plot = mRECT.GetReducedFromTop(row.H() + 12).GetReducedFromBottom(8);
+        DrawMode(g, plot.GetCentredInside(std::min(108.f, plot.W() - 30), std::min(42.f, plot.H() * .75f)), id, option);
+        return;
+      }
       const char* label = GetParamIdx() == juno::subWave ? (option < 4 ? "−1 oct" : "−2 oct") : title;
       g.DrawText(PanelText(13, ink, EAlign::Far), label, row);
       const auto plot = mRECT.GetReducedFromTop(row.H()).GetHPadded(-15).GetReducedFromBottom(12);
@@ -145,41 +209,20 @@ private:
   int option;
 };
 
-class PortraitMenu final : public IControl {
+class ChorusSwitch final : public ISwitchControlBase {
 public:
-  PortraitMenu(int id, const char* name)
-  : IControl(IRECT(), id), title(name) {
-    DisablePrompt(false);
-    SetAccessibleRole(EAccessibleRole::ComboBox);
-    SetAccessibleLabel(name);
+  ChorusSwitch() : ISwitchControlBase(IRECT(), juno::chorus) {
+    SetAccessibleRole(EAccessibleRole::Toggle);
+    SetAccessibleLabel("Chorus");
   }
 
   void Draw(IGraphics& g) override {
-    const auto row = mRECT.GetReducedFromRight(18);
-    const int value = int(std::lround(GetParam()->FromNormalized(GetValue())));
-    const char* label = GetParam()->GetDisplayText(value);
-    if (GetParamIdx() == juno::dcoEnvelopeMode) {
-      constexpr const char* compact[]{"Normal", "Inverted", "Norm + dyn", "Inv + dyn"};
-      label = compact[value];
-    }
-    const std::string display = std::string(title) + "  " + label;
-    g.DrawText(PanelText(row.W() < 88 ? 11 : 12.5f, quiet, EAlign::Far), display.c_str(), row);
-    Chevron(g, mRECT.R - 6, row.MH(), quiet);
+    const bool on = GetValue() > .5;
+    const auto track = mRECT.GetFromRight(42).GetCentredInside(42, 24);
+    g.DrawText(PanelText(14, ink, EAlign::Far), on ? "On" : "Off", mRECT.GetReducedFromRight(53));
+    g.FillRoundRect(on ? accent : quiet, track, 12);
+    g.FillCircle(choicePaper, on ? track.R - 12 : track.L + 12, track.MH(), 9);
   }
-
-  void OnMouseUp(float x, float y, const IMouseMod&) override {
-    if (mRECT.Contains(x, y)) PromptUserInput(mRECT);
-  }
-
-  bool OnAccessibleAction(EAccessibleAction action, int node, double value) override {
-    if (action != EAccessibleAction::Click)
-      return IControl::OnAccessibleAction(action, node, value);
-    PromptUserInput(mRECT);
-    return true;
-  }
-
-private:
-  const char* title;
 };
 
 class Fader final : public IVSliderControl {
@@ -246,7 +289,8 @@ public:
   void OnResize() override {
     IVSliderControl::OnResize();
     if (portraitLabel) {
-      mTrackBounds = mRECT.GetReducedFromTop(39).GetReducedFromBottom(43).GetMidHPadded(1.f);
+      const float inset = std::min(41.f, mRECT.H() * .32f);
+      mTrackBounds = mRECT.GetVPadded(-inset).GetMidHPadded(1.f);
       mValueBounds = mRECT.GetFromBottom(29);
       SetTargetRECT(mRECT);
     } else if (macro) {
@@ -285,7 +329,7 @@ public:
     }
     const auto cap = bounds.GetCentredInside(macro ? 42.f : 28.f, macro ? 25.f : 15.f);
     const int id = GetParamIdx();
-    const bool primary = !macro && (id == juno::cutoff || id == juno::pulseWidth);
+    const bool primary = !macro && (id == juno::cutoff || id == juno::pulseWidth || id == juno::chorusRate);
     g.FillRoundRect(line, cap.GetTranslated(0, 1.5f), 2.f, &mBlend);
     g.FillRoundRect(primary ? accent : blackKey, cap, 2.f, &mBlend);
     for (int y : {-5, 5})
@@ -639,13 +683,13 @@ public:
     heading = MakeLabel("", 20.f);
     tabs = Add(new PageTabs([this](IControl* control) {
       page = int(std::lround(control->GetValue() * 4));
-      wavePicker = -1;
+      openPicker = -1;
       Layout();
     }, {"PLAY", "OSC", "FILTER", "AMP/FX", "ENV"}));
     keyboardMode = Add(new PageTabs([this](IControl* control) {
       keys->ReleaseAll();
       mode = int(std::lround(control->GetValue() * 2));
-      wavePicker = -1;
+      openPicker = -1;
       Layout();
     }, {"Editor", "Split", "Keys"}));
     keyboardMode->SetValue(.5);
@@ -659,7 +703,7 @@ public:
     filter = Add(new Preview(PreviewKind::Filter, {16, 17, 9}));
     chorus = Add(new Preview(PreviewKind::Chorus, {10, 34}));
     keys = Add(new Keys());
-    InitPortraitOscillator();
+    InitPortraitControls();
     UpdateAvailability();
     Layout();
   }
@@ -690,10 +734,14 @@ public:
     portrait = width >= 320 && width <= 540 && height >= 620 && height > width * 1.3f;
     keyboardMode->SetSegmented(portrait);
     oscGroups->Hide(true);
-    for (auto* item : waveTiles) item->Hide(true);
-    for (auto& bank : waveChoices) for (auto* item : bank) if (item) item->Hide(true);
+    for (auto& picker : pickers) {
+      if (picker.button) picker.button->Hide(true);
+      for (auto* choice : picker.choices) choice->Hide(true);
+    }
+    portraitHPF->Hide(true);
+    chorusSwitch->Hide(true);
+    chorusHeading->Hide(true);
     for (auto* item : oscSections) item->Hide(true);
-    for (auto* item : portraitMenus) item->Hide(true);
     pickerDone->Hide(true);
     pickerHint->Hide(true);
     for (auto* item : controls) item->Hide(true);
@@ -706,7 +754,7 @@ public:
       ui.SetAllControlsDirty();
       return;
     }
-    wavePicker = -1;
+    openPicker = -1;
     keys->SetOctaves(2);
     envelope->SetStrip(false);
     const bool wide = width >= 620;
@@ -802,74 +850,82 @@ private:
     holdButton->SetAccessibleLabel(keys->IsHold() ? "Hold on" : "Hold off");
   }
 
-  void InitPortraitOscillator() {
+  void InitPortraitControls() {
     oscGroups = Add(new PageTabs([this](IControl*) { Layout(); }, {"Mix & PWM", "Pitch & LFO"}));
     oscGroups->SetSegmented(true);
-    constexpr int waves[]{juno::pulseWave, juno::sawWave, juno::subWave};
-    constexpr const char* names[]{"Pulse", "Saw", "Sub"};
-    for (int bank = 0; bank < 3; ++bank) {
-      const int id = waves[bank];
-      waveTiles[bank] = Add(new WaveTile(id, names[bank], [this, bank](IControl*) {
-        wavePicker = bank;
+    const auto addPicker = [this](int id, const char* label, const char* name, const char* hint) {
+      auto& picker = pickers[id];
+      picker.name = name;
+      picker.hint = hint;
+      picker.button = Add(new PickerTile(id, label, [this, id](IControl*) {
+        openPicker = id;
         Layout();
       }));
+      picker.button->SetAccessibleLabel(name);
       const auto* param = GetDelegate()->GetParam(id);
       for (int i = 0; i <= juno::parameters[id].maximum; ++i) {
-        auto* choice = Add(new WaveTile(id, i, param->GetDisplayText(i)));
-        choice->SetActionFunction([this](IControl*) { CloseWavePicker(); });
-        waveChoices[bank][i] = choice;
+        auto* choice = Add(new PickerTile(id, i, param->GetDisplayText(i)));
+        choice->SetActionFunction([this](IControl*) { ClosePicker(); });
+        picker.choices.push_back(choice);
       }
-    }
-    portraitMenus = {Add(new PortraitMenu(juno::dcoRange, "Range")),
-                     Add(new PortraitMenu(juno::bendRange, "Bend")),
-                     Add(new PortraitMenu(juno::dcoEnvelopeMode, "Env"))};
+    };
+    addPicker(juno::pulseWave, "Pulse", "Pulse waveform", "03 enables PW/PWM");
+    addPicker(juno::sawWave, "Saw", "Saw waveform", "03 enables PW/PWM");
+    addPicker(juno::subWave, "Sub", "Sub waveform", "Octaves below");
+    addPicker(juno::dcoRange, "Range", "Oscillator range", "Footage");
+    addPicker(juno::bendRange, "Bend", "Bender range", "Semitones");
+    addPicker(juno::dcoEnvelopeMode, "Env", "Oscillator envelope", "Pitch");
+    addPicker(juno::vcfEnvelopeMode, "Env", "Filter envelope", "Cutoff");
+    addPicker(juno::vcaEnvelopeMode, "Mode", "Amplifier mode", "Level");
+    portraitHPF = Add(new Fader(juno::hpf, "HPF"));
+    chorusSwitch = Add(new ChorusSwitch());
+    chorusHeading = MakeLabel("Chorus", 20.f);
     constexpr const char* sections[]{"Mix", "PW/PWM", "Pitch", "LFO"};
     for (size_t i = 0; i < oscSections.size(); ++i) oscSections[i] = MakeLabel(sections[i], 14.f);
-    pickerDone = Add(new PickerClose([this](IControl*) { CloseWavePicker(); }));
+    pickerDone = Add(new PickerClose([this](IControl*) { ClosePicker(); }));
     pickerHint = Add(new ITextControl(IRECT(), "", PanelText(12, quiet, EAlign::Far, "Inter-Regular")));
   }
 
-  void CloseWavePicker() {
-    wavePicker = -1;
+  void ClosePicker() {
+    openPicker = -1;
     Layout();
   }
 
-  void LayoutWavePicker(const IRECT& body) {
-    constexpr const char* titles[]{"Pulse waveform", "Saw waveform", "Sub waveform"};
-    heading->SetStr(titles[wavePicker]);
+  void LayoutPicker(const IRECT& body) {
+    const auto& picker = pickers[openPicker];
+    heading->SetStr(picker.name);
     const auto header = body.GetFromTop(46);
     Position(*heading, header.GetReducedFromRight(44));
     Position(*pickerDone, header.GetFromRight(44));
-    if (body.W() >= 345) {
-      constexpr const char* hints[]{"03 enables PW/PWM", "03 enables PW/PWM", "Octaves below"};
-      pickerHint->SetStr(hints[wavePicker]);
-      Position(*pickerHint, header.GetReducedFromLeft(175).GetReducedFromRight(44));
+    if (body.W() >= 345 || openPicker == juno::bendRange) {
+      pickerHint->SetStr(picker.hint);
+      Position(*pickerHint, header.GetReducedFromLeft(158).GetReducedFromRight(44));
     }
     const auto cards = body.GetReducedFromTop(46).GetFromTop(std::min(394.f, body.H() - 52));
-    const auto& choices = waveChoices[wavePicker];
-    const int rows = choices[4] ? 3 : 2;
-    for (int i = 0; i < rows * 2; ++i)
-      Position(*choices[i], cards.SubRectVertical(rows, i / 2).SubRectHorizontal(2, i % 2).GetPadded(-4));
+    const int count = int(picker.choices.size());
+    const int columns = openPicker == juno::bendRange ? 4 : 2;
+    const int rows = (count + columns - 1) / columns;
+    for (int i = 0; i < count; ++i) {
+      auto cell = cards.SubRectVertical(rows, i / columns).SubRectHorizontal(columns, i % columns);
+      if (count % columns == 1 && i == count - 1) cell = cell.GetTranslated((cards.W() - cell.W()) / 2, 0);
+      Position(*picker.choices[i], cell.GetPadded(-4));
+    }
   }
 
   void LayoutPortraitOscillator(const IRECT& body) {
-    if (wavePicker >= 0) {
-      LayoutWavePicker(body);
-      return;
-    }
     const float scale = std::clamp((body.H() - 126) / 196, .59f, 1.f);
     const float headerHeight = 40 * scale;
     const auto header = body.GetFromTop(headerHeight);
     heading->SetStr("Oscillator");
     Position(*heading, header.GetFromLeft(104));
     const auto menus = header.GetReducedFromLeft(105);
-    Position(*portraitMenus[0], menus.SubRectHorizontal(2, 0));
-    Position(*portraitMenus[1], menus.SubRectHorizontal(2, 1));
+    Position(*pickers[juno::dcoRange].button, menus.SubRectHorizontal(2, 0));
+    Position(*pickers[juno::bendRange].button, menus.SubRectHorizontal(2, 1));
     rules[2] = IRECT(body.L, header.B, body.R, header.B);
 
     const auto tiles = body.GetReducedFromTop(headerHeight + 10 * scale).GetFromTop(63 * scale);
     for (int i = 0; i < 3; ++i)
-      Position(*waveTiles[i], tiles.SubRectHorizontal(3, i).GetHPadded(-3));
+      Position(*pickers[juno::pulseWave + i].button, tiles.SubRectHorizontal(3, i).GetHPadded(-3));
     const auto groups = body.GetReducedFromTop(tiles.B - body.T + 10 * scale).GetFromTop(40 * scale);
     Position(*oscGroups, groups);
 
@@ -892,7 +948,7 @@ private:
       static_cast<Fader*>(controls[id])->PlacePortrait(slot, label);
     };
     if (pitch) {
-      Position(*portraitMenus[2], leftTitle.GetReducedFromLeft(40));
+      Position(*pickers[juno::dcoEnvelopeMode].button, leftTitle.GetReducedFromLeft(40));
       place(juno::dcoLfoDepth, "LFO", left, 3, 0);
       place(juno::dcoEnvelopeDepth, "Env", left, 3, 1);
       place(juno::dcoAftertouch, "Touch", left, 3, 2);
@@ -944,13 +1000,16 @@ private:
       keys->Hide(true);
     }
     if (mode == 2) return;
+    if (openPicker >= 0) {
+      LayoutPicker(body);
+      return;
+    }
     if (page == 1) {
       LayoutPortraitOscillator(body);
       return;
     }
-    wavePicker = -1;
 
-    constexpr const char* headings[]{"Tone Modify", "Oscillator", "Filter", "Amplifier & Chorus", "Envelope"};
+    constexpr const char* headings[]{"Tone Modify", "Oscillator", "Filter", "Amplifier", "Envelope"};
     heading->SetStr(headings[page]);
     const auto headingRow = body.GetFromTop(36);
     Position(*heading, headingRow.GetFromLeft(width * .68f));
@@ -974,21 +1033,31 @@ private:
         break;
       }
       case 2: {
-        PlaceFields(filterMenus, area.GetFromTop(47), 2, false);
-        area = area.GetReducedFromTop(53);
-        const float previewHeight = std::clamp(area.H() * .4f, 45.f, 145.f);
-        Position(*filter, area.GetFromTop(previewHeight));
-        const auto bank = area.GetReducedFromTop(previewHeight + 8);
-        PlaceFields(filterFaders, bank, 3, bank.H() >= 170);
+        Position(*pickers[juno::vcfEnvelopeMode].button, headingRow.GetReducedFromLeft(85));
+        rules[2] = IRECT(area.L, area.T, area.R, area.T);
+        const float previewHeight = std::min(170.f, area.H() * .4f);
+        Position(*filter, area.GetReducedFromTop(8).GetFromTop(previewHeight));
+        const auto bank = area.GetReducedFromTop(previewHeight + 16);
+        portraitHPF->PlacePortrait(bank.SubRectHorizontal(7, 0), "HPF");
+        constexpr const char* labels[]{"Cutoff", "Res", "Env", "LFO", "Key", "Touch"};
+        for (int i = 0; i < 6; ++i)
+          static_cast<Fader*>(controls[filterFaders[i].id])->PlacePortrait(bank.SubRectHorizontal(7, i + 1), labels[i]);
         break;
       }
       case 3: {
-        PlaceFields(ampMenus, area.GetFromTop(47), 2, false);
-        area = area.GetReducedFromTop(53);
-        const float previewHeight = std::clamp(area.H() * .38f, 45.f, 130.f);
-        Position(*chorus, area.GetFromTop(previewHeight));
-        const auto bank = area.GetReducedFromTop(previewHeight + 8);
-        PlaceFields(ampFaders, bank, 3, bank.H() >= 105);
+        Position(*pickers[juno::vcaEnvelopeMode].button, headingRow.GetReducedFromLeft(106));
+        rules[2] = IRECT(area.L, area.T, area.R, area.T);
+        const float ampHeight = (area.H() - 44) * .5f;
+        const auto amp = area.GetFromTop(ampHeight);
+        static_cast<Fader*>(controls[juno::vcaLevel])->PlacePortrait(amp.SubRectHorizontal(2, 0), "Level");
+        static_cast<Fader*>(controls[juno::vcaAftertouch])->PlacePortrait(amp.SubRectHorizontal(2, 1), "Aftertouch");
+        const auto row = area.GetReducedFromTop(ampHeight).GetFromTop(44);
+        Position(*chorusHeading, row.GetFromLeft(120));
+        Position(*chorusSwitch, row.GetFromRight(95));
+        rules[3] = IRECT(row.L, row.B, row.R, row.B);
+        const auto fx = area.GetReducedFromTop(ampHeight + 44);
+        Position(*chorus, fx.GetReducedFromRight(88).GetVPadded(-14));
+        static_cast<Fader*>(controls[juno::chorusRate])->PlacePortrait(fx.GetFromRight(80), "Rate");
         break;
       }
       case 4: {
@@ -1056,10 +1125,17 @@ private:
   bool portrait = false;
   std::array<IRECT, 6> rules{};
   PageTabs* oscGroups = nullptr;
-  int wavePicker = -1;
-  std::array<WaveTile*, 3> waveTiles{};
-  std::array<std::array<WaveTile*, 6>, 3> waveChoices{};
-  std::array<PortraitMenu*, 3> portraitMenus{};
+  int openPicker = -1;
+  struct Picker {
+    const char* name = nullptr;
+    const char* hint = nullptr;
+    PickerTile* button = nullptr;
+    std::vector<PickerTile*> choices;
+  };
+  std::array<Picker, juno::parameters.size()> pickers{};
+  Fader* portraitHPF = nullptr;
+  ChorusSwitch* chorusSwitch = nullptr;
+  ITextControl* chorusHeading = nullptr;
   std::array<ITextControl*, 4> oscSections{};
   PickerClose* pickerDone = nullptr;
   ITextControl* pickerHint = nullptr;
