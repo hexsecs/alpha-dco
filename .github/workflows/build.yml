@@ -1,0 +1,26 @@
+name: Instrument checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --parallel
+      - run: ctest --test-dir build --output-on-failure
+      - run: build/juno_render build/first-voice.wav
+      - run: node prototype/test.cjs
+        working-directory: docs/design/soft-focus
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cmake -S . -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0
+      - run: cmake --build build-ios --config Release --target AlphaJuno-ios-app
+      - run: python3 tools/check_bundle.py build-ios/out/Release/AlphaJuno.app
