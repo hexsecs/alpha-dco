@@ -1066,13 +1066,19 @@ public:
       openPicker = -1;
       Layout();
     }, {"PLAY", "OSC", "FILTER", "AMP/FX", "ENV"}));
-    keyboardMode = Add(new PageTabs([this](IControl* control) {
+    const auto chooseMode = [this](int next) {
       keys->ReleaseAll();
-      mode = int(std::lround(control->GetValue() * 2));
+      mode = next;
       openPicker = -1;
       Layout();
+    };
+    keyboardMode = Add(new PageTabs([chooseMode](IControl* control) {
+      chooseMode(int(std::lround(control->GetValue() * 2)));
     }, {"Editor", "Split", "Keys"}));
-    keyboardMode->SetValue(.5);
+    portraitMode = Add(new PageTabs([chooseMode](IControl* control) {
+      chooseMode(int(std::lround(control->GetValue())));
+    }, {"Editor", "Split"}));
+    portraitMode->SetSegmented(true);
 
     AddFields(playFaders, false); AddFields(oscMenus, true); AddFields(oscFaders, false);
     AddFields(filterMenus, true); AddFields(filterFaders, false); AddFields(ampMenus, true);
@@ -1131,7 +1137,12 @@ public:
     const float width = ui.Width(), height = ui.Height();
     SetTargetAndDrawRECTs(ui.GetBounds());
     portrait = width >= 320 && width <= 540 && height >= 620 && height > width * 1.3f;
-    keyboardMode->SetSegmented(portrait);
+    const bool upright = height > width;
+    if (upright && mode == 2) mode = 1;
+    keyboardMode->SetValue(mode / 2.);
+    portraitMode->SetValue(std::min(1, mode));
+    keyboardMode->Hide(true);
+    portraitMode->Hide(true);
     oscGroups->Hide(true);
     for (auto& picker : pickers) {
       if (picker.button) picker.button->Hide(true);
@@ -1167,10 +1178,11 @@ public:
     const float bottom = height >= 600 ? 29.f : wide ? 19.f : 8.f;
     const auto canvas = IRECT(inset, top, width - inset, std::max(top + 105, height - bottom));
     const auto header = canvas.GetFromTop(43);
+    auto* modeControl = upright ? portraitMode : keyboardMode;
     if (wide) {
       const float titleWidth = header.W() * .21f, modeWidth = header.W() * .28f;
       Position(*title, header.GetFromLeft(titleWidth));
-      Position(*keyboardMode, header.GetFromRight(modeWidth).GetVPadded(-3));
+      Position(*modeControl, header.GetFromRight(modeWidth).GetVPadded(-3));
       const auto pageRow = header.GetReducedFromLeft(titleWidth + 5).GetReducedFromRight(modeWidth + 12);
       Position(*tabs, (midiButton ? pageRow.GetReducedFromRight(44) : pageRow).GetVPadded(-3));
       if (midiButton) Position(*midiButton, pageRow.GetFromRight(44));
@@ -1178,7 +1190,7 @@ public:
       const auto left = header.GetFromLeft(header.W() * .48f);
       Position(*compactBrowser, midiButton ? left.GetReducedFromRight(44) : left);
       if (midiButton) Position(*midiButton, left.GetFromRight(44));
-      Position(*keyboardMode, header.GetFromRight(header.W() * .50f).GetVPadded(-3));
+      Position(*modeControl, header.GetFromRight(header.W() * .50f).GetVPadded(-3));
       Position(*tabs, canvas.GetReducedFromTop(44).GetFromTop(35));
     }
     tabs->SetDisabled(mode == 2);
@@ -1384,7 +1396,6 @@ private:
     if (graphExpanded) {
       keys->Hide(true);
       tabs->Hide(true);
-      keyboardMode->Hide(true);
       const auto row = canvas.GetFromTop(44);
       if (page == 0) LayoutMonitorHeader(row);
       else {
@@ -1401,22 +1412,21 @@ private:
     const auto brandArea = brandRow.GetFromLeft(width * .48f);
     Position(*brand, midiButton ? brandArea.GetReducedFromRight(42) : brandArea);
     if (midiButton) Position(*midiButton, brandArea.GetFromRight(42));
-    Position(*keyboardMode, brandRow.GetFromRight(width * .52f).GetVPadded(-5));
+    Position(*portraitMode, brandRow.GetFromRight(width * .52f).GetVPadded(-5));
     rules[0] = IRECT(canvas.L, brandRow.B, canvas.R, brandRow.B);
     const auto presetRow = canvas.GetReducedFromTop(45).GetFromTop(57);
     Position(*programCode, presetRow.GetFromTop(22));
     Position(*portraitTitle, presetRow.GetReducedFromTop(19).GetReducedFromRight(95));
     Position(*portraitBrowser, presetRow.GetFromRight(90).GetVPadded(-11));
     Position(*tabs, canvas.GetReducedFromTop(103).GetFromTop(39));
-    tabs->SetDisabled(mode == 2);
+    tabs->SetDisabled(false);
 
     auto body = canvas.GetReducedFromTop(151);
     if (mode == 1 && body.H() < 432) body.T -= 6;
-    keys->SetOctaves(mode == 2 ? 2 : 1);
-    const bool keyboardVisible = mode != 0;
+    keys->SetOctaves(1);
+    const bool keyboardVisible = mode == 1;
     if (keyboardVisible) {
-      const float height = mode == 2 ? std::min(310.f, body.H() - 50.f)
-                                     : std::min(std::clamp(width * .36f, 95.f, 150.f), body.H() - 307);
+      const float height = std::min(std::clamp(width * .36f, 95.f, 150.f), body.H() - 307);
       const auto keyBounds = canvas.GetFromBottom(height);
       if (keys->GetRECT() != keyBounds) keys->ReleaseAll();
       Position(*keys, keyBounds);
@@ -1432,7 +1442,6 @@ private:
       keys->ReleaseAll();
       keys->Hide(true);
     }
-    if (mode == 2) return;
     if (openPicker >= 0) {
       LayoutPicker(body);
       return;
@@ -1598,6 +1607,7 @@ private:
   ITextControl* heading = nullptr;
   IVTabSwitchControl* tabs = nullptr;
   PageTabs* keyboardMode = nullptr;
+  PageTabs* portraitMode = nullptr;
   IVButtonControl* reset = nullptr;
   Preview* envelope = nullptr;
   Preview* filter = nullptr;
