@@ -2,11 +2,13 @@
 
 An independent virtual instrument project inspired by the Roland Alpha Juno-1 (JU-1). The goal is to make a playable software instrument, not just a MIDI editor for the original hardware.
 
-**Status:** Planning. No plug-in builds are available yet.
+**v0.1 in development.** The first build has a single triangle voice, a keyboard and a low-pass cutoff slider. The iPhone app and AUv3 share a C++17 engine. Signing, playback and session recall on a physical iPhone are still pending.
+
+[Build and test](docs/first-build.md) · [Release tracker](https://github.com/hexsecs/alpha-juno-vst/issues/18) · [Milestones](https://github.com/hexsecs/alpha-juno-vst/milestones)
 
 ## Build targets
 
-- **iPhone first:** standalone iOS app and AUv3 instrument, verified on a physical iPhone.
+- **iPhone first:** standalone iOS app and AUv3 instrument with physical-device testing planned.
 - **iPad follow-up:** adapt the same app and AUv3 extension for iPadOS and test in Loopy Pro.
 - **Mac standalone:** native macOS app playable without a DAW.
 - **Desktop plug-in:** VST3 instrument for macOS and Windows x64.

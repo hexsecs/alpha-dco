@@ -1,12 +1,16 @@
 name: Instrument checks
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   core:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -18,9 +22,17 @@ jobs:
   ios:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - run: cmake -S . -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0
       - run: cmake --build build-ios --config Release --target AlphaJuno-ios-app
       - run: python3 tools/check_bundle.py build-ios/out/Release/AlphaJuno.app
+      - name: Preserve unsigned app and embedded extension
+        run: ditto -c -k --keepParent build-ios/out/Release/AlphaJuno.app AlphaJuno-unsigned.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AlphaJuno-iOS-unsigned
+          path: AlphaJuno-unsigned.zip
+          retention-days: 7
+          if-no-files-found: error
