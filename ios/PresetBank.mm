@@ -8,8 +8,8 @@
 namespace juno {
 namespace {
 constexpr NSUInteger bankVersion = 2;
-constexpr NSUInteger maxPresets = 256;
-constexpr NSUInteger maxBankBytes = 512 * 1024;
+constexpr NSUInteger maxPresets = 4096;
+constexpr NSUInteger maxBankBytes = 4 * 1024 * 1024;
 
 bool UserId(NSString* id) {
   return [id isKindOfClass:NSString.class] && [id hasPrefix:@"user."] &&
@@ -128,6 +128,15 @@ NSDictionary* PresetBank::read() const {
 }
 
 NSDictionary* PresetBank::edit(NSString* action, NSString* presetId, NSString* name, const Patch* patch) const {
+  return update(action, presetId, name, patch, nullptr);
+}
+
+NSDictionary* PresetBank::importTones(const std::vector<sysex::Tone>& tones) const {
+  return update(nil, nil, nil, nullptr, &tones);
+}
+
+NSDictionary* PresetBank::update(NSString* action, NSString* presetId, NSString* name, const Patch* patch,
+                                 const std::vector<sysex::Tone>* tones) const {
   if (!directory || ![[NSFileManager defaultManager] createDirectoryAtURL:directory
                          withIntermediateDirectories:YES attributes:nil error:nullptr]) return nil;
   FileLock lock([directory URLByAppendingPathComponent:@"bank.lock"]);
@@ -154,7 +163,16 @@ NSDictionary* PresetBank::edit(NSString* action, NSString* presetId, NSString* n
     return [row[@"id"] isEqual:presetId];
   }];
   NSString* result = nil;
-  if ([action isEqualToString:@"save"] && patch && (name = PresetName(name)) && entries.count < maxPresets) {
+  if (tones) {
+    if (tones->empty() || tones->size() > maxPresets - entries.count) return nil;
+    for (const auto& tone : *tones) {
+      NSString* title = PresetName([NSString stringWithUTF8String:tone.name.c_str()]);
+      if (!title) return nil;
+      NSString* importedId = [@"user." stringByAppendingString:NSUUID.UUID.UUIDString.lowercaseString];
+      if (!result) result = importedId;
+      [entries addObject:@{@"id":importedId, @"name":title, @"values":PresetValues(tone.patch)}];
+    }
+  } else if ([action isEqualToString:@"save"] && patch && (name = PresetName(name)) && entries.count < maxPresets) {
     result = [@"user." stringByAppendingString:NSUUID.UUID.UUIDString.lowercaseString];
     [entries addObject:@{@"id":result, @"name":name, @"values":PresetValues(*patch)}];
   } else if ([action isEqualToString:@"favorite"] && PresetId(presetId) && (!UserId(presetId) || index != NSNotFound)) {

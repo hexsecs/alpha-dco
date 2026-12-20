@@ -103,6 +103,10 @@ function showDialog(action) {
  const tone = sounds[selected]
  const userTone = tone?.id.startsWith('user.') && !tone.detached
  const options = [{id:'save', label:'Save As'}]
+ if (bluetoothMidiAvailable) {
+  options.push({id:'import-sysex', label:'Import SysEx'})
+  if (tone && !tone.detached) options.push({id:'export-sysex', label:'Export Selected SysEx'})
+ }
  if (userTone) options.push({id:'rename', label:'Rename'}, {id:'overwrite', label:'Overwrite'}, {id:'delete', label:'Delete'})
  byId('dialog-title').textContent = ({manage:'Manage presets', save:'Save as', rename:'Rename', overwrite:'Overwrite', delete:'Delete', discard:'Replace your edits?'})[action]
  const menu = byId('preset-menu')
@@ -159,6 +163,12 @@ function browseAction(action, i = 0) {
   break
  case 'discard': sendTone('select', selected); hideBrowser(); break
  case 'keep': hideBrowser(); break
+ case 'import-sysex': case 'export-sysex':
+  if (!bluetoothMidiAvailable) break
+  dialog?.close()
+  if (action === 'import-sysex') presetMessage(action)
+  else sendTone(action, selected)
+  break
  case 'manage': case 'save': case 'rename': case 'overwrite': case 'delete': showDialog(action); break
  }
  paint()

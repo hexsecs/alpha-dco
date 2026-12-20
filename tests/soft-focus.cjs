@@ -282,5 +282,14 @@ assert.equal(evaluate('tab'), 3)
 evaluate('window.softFocusPresentation([false, false, 1, false])')
 assert.doesNotMatch(surface.innerHTML, />MIDI</)
 
+evaluate("window.softFocusPresentation([false, false, 1, true]); browseAction('open')")
+messages.length = 0
+evaluate("browseAction('import-sysex')")
+assert.equal(messages.at(-1).preset, 'import-sysex')
+evaluate("browseAction('export-sysex')")
+assert.equal(messages.at(-1).preset, 'export-sysex')
+assert.equal(messages.at(-1).values.length, 40)
+evaluate("browseAction('cancel')")
+
 console.log('Soft Focus native bridge passed navigation, parameter edits, patch updates, multitouch and Hold.')
 console.log('All 15 Soft Focus landscape editor artboards matched the reference SVG markup.')

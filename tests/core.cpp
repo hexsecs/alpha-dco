@@ -1,4 +1,5 @@
 #include "Voice.h"
+#include "ToneSysEx.h"
 #include "PresetSession.h"
 #include "../ios/StandaloneMidi.h"
 #include "../ios/PlayMonitor.h"
@@ -797,10 +798,62 @@ void playMonitorTest() {
   }
 }
 
+void toneSysExTest() {
+  using namespace juno::sysex;
+  Tone source{"Wide Brass", Patch{}};
+  CHECK(source.patch.set(cutoff, 42) && source.patch.set(bendRange, 12));
+  CHECK(source.patch.set(brilliance, 22));
+  auto apr = encode(source);
+  CHECK(apr[0] == 0xf0 && apr[2] == 0x35 && apr[23] == 42 && apr[53] == 0xf7);
+  CHECK(apr[43] == 22 && apr[47] == 62 && apr[52] == 44);
+  std::vector<Tone> tones;
+  CHECK(decode(apr.data(), apr.size(), tones) == ReadResult::Ok);
+  CHECK(tones.size() == 1 && tones[0].name == source.name && tones[0].patch.get(brilliance) == 0);
+  for (size_t i = 0; i < toneParameterCount; ++i) CHECK(tones[0].patch.get(i) == source.patch.get(i));
+
+  std::vector<uint8_t> unnamed(apr.begin(), apr.begin() + 43);
+  unnamed.push_back(0xf7);
+  CHECK(decode(unnamed.data(), unnamed.size(), tones) == ReadResult::Ok && tones[0].name.empty());
+  CHECK(decode(apr.data(), apr.size() - 1, tones) == ReadResult::Invalid);
+  apr[23] = 0x80;
+  CHECK(decode(apr.data(), apr.size(), tones) == ReadResult::Invalid && tones[0].name.empty());
+
+  std::array<uint8_t, 32> tone{};
+  tone[0] = 0x4a; // 4-bit DCO aftertouch and VCF key follow.
+  tone[1] = 0x93;
+  tone[2] = 0x72;
+  tone[4] = 0x80; // Chorus on.
+  tone[7] = 45;
+  tone[17] = 0x80; // Pulse wave 2.
+  tone[27] = 0x80 | 62;
+  tone[28] = 0xc0 | 62;
+  tone[29] = 0x40 | 62;
+  tone[30] = 62;
+  std::fill(tone.begin() + 21, tone.begin() + 27, 62);
+  tone[21] = 1;
+  std::vector<uint8_t> bank{0xf0,0x41,0x37,0,0x23,0x20,1,0,0};
+  for (int i = 0; i < 4; ++i) for (uint8_t byte : tone) {
+    bank.push_back(byte & 15);
+    bank.push_back(byte >> 4);
+  }
+  bank.push_back(0xf7);
+  CHECK(decode(bank.data(), bank.size(), tones) == ReadResult::Ok && tones.size() == 4);
+  CHECK(tones[0].name == "B" && tones[0].patch.get(pulseWave) == 2);
+  CHECK(tones[0].patch.get(cutoff) == 45 && tones[0].patch.get(chorus) == 1);
+  CHECK(tones[0].patch.get(dcoAftertouch) == 32 && tones[0].patch.get(vcfKeyFollow) == 80);
+  CHECK(tones[0].patch.get(chorusRate) == 30);
+  bank[5] = 0x30;
+  CHECK(decode(bank.data(), bank.size(), tones) == ReadResult::NoTones && tones.size() == 4);
+  bank[5] = 0x20;
+  bank[100] = 16;
+  CHECK(decode(bank.data(), bank.size(), tones) == ReadResult::Invalid && tones.size() == 4);
+}
+
 int main(int argc, char** argv) {
   if (argc != 2) return 2;
   const std::string_view test(argv[1]);
-  if (test == "play-monitor") playMonitorTest();
+  if (test == "tone-sysex") toneSysExTest();
+  else if (test == "play-monitor") playMonitorTest();
   else if (test == "patch") patchTest();
   else if (test == "preset-session") presetSessionTest();
   else if (test == "midi") midiTest();

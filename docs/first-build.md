@@ -109,6 +109,10 @@ A single triangle LFO runs continuously. Each note applies its own delay and lin
 
 Search by name, code or type, star favorites, and use Previous and Next to move through the filtered results. Preview plays the selected tone through a separate synth instance. Load adopts the selection, and Cancel leaves the working tone in place. Manage offers Save As and, for a user tone, Rename, Overwrite and Delete. Factory tones are protected.
 
+In the standalone preset browser, choose **Manage → Import SysEx** to open a Roland Alpha Juno tone file. It accepts APR single tones and BLD tone banks from the Alpha Juno, HS, and MKS-50. Tones are added to the User bank without loading one over your current patch. The importer validates tone data before saving and supports up to 4,096 user presets. MKS-50 patch and chord memories are separate from its tone data.
+
+Choose **Manage → Export Selected SysEx** to save the selected preset as an APR `.syx` file. Save any working edits as a user preset first if you want to export them. A Roland tone carries 36 hardware parameters and a ten-character name. The four AlphaJuno performance offsets are stored in the app's native presets. [Roland Alpha Juno-1 MIDI implementation](https://synthfool.com/docs/Roland/Juno_Series/Roland_Alpha_Juno_1.pdf).
+
 User-bank files live in Application Support. Standalone and AUv3 use their respective iOS containers. Updates use a file lock and atomic replacement. When the current bank is malformed, the previous valid snapshot is used. User tones have stable UUIDs. Bank version 1 migrates to version 2 without relying on the factory bank order.
 
 AUv3 session state contains the full edited patch and source label, plus the source tone used as the edit baseline. The host can restore that state after the source preset is renamed or deleted. The previous 44-byte state still loads.

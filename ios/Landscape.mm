@@ -6,17 +6,45 @@
 #include "IPlugWebView.h"
 #import <WebKit/WebKit.h>
 #import <CoreAudioKit/CABTMIDICentralViewController.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #include <array>
 #include <cstdio>
 #include <cstring>
 #include <string>
 
+@interface AlphaJunoPresetPicker : UIDocumentPickerViewController <UIDocumentPickerDelegate>
+@property(nonatomic, copy) void (^onImport)(NSURL*);
+@property(nonatomic, strong) NSURL* exportDirectory;
+@end
+
+@implementation AlphaJunoPresetPicker
+- (void)documentPicker:(UIDocumentPickerViewController*)controller
+    didPickDocumentsAtURLs:(NSArray<NSURL*>*)urls {
+  if (self.onImport && urls.firstObject) self.onImport(urls.firstObject);
+}
+- (void)dealloc {
+  if (_exportDirectory)
+    [[NSFileManager defaultManager] removeItemAtURL:_exportDirectory error:nullptr];
+}
+@end
+
 using namespace iplug;
 using namespace igraphics;
 
 namespace {
 constexpr int landscapeTag = 541;
+
+UIViewController* PickerPresenter(IGraphics* ui) {
+  UIView* view = (__bridge UIView*)ui->GetWindow();
+  if (!view.window) return nil;
+  for (UIResponder* responder = view; responder; responder = responder.nextResponder) {
+    if (![responder isKindOfClass:UIViewController.class]) continue;
+    auto* controller = (UIViewController*)responder;
+    return controller.presentedViewController ? nil : controller;
+  }
+  return nil;
+}
 
 class SoftFocusView final : public IControl, public IWebView {
 public:
@@ -205,6 +233,86 @@ private:
     return nil;
   }
 
+  void ImportSysEx(NSURL* url) {
+    const BOOL scoped = [url startAccessingSecurityScopedResource];
+    NSFileHandle* file = [NSFileHandle fileHandleForReadingFromURL:url error:nullptr];
+    NSData* data = [file readDataUpToLength:juno::sysex::maxFileBytes + 1 error:nullptr];
+    [file closeFile];
+    if (scoped) [url stopAccessingSecurityScopedResource];
+    if (!data) {
+      Call("softFocusStatus", @[@"Could not read the SysEx file."]);
+      return;
+    }
+
+    std::vector<juno::sysex::Tone> tones;
+    using juno::sysex::ReadResult;
+    const auto result = juno::sysex::decode(static_cast<const uint8_t*>(data.bytes), data.length, tones);
+    if (result != ReadResult::Ok) {
+      NSString* message = @"No Roland Alpha Juno tones found.";
+      if (result == ReadResult::Invalid) message = @"The file contains malformed Roland tone data.";
+      if (result == ReadResult::TooLarge) message = @"The SysEx file is too large. Import one bank at a time.";
+      Call("softFocusStatus", @[message]);
+      return;
+    }
+    for (size_t i = 0; i < tones.size(); ++i) {
+      if (tones[i].name.empty()) {
+        tones[i].name = "Imported Tone " + std::to_string(i + 1);
+      }
+    }
+    NSDictionary* saved = bank.importTones(tones);
+    if (!saved) {
+      Call("softFocusStatus", @[@"Could not save the imported tones. Check available space in the User bank."]);
+      return;
+    }
+    Call("softFocusBank", saved[@"bank"]);
+    Call("softFocusSaved", @[saved[@"saved"]]);
+    Call("softFocusStatus", @[[NSString stringWithFormat:@"Imported %zu %@", tones.size(),
+                               tones.size() == 1 ? @"tone" : @"tones"]]);
+  }
+
+  void PickSysEx() {
+    auto* presenter = PickerPresenter(GetUI());
+    if (!presenter) return;
+    auto* picker = [[AlphaJunoPresetPicker alloc] initForOpeningContentTypes:@[UTTypeData] asCopy:YES];
+    __weak NSObject* lifetime = pickerLifetime;
+    picker.onImport = ^(NSURL* url) {
+      if (lifetime) ImportSysEx(url);
+    };
+    picker.delegate = picker;
+    [presenter presentViewController:picker animated:YES completion:nil];
+  }
+
+  void ExportSysEx(NSString* presetId, NSString* name, id values) {
+    auto* presenter = PickerPresenter(GetUI());
+    if (!presenter) return;
+    const bool userTone = [presetId hasPrefix:@"user."];
+    NSDictionary* row = userTone ? UserPreset(presetId) : nil;
+    juno::sysex::Tone tone;
+    NSString* title = userTone ? row[@"name"] : name;
+    if ((!userTone && ![presetId hasPrefix:@"factory."]) || !title.UTF8String ||
+        !juno::ReadPresetValues(userTone ? row[@"values"] : values, tone.patch)) {
+      Call("softFocusStatus", @[@"Select a preset to export."]);
+      return;
+    }
+    tone.name = title.UTF8String;
+    const auto bytes = juno::sysex::encode(tone);
+    const auto encodedName = juno::sysex::nameFromBytes(bytes.data() + 43);
+    NSString* filename = encodedName.empty() ? @"Alpha Juno" : [NSString stringWithUTF8String:encodedName.c_str()];
+    auto* manager = NSFileManager.defaultManager;
+    auto* folder = [manager.temporaryDirectory URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
+    auto* output = [folder URLByAppendingPathComponent:[filename stringByAppendingPathExtension:@"syx"]];
+    auto* data = [NSData dataWithBytes:bytes.data() length:bytes.size()];
+    if (![manager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nullptr] ||
+        ![data writeToURL:output options:NSDataWritingAtomic error:nullptr]) {
+      [manager removeItemAtURL:folder error:nullptr];
+      Call("softFocusStatus", @[@"Could not prepare the SysEx file."]);
+      return;
+    }
+    auto* picker = [[AlphaJunoPresetPicker alloc] initForExportingURLs:@[output] asCopy:YES];
+    picker.exportDirectory = folder;
+    [presenter presentViewController:picker animated:YES completion:nil];
+  }
+
   void PresetCommand(const char* bytes) {
     if (!ready || !visible || std::strlen(bytes) > 4096) return;
     NSData* data = [NSData dataWithBytes:bytes length:std::strlen(bytes)];
@@ -234,6 +342,13 @@ private:
     NSString* name = command[@"name"];
     if (![presetId isKindOfClass:NSString.class]) presetId = @"";
     if (![name isKindOfClass:NSString.class]) name = @"";
+    if ([action isEqualToString:@"import-sysex"] || [action isEqualToString:@"export-sysex"]) {
+      if (!browser || !HasBluetoothMidiPicker()) return;
+      Call("softFocusStatus", @[@""]);
+      if ([action isEqualToString:@"import-sysex"]) PickSysEx();
+      else ExportSysEx(presetId, name, command[@"values"]);
+      return;
+    }
     if ([action isEqualToString:@"select"] || [action isEqualToString:@"audition"]) {
       NSDictionary* user = [presetId hasPrefix:@"user."] ? UserPreset(presetId) : nil;
       if (user) name = user[@"name"];
@@ -333,6 +448,7 @@ private:
     }
   }
 
+  NSObject* pickerLifetime = [[NSObject alloc] init];
   void* nativeView = nullptr;
   juno::PresetBank bank;
   juno::Patch sentBaseline;
@@ -379,17 +495,8 @@ bool HasBluetoothMidiPicker() {
 
 void OpenBluetoothMidiPicker(IGraphics* ui) {
   if (!HasBluetoothMidiPicker()) return;
-  UIView* editorView = (__bridge UIView*)ui->GetWindow();
-  if (!editorView.window) return;
-
-  UIViewController* presenter = nil;
-  for (UIResponder* responder = editorView; responder; responder = responder.nextResponder) {
-    if ([responder isKindOfClass:UIViewController.class]) {
-      presenter = (UIViewController*)responder;
-      break;
-    }
-  }
-  if (!presenter || presenter.presentedViewController) return;
+  auto* presenter = PickerPresenter(ui);
+  if (!presenter) return;
 
   auto* picker = [[CABTMIDICentralViewController alloc] init];
   picker.title = @"Bluetooth MIDI";
