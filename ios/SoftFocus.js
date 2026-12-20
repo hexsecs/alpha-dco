@@ -7,6 +7,7 @@ const factory = sounds.map(tone => ({
 const presetMessage = (preset, data = {}) => IPlugSendMsg({preset, ...data})
 let session = {id: factory[0].id, name: factory[0].name, baseline: [...original, 0, 0, 0, 0]}
 let library = {user: [], favorites: [], recent: []}
+let bluetoothMidiAvailable = false
 let compact = false, lastCompactList = '', auditionTimer = null, dialogAction = ''
 const byId = id => document.getElementById(id)
 const search = byId('search'), compactBrowser = byId('compact-browser')
@@ -457,6 +458,11 @@ function setFader(hit, x, y) {
 function operate(hit) {
  for (const [pointer, gesture] of gestures)
   if (gesture.handle) finishGesture(pointer)
+ if (hit.action === 'bluetooth-midi') {
+  releaseAll()
+  send(7)
+  return
+ }
  if (hit.action === 'graph-size') {
   for (const pointer of gestures.keys()) finishGesture(pointer)
   graphExpanded = !graphExpanded
@@ -592,7 +598,8 @@ window.softFocusSession = data => {
  refreshLibrary()
  paint()
 }
-window.softFocusPresentation = ([narrow, open, mode = 0]) => {
+window.softFocusPresentation = ([narrow, open, mode = 0, midiAvailable = false]) => {
+ bluetoothMidiAvailable = midiAvailable
  if (mode !== monitorMode) monitorData = []
  monitorMode = mode
  compact = narrow

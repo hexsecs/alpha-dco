@@ -5,6 +5,7 @@
 #include "IControl.h"
 #include "IPlugWebView.h"
 #import <WebKit/WebKit.h>
+#import <CoreAudioKit/CABTMIDICentralViewController.h>
 
 #include <array>
 #include <cstdio>
@@ -129,6 +130,10 @@ public:
       return;
     }
     if (!visible || !ready) return;
+    if (event == 7) {
+      OpenBluetoothMidiPicker(GetUI());
+      return;
+    }
     if (event == 6) {
       if (id < juno::PlayMonitor::Env || id > juno::PlayMonitor::Audition) return;
       monitorVisible = value != 0;
@@ -177,7 +182,7 @@ private:
   }
 
   void Present(bool open) {
-    Call("softFocusPresentation", @[@(!wide), @(open), @(int(Plugin().monitor.mode))]);
+    Call("softFocusPresentation", @[@(!wide), @(open), @(int(Plugin().monitor.mode)), @(HasBluetoothMidiPicker())]);
     if (!visible) EvaluateJavaScript("window.softFocusRelease()");
   }
 
@@ -366,4 +371,35 @@ bool TickSoftFocusMonitor(IGraphics* ui, unsigned ticks) {
   if (!view || view->IsHidden()) return false;
   view->TickMonitor(ticks);
   return true;
+}
+
+bool HasBluetoothMidiPicker() {
+  return [[NSBundle mainBundle].bundleIdentifier isEqualToString:@"com.hexsecs.AlphaJuno"];
+}
+
+void OpenBluetoothMidiPicker(IGraphics* ui) {
+  if (!HasBluetoothMidiPicker()) return;
+  UIView* editorView = (__bridge UIView*)ui->GetWindow();
+  if (!editorView.window) return;
+
+  UIViewController* presenter = nil;
+  for (UIResponder* responder = editorView; responder; responder = responder.nextResponder) {
+    if ([responder isKindOfClass:UIViewController.class]) {
+      presenter = (UIViewController*)responder;
+      break;
+    }
+  }
+  if (!presenter || presenter.presentedViewController) return;
+
+  auto* picker = [[CABTMIDICentralViewController alloc] init];
+  picker.title = @"Bluetooth MIDI";
+  __weak UIViewController* weakPicker = picker;
+  UIAction* close = [UIAction actionWithHandler:^(__kindof UIAction*) {
+    [weakPicker dismissViewControllerAnimated:YES completion:nil];
+  }];
+  picker.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc]
+    initWithBarButtonSystemItem:UIBarButtonSystemItemDone primaryAction:close];
+  auto* navigation = [[UINavigationController alloc] initWithRootViewController:picker];
+  navigation.modalPresentationStyle = UIModalPresentationFormSheet;
+  [presenter presentViewController:navigation animated:YES completion:nil];
 }

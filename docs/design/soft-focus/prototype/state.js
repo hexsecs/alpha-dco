@@ -150,7 +150,8 @@ function controls(i){
 }
 function render(){
  hits=[];if(browsing)return browserScreen();header(tab)
- pages.forEach((label,i)=>hit(edges[i],0,edges[i+1]-edges[i],52,'tab',i))
+ const nav=pageEdges()
+ pages.forEach((label,i)=>hit(nav[i],0,nav[i+1]-nav[i],52,'tab',i))
 
  if(!expanded){
   if(editor){if(menu>=0)largeChooser(menu);else fullEditor(tab)}

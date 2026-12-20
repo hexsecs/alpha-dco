@@ -83,6 +83,10 @@ end()
 }
 const pages=['PLAY','OSC','FILTER','AMP/FX','ENV']
 const edges=[245,303,354,421,494,546]
+function pageEdges(){
+ return typeof bluetoothMidiAvailable !== 'undefined' && bluetoothMidiAvailable
+  ? [245,295,343,397,464,505] : edges
+}
 function header(i){
 start(874,402,3,'Alpha Juno · iPhone 16 Pro · '+pages[i]+' · '+sounds[loaded].code+' '+sounds[loaded].name)
 group('ios-landscape')
@@ -96,14 +100,20 @@ chev(228,26,'down',5)
 end()
 group('navigation')
 line(65,51,809,51,fine,1)
+const nav=pageEdges()
 for(let j=0;j<pages.length;j++){
- let x=edges[j],w=edges[j+1]-x
+ let x=nav[j],w=nav[j+1]-x
  mid(x+w/2,31,pages[j],12.5,1,i===j?C:M,.25)
  if(i===j)box(x,48,w,3.5,accent)
 }
 end()
 
 group('keyboard-controls')
+if(nav!==edges){
+ line(507,15,507,37,fine)
+ mid(526,31,'MIDI',11,1,C,.25)
+ hit(505,0,41,52,'bluetooth-midi',0)
+}
 if(editor&&!expanded){
  txt(709,31,'Show keys',14,1,C,'end',-.4)
  hit(618,0,146,52,'keyboard',0)

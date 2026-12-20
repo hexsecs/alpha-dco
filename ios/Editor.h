@@ -9,3 +9,6 @@ void LayoutSoftFocusLandscape(iplug::igraphics::IGraphics* graphics);
 void OpenSoftFocusPresets(iplug::igraphics::IGraphics* graphics);
 
 bool TickSoftFocusMonitor(iplug::igraphics::IGraphics* graphics, unsigned ticks);
+
+bool HasBluetoothMidiPicker();
+void OpenBluetoothMidiPicker(iplug::igraphics::IGraphics* graphics);

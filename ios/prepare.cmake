@@ -16,6 +16,7 @@ foreach(suffix IN ITEMS Info.plist AUv3-Info.plist MainInterface.storyboard
   string(REPLACE "1024,669" "390,470" contents "${contents}")
   string(REPLACE "1.0.0" "0.1.0" contents "${contents}")
   string(REPLACE "<integer>65536</integer>" "<integer>256</integer>" contents "${contents}")
+  string(REPLACE "Needs Bluetooth MIDI" "Connect a Bluetooth MIDI controller to play Alpha Juno." contents "${contents}")
   string(REPLACE "launchScreen" "LaunchScreen" contents "${contents}")
   string(REPLACE "IPlugInstrument" "AlphaJuno" filename "${filename}")
   string(REPLACE "launchScreen" "LaunchScreen" filename "${filename}")

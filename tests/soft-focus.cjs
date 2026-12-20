@@ -272,5 +272,15 @@ dragPoint(0, -1000, 1000)
 assert.deepEqual(Array.from(evaluate('[p[16],p[17]]')), [0, 0])
 assert.equal(evaluate('tab'), 0)
 
+evaluate('menu = -1; window.softFocusPresentation([false, false, 1, true])')
+assert.match(surface.innerHTML, />MIDI</)
+messages.length = 0
+click(526, 25)
+assert.deepEqual(messages, [[7, 0, 0]])
+click(430, 25)
+assert.equal(evaluate('tab'), 3)
+evaluate('window.softFocusPresentation([false, false, 1, false])')
+assert.doesNotMatch(surface.innerHTML, />MIDI</)
+
 console.log('Soft Focus native bridge passed navigation, parameter edits, patch updates, multitouch and Hold.')
 console.log('All 15 Soft Focus landscape editor artboards matched the reference SVG markup.')
