@@ -507,15 +507,30 @@ public:
   void Draw(IGraphics& g) override {
     if (kind == PreviewKind::Filter) return DrawFilter(g);
     if (kind == PreviewKind::Chorus) return DrawChorus(g);
-    g.FillRect(strip ? paper : surface, mRECT);
-    g.DrawRect(line, mRECT);
-    const auto area = mRECT.GetPadded(strip ? -4.f : -10.f);
-    for (int i = 1; i < 4; ++i) {
-      const float x = area.L + i * area.W() / 4;
-      const float y = area.T + i * area.H() / 4;
-      g.DrawLine(line, x, area.T, x, area.B, nullptr, .5f);
-      g.DrawLine(line, area.L, y, area.R, y, nullptr, .5f);
+    DrawEnvelope(g);
+  }
+
+private:
+  const IColor grid{255, 211, 212, 204};
+  const IColor guide{255, 133, 137, 129};
+
+  void DrawGrid(IGraphics& g, const IRECT& plot, int columns, int majorRow) {
+    for (int i = 0; i <= columns; ++i) {
+      const float x = plot.L + plot.W() * i / columns;
+      g.DrawLine(grid, x, plot.T, x, plot.B, nullptr, .65f);
     }
+    for (int i = 0; i <= 4; ++i) {
+      const float y = plot.T + plot.H() * i / 4;
+      g.DrawLine(i == majorRow ? line : grid, plot.L, y, plot.R, y, nullptr, .75f);
+    }
+  }
+
+  void DrawEnvelope(IGraphics& g) {
+    g.FillRect(paper, mRECT);
+    const bool small = strip || mRECT.H() < 75;
+    const auto area = small ? mRECT.GetPadded(-4) : mRECT.GetPadded(-6).GetReducedFromTop(12).GetReducedFromBottom(22);
+    if (area.W() <= 0 || area.H() <= 0) return;
+    DrawGrid(g, area, small ? 8 : 16, 4);
 
     const int offset = static_cast<int>(std::lround(GetParam(7)->FromNormalized(GetValue(7))));
     const auto time = [this, scale = juno::envelopeTimeScale(offset)](int i) {
@@ -525,25 +540,67 @@ public:
     const double duration[]{time(0), time(2), time(4), juno::previewHoldSeconds, time(6)};
     const double total = duration[0] + duration[1] + duration[2] + duration[3] + duration[4];
     const double unit = area.W() / total;
-    float x = area.L, y = area.B;
-    const float level[]{float(GetValue(1)), float(GetValue(3)), float(GetValue(5)),
-                        float(GetValue(5)), 0};
-    for (int i = 0; i < 5; ++i) {
-      const float nextX = x + static_cast<float>(duration[i] * unit);
-      const float nextY = area.B - level[i] * area.H();
-      g.DrawLine(strip ? ink : accent, x, y, nextX, nextY, nullptr, 1.4f);
-      if (i < 3) g.FillCircle(accent, nextX, nextY, strip ? 2.3f : 3.f);
-      if (i == 3) {
-        g.FillCircle(paper, nextX, nextY, 2.5f);
-        g.DrawCircle(quiet, nextX, nextY, 2.5f);
+    float x[6]{area.L};
+    const float sustain = area.B - float(GetValue(5)) * area.H();
+    const float y[]{area.B, area.B - float(GetValue(1)) * area.H(),
+                    area.B - float(GetValue(3)) * area.H(), sustain, sustain, area.B};
+    for (int i = 1; i <= 5; ++i) {
+      x[i] = x[i-1] + float(duration[i-1] * unit);
+    }
+
+    if (!small) {
+      const char* stages[]{"T1", "T2", "T3", "Hold", "T4"};
+      for (int i = 0; i < 5; ++i) {
+        if (i > 0 && y[i] < area.B)
+          g.DrawDottedLine(guide, x[i], y[i], x[i], area.B, nullptr, 1, 3);
+        if (x[i+1] - x[i] >= (i == 3 ? 30 : 18))
+          g.DrawText(PanelText(12, quiet, EAlign::Center, "Inter-Regular"), stages[i],
+                     IRECT(x[i], area.B + 4, x[i+1], mRECT.B));
       }
-      x = nextX; y = nextY;
+    }
+
+    const auto trace = [&] {
+      g.PathClear();
+      g.PathMoveTo(x[0], y[0]);
+      for (int i = 1; i <= 5; ++i) g.PathLineTo(x[i], y[i]);
+    };
+    trace();
+    g.PathClose();
+    g.PathFill(IColor{14, 36, 38, 34});
+    trace();
+    g.PathStroke(ink, small ? 1.65f : 2.2f);
+    const float radius = small ? 2.95f : 5.1f;
+    for (int i = 1; i <= 4; ++i) {
+      g.FillCircle(i == 4 ? paper : accent, x[i], y[i], radius);
+      g.DrawCircle(i == 4 ? ink : paper, x[i], y[i], radius, nullptr, small ? 1.f : 1.7f);
+    }
+    if (small) return;
+
+    // Very short stages can put several level markers at the same position.
+    const char* levels[]{"L1", "L2", "L3"};
+    IRECT labels[3];
+    for (int i = 1; i <= 3; ++i) {
+      for (float dx : {7.f, -23.f}) {
+        const float left = x[i] + dx;
+        const float bottom = std::max(mRECT.T + 14, y[i] - 8);
+        const IRECT label(left, bottom - 14, left + 16, bottom);
+        if (label.L < mRECT.L || label.R > mRECT.R) continue;
+        bool clear = true;
+        for (int j = 1; j <= 5; ++j) {
+          // Avoid rising and falling segments as well as their endpoint markers.
+          const IRECT segment(x[j-1], std::min(y[j-1], y[j]), x[j], std::max(y[j-1], y[j]));
+          if (label.Intersects(segment.GetPadded(2))) clear = false;
+          if (j < 5 && label.Intersects(IRECT(x[j]-6, y[j]-6, x[j]+6, y[j]+6))) clear = false;
+        }
+        for (int j = 0; j < i-1; ++j)
+          if (label.Intersects(labels[j])) clear = false;
+        if (!clear) continue;
+        labels[i-1] = label;
+        g.DrawText(PanelText(12, ink, EAlign::Center, "Inter-Regular"), levels[i-1], label);
+        break;
+      }
     }
   }
-
-private:
-  const IColor grid{255, 211, 212, 204};
-  const IColor guide{255, 133, 137, 129};
 
   float Value(int index) {
     return float(GetParam(index)->FromNormalized(GetValue(index)));
@@ -608,14 +665,7 @@ private:
     g.FillRect(paper, mRECT);
     const auto plot = mRECT.GetPadded(-2);
     if (plot.W() <= 0 || plot.H() <= 0) return;
-    for (int i = 0; i <= 16; ++i) {
-      const float x = plot.L + plot.W() * i / 16;
-      g.DrawLine(grid, x, plot.T, x, plot.B, nullptr, .65f);
-    }
-    for (int i = 0; i <= 4; ++i) {
-      const float y = plot.T + plot.H() * i / 4;
-      g.DrawLine(i == 2 ? line : grid, plot.L, y, plot.R, y, nullptr, .75f);
-    }
+    DrawGrid(g, plot, 16, 2);
     const float sweep = (1.4f + Value(1) / 25) * float(juno::pi);
     const float amplitude = plot.H() * (plot.H() < 80 ? 17.f / 48 : .275f);
     const auto y = [&](float t, float phase) {
