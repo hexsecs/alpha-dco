@@ -65,6 +65,8 @@ At cutoff 32 the new model attenuates the upper harmonics more strongly than TAL
 
 ## TAL-Pha comparison pass
 
+See the [factory preset comparison](factory-reference.md) for repeatable whole-preset renders and hardware capture instructions.
+
 The next pass used TAL-Pha 1.4.3 as the software reference. It measured dry saw notes at multiple pitches, isolated envelope stages, and chorus with saw and noise inputs. The measurements informed independent cutoff, resonance, HPF, envelope, LFO rate, and chorus curves. HPF 0 has a low shelf, HPF 1 is flat, and HPF 2 and 3 are approximately 200 and 800 Hz. Higher resonance now lowers the gain away from the peak. The chorus adds two short, filtered delay taps to the dry signal.
 
 | Observable | TAL-Pha | AlphaJuno |
