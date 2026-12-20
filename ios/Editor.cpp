@@ -2,6 +2,7 @@
 #include "Waveform.h"
 #include "AlphaJuno.h"
 #include "Envelope.h"
+#include "SignalPath.h"
 #include "IControls.h"
 
 #include <array>
@@ -504,6 +505,8 @@ public:
   void SetStrip(bool enabled) { strip = enabled; }
 
   void Draw(IGraphics& g) override {
+    if (kind == PreviewKind::Filter) return DrawFilter(g);
+    if (kind == PreviewKind::Chorus) return DrawChorus(g);
     g.FillRect(strip ? paper : surface, mRECT);
     g.DrawRect(line, mRECT);
     const auto area = mRECT.GetPadded(strip ? -4.f : -10.f);
@@ -514,54 +517,131 @@ public:
       g.DrawLine(line, area.L, y, area.R, y, nullptr, .5f);
     }
 
-    if (kind == PreviewKind::Envelope) {
-      const int offset = static_cast<int>(std::lround(GetParam(7)->FromNormalized(GetValue(7))));
-      const auto time = [this, scale = juno::envelopeTimeScale(offset)](int i) {
-        return scale * juno::envelopeTimeSeconds(static_cast<int>(std::lround(GetValue(i) * 127)),
-                                                 static_cast<juno::EnvelopeTime>(i / 2));
-      };
-      const double duration[]{time(0), time(2), time(4), juno::previewHoldSeconds, time(6)};
-      const double total = duration[0] + duration[1] + duration[2] + duration[3] + duration[4];
-      const double unit = area.W() / total;
-      float x = area.L, y = area.B;
-      const float level[]{float(GetValue(1)), float(GetValue(3)), float(GetValue(5)),
-                          float(GetValue(5)), 0};
-      for (int i = 0; i < 5; ++i) {
-        const float nextX = x + static_cast<float>(duration[i] * unit);
-        const float nextY = area.B - level[i] * area.H();
-        g.DrawLine(strip ? ink : accent, x, y, nextX, nextY, nullptr, 1.4f);
-        if (i < 3) g.FillCircle(accent, nextX, nextY, strip ? 2.3f : 3.f);
-        if (i == 3) {
-          g.FillCircle(paper, nextX, nextY, 2.5f);
-          g.DrawCircle(quiet, nextX, nextY, 2.5f);
-        }
-        x = nextX; y = nextY;
-      }
-      return;
-    }
-
-    const auto curve = [this](float p) {
-      if (kind == PreviewKind::Chorus) {
-        const float amount = GetValue(0) > .5 ? .3f : .05f;
-        return .5f + amount * std::sin(p * (7.f + 17.f * float(GetValue(1))));
-      }
-      const float cutoff = .17f + .75f * float(GetValue(0));
-      const float x = (p - cutoff) * 15.f;
-      const float peak = .27f * float(GetValue(1)) * std::exp(-x*x);
-      const float low = .16f * float(GetValue(2)) * std::exp(-9.f*p);
-      return .16f + .58f / (1.f + std::exp(x)) + peak - low;
+    const int offset = static_cast<int>(std::lround(GetParam(7)->FromNormalized(GetValue(7))));
+    const auto time = [this, scale = juno::envelopeTimeScale(offset)](int i) {
+      return scale * juno::envelopeTimeSeconds(static_cast<int>(std::lround(GetValue(i) * 127)),
+                                               static_cast<juno::EnvelopeTime>(i / 2));
     };
-    float previous = curve(0);
-    for (int i = 1; i <= 64; ++i) {
-      const float p = i / 64.f;
-      const float current = curve(p);
-      g.DrawLine(accent, area.L + (p - 1.f / 64) * area.W(), area.B - previous * area.H(),
-                 area.L + p * area.W(), area.B - current * area.H(), nullptr, 1.8f);
-      previous = current;
+    const double duration[]{time(0), time(2), time(4), juno::previewHoldSeconds, time(6)};
+    const double total = duration[0] + duration[1] + duration[2] + duration[3] + duration[4];
+    const double unit = area.W() / total;
+    float x = area.L, y = area.B;
+    const float level[]{float(GetValue(1)), float(GetValue(3)), float(GetValue(5)),
+                        float(GetValue(5)), 0};
+    for (int i = 0; i < 5; ++i) {
+      const float nextX = x + static_cast<float>(duration[i] * unit);
+      const float nextY = area.B - level[i] * area.H();
+      g.DrawLine(strip ? ink : accent, x, y, nextX, nextY, nullptr, 1.4f);
+      if (i < 3) g.FillCircle(accent, nextX, nextY, strip ? 2.3f : 3.f);
+      if (i == 3) {
+        g.FillCircle(paper, nextX, nextY, 2.5f);
+        g.DrawCircle(quiet, nextX, nextY, 2.5f);
+      }
+      x = nextX; y = nextY;
     }
   }
 
 private:
+  const IColor grid{255, 211, 212, 204};
+  const IColor guide{255, 133, 137, 129};
+
+  float Value(int index) {
+    return float(GetParam(index)->FromNormalized(GetValue(index)));
+  }
+
+  // Mirror the illustrative response in soft-focus/prototype/base.js.
+  void DrawFilter(IGraphics& g) {
+    g.FillRect(paper, mRECT);
+    const auto plot = mRECT.GetPadded(-6).GetReducedFromBottom(22);
+    if (plot.W() <= 0 || plot.H() <= 0) return;
+    for (int i = 0; i <= 4; ++i) {
+      const float y = plot.T + plot.H() * i / 4;
+      g.DrawLine(i == 4 ? line : grid, plot.L, y, plot.R, y, nullptr, .75f);
+    }
+    const auto hz = [&](float f) { return plot.L + plot.W() * std::log10(f / 20) / 3; };
+    for (int f : {30, 40, 50, 70, 200, 300, 400, 500, 700, 2000, 3000, 4000, 7000, 10000}) {
+      g.DrawLine(grid, hz(f), plot.T, hz(f), plot.B, nullptr, .5f);
+    }
+    const auto tick = [&](int f, const char* label, EAlign align = EAlign::Center) {
+      const float x = hz(f);
+      g.DrawLine(line, x, plot.T, x, plot.B, nullptr, .8f);
+      const float left = align == EAlign::Near ? x : align == EAlign::Far ? x - 40 : x - 20;
+      g.DrawText(PanelText(12, quiet, align, "Inter-Regular"), label,
+                 IRECT(left, plot.B + 4, left + 40, mRECT.B));
+    };
+    tick(20, "20 Hz", EAlign::Near);
+    tick(100, "100");
+    tick(1000, "1k");
+    tick(5000, "5k");
+    tick(20000, "20k", EAlign::Far);
+
+    constexpr int width = 289;
+    const float peak = 14 + 259 * Value(0) / 127;
+    const float resonance = .19f * Value(1);
+    const float highPass = (Value(2) - 1) * 23;
+    const auto x = [&](float u) { return plot.L + plot.W() * u / width; };
+    const auto y = [&](float u) {
+      const float d = u - peak;
+      const float rolloff = d > 0 ? d * d / (d + 20) : 0;
+      const float low = highPass * std::pow(std::max(0.f, 1 - u / 90), 1.6f);
+      const float response = 26 - resonance * std::exp(-d * d / 361) + rolloff + low;
+      return plot.T + plot.H() * std::clamp(response, 1.f, 93.f) / 93;
+    };
+    const auto trace = [&] {
+      g.PathClear();
+      g.PathMoveTo(plot.L, y(0));
+      for (int i = 1; i <= width; ++i) g.PathLineTo(x(i), y(i));
+    };
+    trace();
+    g.PathLineTo(plot.R, plot.B);
+    g.PathLineTo(plot.L, plot.B);
+    g.PathClose();
+    g.PathFill(IColor{14, 36, 38, 34});
+    g.DrawDottedLine(guide, x(peak), y(peak), x(peak), plot.B, nullptr, 1, 3);
+    trace();
+    g.PathStroke(ink, 2.2f);
+    g.FillCircle(accent, x(peak), y(peak), 5.3f);
+    g.DrawCircle(paper, x(peak), y(peak), 5.3f, nullptr, 1.7f);
+  }
+
+  void DrawChorus(IGraphics& g) {
+    g.FillRect(paper, mRECT);
+    const auto plot = mRECT.GetPadded(-2);
+    if (plot.W() <= 0 || plot.H() <= 0) return;
+    for (int i = 0; i <= 16; ++i) {
+      const float x = plot.L + plot.W() * i / 16;
+      g.DrawLine(grid, x, plot.T, x, plot.B, nullptr, .65f);
+    }
+    for (int i = 0; i <= 4; ++i) {
+      const float y = plot.T + plot.H() * i / 4;
+      g.DrawLine(i == 2 ? line : grid, plot.L, y, plot.R, y, nullptr, .75f);
+    }
+    const float sweep = (1.4f + Value(1) / 25) * float(juno::pi);
+    const float amplitude = plot.H() * (plot.H() < 80 ? 17.f / 48 : .275f);
+    const auto y = [&](float t, float phase) {
+      return plot.MH() - amplitude * std::sin(t * sweep + phase);
+    };
+    constexpr float offset = 1.55f;
+    const int steps = int(std::ceil(plot.W()));
+    for (float phase : {offset, 0.f}) {
+      g.PathClear();
+      g.PathMoveTo(plot.L, y(0, phase));
+      for (int i = 1; i <= steps; ++i) {
+        const float t = float(i) / steps;
+        g.PathLineTo(plot.L + plot.W() * t, y(t, phase));
+      }
+      g.PathStroke(phase == 0 ? ink : IColor{255, 150, 154, 144}, phase == 0 ? 1.9f : 1.5f);
+    }
+    constexpr float t = .625f;
+    const float x = plot.L + plot.W() * t;
+    g.DrawDottedLine(guide, x, plot.T, x, plot.B, nullptr, .9f, 2);
+    g.FillCircle(paper, x, y(t, offset), 3.8f);
+    g.DrawCircle(quiet, x, y(t, offset), 3.8f, nullptr, 1.25f);
+    g.FillCircle(accent, x, y(t, 0), 4.6f);
+    g.DrawCircle(paper, x, y(t, 0), 4.6f, nullptr, 1.25f);
+    if (GetValue(0) < .5) g.FillRect(paper.WithOpacity(.6f), mRECT);
+  }
+
   PreviewKind kind;
   bool strip = false;
 };
