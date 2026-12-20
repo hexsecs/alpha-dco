@@ -13,23 +13,49 @@ struct StereoSample {
 inline constexpr double maximumSampleRate = 384000;
 inline constexpr double pi = 3.14159265358979323846;
 
-// Topology-preserving two-integrator low-pass. The bounded cutoff and damping
-// keep the integrators stable as the envelope, LFO and pressure change.
+// Published JU-1 cutoff endpoints. The logarithmic progression between
+// them is the model for the 0–127 control; clamp to the render rate separately.
+inline constexpr double minimumFilterHz = 8;
+inline constexpr double maximumFilterHz = 33000;
+inline const double filterUnitsPerOctave = 127 / std::log2(maximumFilterHz / minimumFilterHz);
+
+inline double filterCutoffHz(double control) noexcept {
+  return minimumFilterHz * std::exp2(control / filterUnitsPerOctave);
+}
+
+inline double filterDamping(double resonance) noexcept {
+  constexpr double butterworthQ = 1.3065629648763766;
+  const double normalized = resonance / 127;
+  return 1 / (butterworthQ + (6 - butterworthQ) * normalized * normalized);
+}
+
+// Two topology-preserving low-pass stages give 24 dB/octave. Their Q values
+// give a fourth-order Butterworth response at zero resonance. Resonance
+// raises the Q of the second stage, which keeps both stages stable under modulation.
 class VoiceFilter {
 public:
   double tick(double input, double highPass, double highPassMix, double g, double damping) noexcept {
     low += highPass * (input - low);
-    const double filtered = input - highPassMix * low;
-    const double feedback = 1 / (1 + g * (g + damping));
-    const double band = feedback * (integrator1 + g * (filtered - integrator2));
-    const double out = integrator2 + g * band;
-    integrator1 = 2 * band - integrator1;
-    integrator2 = 2 * out - integrator2;
-    return out;
+    constexpr double firstDamping = 1.8477590650225735;
+    return second.tick(first.tick(input - highPassMix * low, g, firstDamping), g, damping);
   }
 
 private:
-  double low = 0, integrator1 = 0, integrator2 = 0;
+  struct Section {
+    double integrator1 = 0, integrator2 = 0;
+
+    double tick(double input, double g, double damping) noexcept {
+      const double feedback = 1 / (1 + g * (g + damping));
+      const double band = feedback * (integrator1 + g * (input - integrator2));
+      const double output = integrator2 + g * band;
+      integrator1 = 2 * band - integrator1;
+      integrator2 = 2 * output - integrator2;
+      return output;
+    }
+  };
+
+  double low = 0;
+  Section first, second;
 };
 
 class StereoChorus {

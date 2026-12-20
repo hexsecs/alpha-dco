@@ -97,12 +97,11 @@ void Voice::updateSettings() noexcept {
   stereoChorus.setRate(patch.get(chorusRate));
   constexpr double highPassHz[]{70, 70, 140, 280};
   highPassTarget = 1 - std::exp(-2 * pi * highPassHz[patch.get(hpf)] * sampleSeconds);
-  const double normalizedResonance = patch.get(resonance) / 127.0;
-  dampingTarget = 1 / (.7071067812 + 5.2928932188 * normalizedResonance * normalizedResonance);
+  dampingTarget = juno::filterDamping(patch.get(resonance));
   baseCutoff = patch.effectiveCutoff();
   filterLfoRange = 32 * patch.effectiveLfoDepth(vcfLfoDepth) / 127.0;
   filterEnvRange = 63 * patch.get(vcfEnvelopeDepth) / 127.0;
-  filterKeyRange = 14 * patch.get(vcfKeyFollow) / (12.0 * 127);
+  filterKeyRange = filterUnitsPerOctave * patch.get(vcfKeyFollow) / (12.0 * 127);
   filterPressureRange = 48 * patch.get(vcfAftertouch) / 127.0;
   ampLevel = patch.get(vcaLevel) / 127.0;
   ampPressureRange = .5 * patch.get(vcaAftertouch) / 127.0;
@@ -344,7 +343,7 @@ StereoSample Voice::tickStereo() noexcept {
       filterEnvRange * vcfEnvelope + filterPressureRange * pressure + filterLfoRange * lfo,
       0.0, 127.0);
     note.filterCutoff += smoothing * (cutoffTarget - note.filterCutoff);
-    const double hz = 32 * std::exp2(note.filterCutoff / 14.0);
+    const double hz = filterCutoffHz(note.filterCutoff);
     const double g = std::tan(pi * std::min(.45, hz * sampleSeconds));
     const double wave = oscillator(note, width, pitchStep);
     note.output = note.gain * note.filter.tick(wave, highPass, highPassMix, g, filterDamping);

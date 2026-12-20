@@ -391,6 +391,22 @@ void modulationTest() {
 
 void filterTest() {
   constexpr int rate = 48000;
+  CHECK(filterCutoffHz(0) == 8);
+  CHECK(std::abs(filterCutoffHz(127) - 33000) < 1e-8);
+  CHECK(std::abs(filterCutoffHz(54 + filterUnitsPerOctave) / filterCutoffHz(54) - 2) < 1e-12);
+  const auto gainDb = [](int hz) {
+    VoiceFilter filter;
+    const double g = std::tan(pi * 400 / rate);
+    const double damping = filterDamping(0);
+    std::vector<double> rendered;
+    for (int i = 0; i < rate / 4; ++i) {
+      const double out = filter.tick(std::sin(2 * pi * hz * i / rate), 0, 0, g, damping);
+      if (i >= rate / 20) rendered.push_back(out);
+    }
+    return 10 * std::log10(tonePower(rendered, rate, hz) / .5);
+  };
+  CHECK(std::abs(gainDb(400) + 3.01) < .1);
+  CHECK(std::abs(gainDb(3200) - gainDb(1600) + 24) < 1);
   auto fundamental = [](ParameterId id, int value, int note, int cutoffValue) {
     Voice voice;
     isolate(voice, rate, sawWave, 1, cutoffValue);
@@ -408,7 +424,7 @@ void filterTest() {
     previous = filtered;
   }
   CHECK(previous < bass * .2);
-  CHECK(fundamental(resonance, 127, 69, 53) > 10 * fundamental(resonance, 0, 69, 53));
+  CHECK(fundamental(resonance, 127, 69, 61) > 10 * fundamental(resonance, 0, 69, 61));
   CHECK(fundamental(vcaLevel, 0, 69, 127) == 0);
 
   for (int sampleRate : {8000, 44100, 48000, 96000, 384000}) {

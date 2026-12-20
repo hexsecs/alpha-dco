@@ -40,13 +40,28 @@ Run `node tests/soft-focus.cjs` to compare all 15 landscape views against the ch
 
 Select PW/PWM under Pulse or Saw to enable width and rate. Rate zero holds the width fixed. The envelope drives the amp and can sweep oscillator pitch in either direction. Gate modes bypass envelope amplitude shaping. Dynamics modes scale amp or pitch-envelope depth by note velocity. Sustain holds off T4 until pedal release, and early note-offs start T4 from the current level. The per-note LFO fades in after its delay and modulates pitch. Channel and polyphonic aftertouch can add up to two semitones. Envelope Time and the two modulation offsets act on the relevant envelope and pitch LFO settings without editing the stored tone.
 
-Envelope duration ranges from an instant at zero to approximately ten seconds at 127. Key follow speeds up the envelope as pitch rises. Both envelope previews use the DSP timing curve at middle C and illustrate the sustain interval. Timing and pitch modulation depths are provisional until the hardware comparison. The high-pass settings run from bypass through three progressively higher cutoff points. The resonant low-pass runs per voice. Filter envelope mode selects normal, inverted, velocity-scaled envelope, or velocity alone. Key follow, LFO and aftertouch also modulate cutoff. The amp combines gate or envelope level with the selected dynamics mode, amp level and aftertouch. Chorus modulates two delay taps and fades to dry mono when switched off. HPF frequencies, filter shape and chorus timing are provisional until the hardware comparison.
+Envelope duration ranges from an instant at zero to approximately ten seconds at 127. Key follow speeds up the envelope as pitch rises. Both envelope previews use the DSP timing curve at middle C and illustrate the sustain interval. Timing and pitch modulation depths are provisional until the hardware comparison. The high-pass settings run from bypass through three progressively higher cutoff points. The resonant low-pass runs per voice with a 24 dB/octave slope. The cutoff control uses a logarithmic 8 Hz–33 kHz scale with the top end limited by the render sample rate. Filter envelope mode selects normal, inverted, velocity-scaled envelope, or velocity alone. Key follow, LFO and aftertouch also modulate cutoff. The amp combines gate or envelope level with the selected dynamics mode, amp level and aftertouch. Chorus modulates two delay taps and fades to dry mono when switched off. HPF frequencies, filter shape and chorus timing are provisional until the hardware comparison.
 
 - The instrument receives notes from its touch keyboard, standalone Core MIDI sources and the AUv3 host. The standalone app connects available Core MIDI sources automatically. It tracks held and sustained notes per source and releases them on disconnect. Route and interruption handling live in the standalone host. In AUv3, all external routing remains with the host.
 - The host has 40 stable parameter addresses. Pulse, saw, sub, footage, sub level, noise level, pulse width, PWM rate and bend range are connected to the DCO and MIDI paths. Cutoff (16) and Brilliance (36) control the filter. Moving the slider changes the base cutoff. Brilliance adds a signed offset without changing that base. Only the effective result clips at 0 or 127.
 - The audio thread reads the patch controls once per block and smooths filter changes over approximately 4 ms. MIDI uses sample offsets. The six voices are shared across MIDI channels. A repeated channel/key retriggers its slot. A new key first uses an empty slot, then steals the oldest releasing voice, then the oldest pedal-held voice, then the oldest held voice. Note-off releases the key or holds it until CC64 is lifted. Pitch bend and sustain are channel-specific. A full event queue silences all voices to prevent stuck notes.
 - The DCO shapes follow the editor's waveform drawings. PolyBLEP smooths waveform discontinuities and unresolved high-frequency content is attenuated. JU-1 hardware matching is tracked separately in [issue 13](https://github.com/hexsecs/alpha-juno-vst/issues/13).
 - The 44-byte v1 patch starts with ASCII AJ, version 1 and count 40, followed by one byte per [programmer and performance control](design/soft-focus/README.md). Each byte is the value minus the minimum in [Patch.h](../core/Patch.h). Offset zero encodes as 32. All four offsets have separate fields, and zeroing them restores the unmodified tone even after an effective setting clipped. Invalid chunks leave the current patch unchanged. This is an internal format. JU-1 SysEx is separate.
+
+## Filter reference sweep
+
+Roland documents a 24 dB/octave VCF and 8 Hz–33 kHz cutoff endpoints in the [JU-1/HS-10 service notes](https://www.synfo.nl/servicemanuals/Roland/JUNO-1_SERVICE_NOTES.pdf). Use those as design targets. The control positions between those endpoints and the resonance curve remain candidates for hardware measurement.
+
+The software comparison uses TAL-Pha 1.4.3 over CLAP and our core renderer at 48 kHz. Both play MIDI note 60 at velocity 100 using the 8′ saw, HPF setting 1, zero resonance and modulation, and chorus off. Measurements use a steady half-second window and express the fourth harmonic relative to cutoff 127 on the same synth.
+
+| Cutoff | TAL-Pha | Previous AlphaJuno | 24 dB/octave AlphaJuno |
+| --- | ---: | ---: | ---: |
+| 32 | −73.6 dB | −32.7 dB | −91.9 dB |
+| 64 | −24.3 dB | −6.6 dB | −24.1 dB |
+| 96 | +0.2 dB | 0.0 dB | 0.0 dB |
+| 127 | 0.0 dB | 0.0 dB | 0.0 dB |
+
+At cutoff 32 the new model attenuates the upper harmonics more strongly than TAL-Pha. Confirm the low-cutoff response on a JU-1 before adjusting that part of the curve. The core filter test checks the cutoff endpoints, about 3 dB attenuation at cutoff, and about 24 dB of additional attenuation per octave well above cutoff.
 
 ## Presets and user banks
 
