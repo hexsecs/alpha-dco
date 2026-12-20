@@ -285,10 +285,13 @@ double Voice::oscillator(Note& note, double width, double pitchStep) noexcept {
   const double step = std::min(pitchStep, 0.5);
   const int pulse = patch.get(pulseWave);
   double primary = saw(patch.get(sawWave), phase, step, width);
-  // Both pulse modes share the saw reset edge. Pulse 3 adds the plain ramp.
+  // JU-1 manual pp. 20–22. Pulse 03 narrows from a square to a closed gate.
   if (pulse == 1) primary += 2 * gate(wrap(phase - .5), .5, step);
   if (pulse == 2) primary += 2.12 * gate(wrap(phase - .75), .25, step);
-  if (pulse == 3) primary += saw(1, phase, step, width);
+  if (pulse == 3 && width < 1) {
+    const double duty = .5 * (1 - width);
+    primary += 2 * gate(wrap(phase + duty), duty, step);
+  }
 
   const int subMode = patch.get(subWave);
   const double subLevelMix = patch.get(subLevel) / 3.0;

@@ -230,20 +230,31 @@ void waveformTest() {
     CHECK(tonePower(quarter, rate, 880) > .2 * tonePower(quarter, rate, 440));
 
     const auto ramp = isolatedWave(rate, sawWave, 1, 69);
-    CHECK(isolatedWave(rate, pulseWave, 3, 69, 1, 127, 127) == ramp);
+    const auto manualSquare = isolatedWave(rate, pulseWave, 3, 69, 1, 0);
+    for (size_t i = 0; i < square.size(); ++i)
+      CHECK(std::abs(manualSquare[i] - square[i]) < 1e-10);
+    double previous = totalPower(square);
+    for (int depth : {42, 64, 102, 127}) {
+      const auto pulse = isolatedWave(rate, pulseWave, 3, 69, 1, depth);
+      CHECK(totalPower(pulse) < previous);
+      previous = totalPower(pulse);
+    }
+    CHECK(previous == 0);
     CHECK(isolatedWave(rate, sawWave, 3, 69, 1, 0) == ramp);
     const auto wide = isolatedWave(rate, sawWave, 3, 69, 1, 127);
     CHECK(totalPower(wide) == 0);
 
-    Voice pwm;
-    isolate(pwm, rate, sawWave, 3);
-    pwm.setParameter(pulseWidth, 96);
-    pwm.setParameter(pwmRate, 127);
-    CHECK(pwm.midi(0, 0x90, 69, 127));
-    advance(pwm, rate / 5);
-    const auto modulated = capture(pwm, rate);
-    CHECK(tonePower(modulated, rate, 460) > .01 * tonePower(modulated, rate, 440));
-    CHECK(tonePower(modulated, rate, 460) > 100 * tonePower(modulated, rate, 459));
+    for (auto bank : {pulseWave, sawWave}) {
+      Voice pwm;
+      isolate(pwm, rate, bank, 3);
+      pwm.setParameter(pulseWidth, 96);
+      pwm.setParameter(pwmRate, 127);
+      CHECK(pwm.midi(0, 0x90, 69, 127));
+      advance(pwm, rate / 5);
+      const auto modulated = capture(pwm, rate);
+      CHECK(tonePower(modulated, rate, 460) > .01 * tonePower(modulated, rate, 440));
+      CHECK(tonePower(modulated, rate, 460) > 100 * tonePower(modulated, rate, 459));
+    }
     double last = 0;
     for (int level = 0; level <= 3; ++level) {
       const double power = totalPower(isolatedWave(rate, noiseLevel, level, 69));

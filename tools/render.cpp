@@ -91,7 +91,7 @@ bool fixtures(const std::filesystem::path& directory) {
         for (int frame = 0; frame < rate; ++frame) wav.sample(voice.tick());
 
         // Second note exercises high-frequency content and modulation.
-        if (bank.id == sawWave && mode == 3) voice.setParameter(pwmRate, 127);
+        if ((bank.id == pulseWave || bank.id == sawWave) && mode == 3) voice.setParameter(pwmRate, 127);
         voice.midi(0, 0x90, 105, 127);
         voice.midi(rate * 3 / 4, 0x80, 105, 0);
         for (int frame = 0; frame < rate; ++frame) wav.sample(voice.tick());

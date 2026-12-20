@@ -16,7 +16,7 @@ AlphaJuno::AlphaJuno(const InstanceInfo& info)
     const auto& parameter = juno::parameters[id];
     GetParam(id)->InitEnum(parameter.name, parameter.initial, choices);
   };
-  initChoices(juno::pulseWave, {"Off", "Square", "Pulse", "Ramp"});
+  initChoices(juno::pulseWave, {"Off", "Square", "Pulse", "PW/PWM"});
   initChoices(juno::sawWave, {"Off", "Saw", "Saw 2", "PW/PWM", "Saw 4", "Saw 5"});
   initChoices(juno::subWave, {"−1 Oct 1", "−1 Oct 2", "−1 Oct 3", "−1 Oct 4",
                              "−2 Oct 1", "−2 Oct 2"});

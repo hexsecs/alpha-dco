@@ -1,4 +1,5 @@
 #include "Editor.h"
+#include "Waveform.h"
 #include "AlphaJuno.h"
 #include "Envelope.h"
 #include "IControls.h"
@@ -23,7 +24,9 @@ const IColor line{255, 184, 187, 179};
 const IColor surface{255, 231, 231, 221};
 const IColor accent{255, 237, 76, 32};
 const IColor tileFill{255, 251, 250, 243};
-const IColor tileSelected{255, 249, 231, 221};
+const IColor choiceFill{255, 234, 233, 225};
+const IColor choiceBorder{255, 200, 202, 192};
+const IColor choicePaper{255, 255, 254, 248};
 const IColor whiteKey{255, 252, 250, 241};
 const IColor blackKey{255, 39, 43, 37};
 
@@ -48,51 +51,27 @@ void Chevron(IGraphics& g, float x, float y, const IColor& color) {
   g.DrawLine(color, x, y + 2, x + 4, y - 2, nullptr, 1.4f);
 }
 
-void DrawWave(IGraphics& g, const IRECT& r, int param, int mode, const IColor& color) {
-  const auto segment = [&](float x, float y, float endX, float endY) {
-    g.DrawLine(color, r.L + x * r.W(), r.B - y * r.H(),
-               r.L + endX * r.W(), r.B - endY * r.H(), nullptr, 1.6f);
-  };
-  if ((param == juno::pulseWave || param == juno::sawWave) && mode == 0) {
-    segment(0, .5f, 1, .5f);
-    return;
-  }
-
-  const bool saw = param == juno::sawWave;
-  if ((saw && mode == 1) || (param == juno::pulseWave && mode == 3)) {
-    segment(0, 0, .5f, 1);
-    segment(.5f, 1, .5f, 0);
-    segment(.5f, 0, 1, 1);
-    return;
-  }
-
-  const auto windows = [&](int slots, unsigned mask, float gap, float end, bool ramp) {
-    float cursor = 0;
-    for (int i = 0; i < slots; ++i) {
-      if (!(mask & (1u << i))) continue;
-      const float start = (i + gap) / slots;
-      const float finish = (i + end) / slots;
-      const float low = ramp ? .14f + .86f * start : 1.f;
-      const float high = ramp ? .14f + .86f * finish : 1.f;
-      segment(cursor, 0, start, 0);
-      segment(start, 0, start, low);
-      segment(start, low, finish, high);
-      segment(finish, high, finish, 0);
-      cursor = finish;
-    }
-    segment(cursor, 0, 1, 0);
-  };
-  if (saw) {
-    if (mode < 4) windows(2, 0x3, mode == 2 ? .5f : .64f, 1, true);
-    else windows(8, mode == 4 ? 0xff : 0xcc, .5f, 1, true);
-  } else if (param == juno::subWave && (mode == 2 || mode == 3)) {
-    if (mode == 2) windows(4, 0xc, .5f, 1, false);
-    else windows(8, 0xf0, .5f, 1, false);
-  } else {
-    const bool narrow = param == juno::pulseWave ? mode == 2 : mode == 1 || mode == 5;
-    windows(1, 1, 0, narrow ? .25f : .5f, false);
-  }
+void DrawWave(IGraphics& g, const IRECT& r, int param, int mode, bool compact) {
+  juno::waveformDiagram(param, mode, [&](float x, float y, float endX, float endY, bool dashed) {
+    const float x1 = r.L + x * r.W(), y1 = r.T + y * r.H();
+    const float x2 = r.L + endX * r.W(), y2 = r.T + endY * r.H();
+    if (dashed) g.DrawDottedLine(quiet, x1, y1, x2, y2, nullptr, 1.f, 2.f);
+    else g.DrawLine(ink, x1, y1, x2, y2, nullptr, compact ? 1.4f : 1.85f);
+  });
 }
+
+class PickerClose final : public IVButtonControl {
+public:
+  explicit PickerClose(IActionFunction close) : IVButtonControl(IRECT(), close) {
+    SetAccessibleLabel("Close waveform picker");
+  }
+
+  void Draw(IGraphics& g) override {
+    const float x = mRECT.MW(), y = mRECT.MH();
+    g.DrawLine(ink, x - 7, y - 7, x + 7, y + 7, nullptr, 1.8f);
+    g.DrawLine(ink, x - 7, y + 7, x + 7, y - 7, nullptr, 1.8f);
+  }
+};
 
 class WaveTile final : public IControl {
 public:
@@ -112,20 +91,18 @@ public:
     const int value = int(std::lround(GetParam()->FromNormalized(GetValue())));
     const bool picker = option >= 0;
     const bool selected = picker && option == value;
-    const auto& color = selected ? accent : ink;
-    g.FillRoundRect(selected ? tileSelected : tileFill, mRECT, 5);
-    g.DrawRoundRect(selected ? accent : line, mRECT, 5);
+    g.FillRoundRect(selected ? choicePaper : choiceFill, mRECT, 3);
+    g.DrawRoundRect(selected ? ink : choiceBorder, mRECT, 3, nullptr, selected ? 1.25f : .8f);
     if (picker) {
-      const auto wave = mRECT.GetFromTop(mRECT.H() * .69f).GetCentredInside(
-        std::min(100.f, mRECT.W() - 30), std::min(34.f, mRECT.H() * .36f));
-      DrawWave(g, wave, GetParamIdx(), option, color);
-      const auto row = mRECT.GetFromBottom(26).GetHPadded(-12);
-      g.DrawText(PanelText(14, ink), title, row);
-      if (selected) {
-        const float x = row.R - 13, y = row.MH();
-        g.DrawLine(accent, x, y, x + 4, y + 4, nullptr, 1.8f);
-        g.DrawLine(accent, x + 4, y + 4, x + 12, y - 5, nullptr, 1.8f);
-      }
+      if (selected) g.FillRoundRect(accent, mRECT.GetHPadded(-1).GetReducedFromTop(1).GetFromTop(3), 1);
+      const auto row = mRECT.GetHPadded(-11).GetFromTop(std::min(41.f, mRECT.H() * .39f));
+      char number[8];
+      std::snprintf(number, sizeof number, "%02d", option);
+      g.DrawText(PanelText(13, quiet, EAlign::Near, "DM-Mono"), number, row);
+      const char* label = GetParamIdx() == juno::subWave ? (option < 4 ? "−1 oct" : "−2 oct") : title;
+      g.DrawText(PanelText(13, ink, EAlign::Far), label, row);
+      const auto plot = mRECT.GetReducedFromTop(row.H()).GetHPadded(-15).GetReducedFromBottom(12);
+      DrawWave(g, plot.GetCentredInside(plot.W(), std::min(44.f, plot.H() * .63f)), GetParamIdx(), option, false);
     } else {
       const auto area = mRECT.GetHPadded(-10);
       const auto row = area.GetFromTop(std::min(28.f, area.H() * .48f));
@@ -137,7 +114,7 @@ public:
       const auto shape = area.GetReducedFromTop(row.H()).GetVPadded(-6);
       if (!value && GetParamIdx() != juno::subWave)
         g.DrawText(PanelText(12, quiet, EAlign::Center), "Off", shape);
-      else DrawWave(g, shape, GetParamIdx(), value, ink);
+      else DrawWave(g, shape, GetParamIdx(), value, true);
     }
   }
 
@@ -624,7 +601,7 @@ private:
 class Editor final : public IControl {
 public:
   explicit Editor(IGraphics& graphics)
-  : IControl(IRECT(), {juno::sawWave, juno::pwmRate, juno::chorus}), ui(graphics) { SetIgnoreMouse(true); }
+  : IControl(IRECT(), {juno::sawWave, juno::pwmRate, juno::chorus, juno::pulseWave}), ui(graphics) { SetIgnoreMouse(true); }
 
   void Init() {
     brand = MakeLabel("Alpha Juno", 17.f);
@@ -718,6 +695,7 @@ public:
     for (auto* item : oscSections) item->Hide(true);
     for (auto* item : portraitMenus) item->Hide(true);
     pickerDone->Hide(true);
+    pickerHint->Hide(true);
     for (auto* item : controls) item->Hide(true);
     for (auto* item : std::initializer_list<IControl*>{
            title, brand, programCode, portraitTitle, heading, reset, portraitReset, zeroHint, portraitBrowser, compactBrowser,
@@ -847,8 +825,8 @@ private:
                      Add(new PortraitMenu(juno::dcoEnvelopeMode, "Env"))};
     constexpr const char* sections[]{"Mix", "PW/PWM", "Pitch", "LFO"};
     for (size_t i = 0; i < oscSections.size(); ++i) oscSections[i] = MakeLabel(sections[i], 14.f);
-    pickerDone = Add(new IVButtonControl(IRECT(), [this](IControl*) { CloseWavePicker(); }, "Done",
-      style.WithShowValue(false).WithColor(kFG, tileFill).WithLabelText(PanelText(13, ink, EAlign::Center))));
+    pickerDone = Add(new PickerClose([this](IControl*) { CloseWavePicker(); }));
+    pickerHint = Add(new ITextControl(IRECT(), "", PanelText(12, quiet, EAlign::Far, "Inter-Regular")));
   }
 
   void CloseWavePicker() {
@@ -860,13 +838,18 @@ private:
     constexpr const char* titles[]{"Pulse waveform", "Saw waveform", "Sub waveform"};
     heading->SetStr(titles[wavePicker]);
     const auto header = body.GetFromTop(46);
-    Position(*heading, header.GetReducedFromRight(78));
-    Position(*pickerDone, header.GetFromRight(70).GetVPadded(-4));
-    const auto cards = body.GetReducedFromTop(55).GetFromTop(std::min(336.f, body.H() - 62));
+    Position(*heading, header.GetReducedFromRight(44));
+    Position(*pickerDone, header.GetFromRight(44));
+    if (body.W() >= 345) {
+      constexpr const char* hints[]{"03 enables PW/PWM", "03 enables PW/PWM", "Octaves below"};
+      pickerHint->SetStr(hints[wavePicker]);
+      Position(*pickerHint, header.GetReducedFromLeft(175).GetReducedFromRight(44));
+    }
+    const auto cards = body.GetReducedFromTop(46).GetFromTop(std::min(394.f, body.H() - 52));
     const auto& choices = waveChoices[wavePicker];
     const int rows = choices[4] ? 3 : 2;
     for (int i = 0; i < rows * 2; ++i)
-      Position(*choices[i], cards.SubRectVertical(rows, i / 2).SubRectHorizontal(2, i % 2).GetPadded(-3));
+      Position(*choices[i], cards.SubRectVertical(rows, i / 2).SubRectHorizontal(2, i % 2).GetPadded(-4));
   }
 
   void LayoutPortraitOscillator(const IRECT& body) {
@@ -1019,7 +1002,7 @@ private:
   }
 
   void UpdateAvailability() {
-    const bool pwm = GetParam(0)->Int() == 3;
+    const bool pwm = GetParam(0)->Int() == 3 || GetParam(3)->Int() == 3;
     auto* width = static_cast<Fader*>(controls[juno::pulseWidth]);
     width->SetDisabled(!pwm);
     width->SetLabelStr(GetParam(1)->Int() ? "PWM Depth" : "Pulse Width");
@@ -1078,7 +1061,8 @@ private:
   std::array<std::array<WaveTile*, 6>, 3> waveChoices{};
   std::array<PortraitMenu*, 3> portraitMenus{};
   std::array<ITextControl*, 4> oscSections{};
-  IVButtonControl* pickerDone = nullptr;
+  PickerClose* pickerDone = nullptr;
+  ITextControl* pickerHint = nullptr;
   ITextControl* brand = nullptr;
   ITextControl* programCode = nullptr;
   ITextControl* portraitTitle = nullptr;

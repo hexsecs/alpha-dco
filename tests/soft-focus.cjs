@@ -104,6 +104,15 @@ for (const [tab, page] of pages.entries()) {
   }
 }
 
+for (const [pulse, saw, expected] of [[3, 1, true], [1, 3, true], [3, 3, true], [2, 2, false]]) {
+  assert.equal(evaluate(`p[3] = ${pulse}; p[4] = ${saw}; enabled()`), expected)
+}
+evaluate('p = original.slice(); window.softFocusWaveforms({3: {3: [[.5, 1, .5, 0, true]]}})')
+const pulseMenu = evaluate('tab = 1; editor = false; expanded = false; menu = 3; render()')
+assert.match(pulseMenu, />PW\/PWM<\/text>/)
+assert.match(pulseMenu, /stroke-dasharray="2 2"/)
+evaluate('menu = -1')
+
 const demoGraph = evaluate('tab = 4; editor = true; expanded = false; render()')
 evaluate('window.softFocusTiming(Array.from({length:4}, (_, stage) => Array.from({length:128}, (_, i) => i*i*(stage+1)/16384)), Array(65).fill(1), .15)')
 assert.notEqual(evaluate('render()'), demoGraph, 'Engine timing changes the live envelope plot')

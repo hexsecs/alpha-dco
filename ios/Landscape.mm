@@ -1,4 +1,5 @@
 #include "Editor.h"
+#include "Waveform.h"
 #include "AlphaJuno.h"
 #import "PresetBank.h"
 #include "Envelope.h"
@@ -102,6 +103,7 @@ public:
 
     if (event == 0) {
       ready = true;
+      SendWaveforms();
       SendEnvelopeTiming();
       SendPatch(true);
       SendSession(true);
@@ -253,6 +255,22 @@ private:
     Call("softFocusBank", result[@"bank"]);
     if (saved.length) Call("softFocusSaved", @[saved]);
     Call("softFocusStatus", @[@""]);
+  }
+
+  void SendWaveforms() {
+    NSMutableDictionary* diagrams = [NSMutableDictionary dictionary];
+    for (int bank : {juno::pulseWave, juno::sawWave, juno::subWave}) {
+      NSMutableArray* shapes = [NSMutableArray array];
+      for (int mode = 0; mode <= juno::parameters[bank].maximum; ++mode) {
+        NSMutableArray* segments = [NSMutableArray array];
+        juno::waveformDiagram(bank, mode, [&](float x, float y, float x2, float y2, bool dashed) {
+          [segments addObject:@[@(x), @(y), @(x2), @(y2), @(dashed)]];
+        });
+        [shapes addObject:segments];
+      }
+      diagrams[@(bank).stringValue] = shapes;
+    }
+    Call("softFocusWaveforms", diagrams);
   }
 
   void SendEnvelopeTiming() {

@@ -334,6 +334,22 @@ function releaseAll() {
 window.addEventListener('pagehide', releaseAll)
 window.addEventListener('blur', releaseAll)
 
+// Use the same normalized paths as the portrait picker after the native bridge loads.
+const studyIcon = icon
+window.softFocusWaveforms = diagrams => {
+ icon = (bank, mode, x, y, width, height, compact = false) => {
+  const shape = diagrams[bank]?.[mode]
+  if (!shape || (compact && mode === 0 && bank !== 5))
+   return studyIcon(bank, mode, x, y, width, height, compact)
+  for (const [u, v, endU, endV, dashed] of shape) {
+   const d = `M${x + u * width} ${y + v * height}L${x + endU * width} ${y + endV * height}`
+   if (dashed) path(d, M, 1, 'none', 'butt', 'stroke-dasharray="2 2"')
+   else path(d, C, compact ? 1.4 : 1.85)
+  }
+ }
+ paint()
+}
+
 let timing = null
 window.softFocusTiming = (times, scales, sustain) => {
  timing = {times, scales, sustain}
