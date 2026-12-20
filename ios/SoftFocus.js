@@ -236,12 +236,14 @@ function monitorOverlay() {
   if (!times) return ''
   const x = [0], levels = [0, p[27]/127, p[29]/127, p[31]/127, p[31]/127, 0]
   for (const time of times) x.push(x.at(-1) + time)
-  return monitorData.map(([i, progress, level, index, count]) => {
-   const dy = levels[i+1] - levels[i]
-   const t = dy ? Math.max(0, Math.min(1, (level-levels[i])/dy)) : progress
-   const center = 509 + 299 * (x[i] + times[i]*t) / x[5]
-   const cx = Math.max(509, Math.min(808-9*(count-1), center-4.5*(count-1))) + 9*index
-   return `<circle cx="${cx}" cy="${337-level*202}" r="${count === 1 ? 6 : 4.3}" fill="${accent}" stroke="${bg}" stroke-width="1.7"/>`
+  return monitorData.map(([i, progress, index, count]) => {
+   const dx = 299 * times[i] / x[5], dy = 202 * (levels[i] - levels[i+1])
+   const length = Math.hypot(dx, dy)
+   const spacing = count > 1 && length ? Math.min(8/length, 1/(count-1)) : 0
+   const span = spacing * (count-1)
+   const t = Math.max(0, Math.min(1-span, progress - span/2)) + index*spacing
+   const cx = 509 + 299*x[i]/x[5] + dx*t, cy = 337 - levels[i]*202 + dy*t
+   return `<circle cx="${cx}" cy="${cy}" r="${count === 1 ? 6 : 4.3}" fill="${accent}" stroke="${bg}" stroke-width="1.7"/>`
   }).join('')
  }
  if (!monitorData.length) return ''

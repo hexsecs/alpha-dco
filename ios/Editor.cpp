@@ -605,11 +605,9 @@ private:
         const int i = dot.segment;
         const float dx = x[i+1] - x[i];
         const float dy = y[i+1] - y[i];
-        const float level = area.B - dot.level * area.H();
-        // Project curved decays onto the straight schematic at the live level.
-        const float t = std::abs(dy) > .01f ? std::clamp((level - y[i]) / dy, 0.f, 1.f) : dot.progress;
-        const float start = std::clamp(x[i] + t * dx - 4 * (count-1), area.L, area.R - 8 * (count-1));
-        const float cx = start + 8 * index;
+        const float t = juno::PlayMonitor::position(dot.progress, std::hypot(dx, dy), index, count);
+        const float cx = x[i] + t * dx;
+        const float level = y[i] + t * dy;
         g.FillCircle(paper, cx, level, count == 1 ? 6.f : 4.3f);
         g.FillCircle(accent, cx, level, count == 1 ? 4.6f : 3.3f);
       });
@@ -889,9 +887,9 @@ public:
     UpdateAvailability();
     Layout();
     ui.SetDisplayTickFunc([this] {
-      if (++ticks % 2) return;
+      auto& monitor = static_cast<AlphaJuno*>(GetDelegate())->monitor;
+      if (++ticks % 2 && monitor.mode != juno::PlayMonitor::Env) return;
       if (portrait && !monitorTabs->IsHidden()) {
-        auto& monitor = static_cast<AlphaJuno*>(GetDelegate())->monitor;
         if (monitor.update()) envelope->SetDirty(false);
         // Continuous animation can prevent iPlug's idle callback.
         if (ticks % 12 == 0) OnGUIIdle();

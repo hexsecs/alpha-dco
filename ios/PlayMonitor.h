@@ -4,8 +4,7 @@
 #include <complex>
 
 namespace juno {
-// One fixed mailbox. Only the audio thread writes when requested, and only
-// the display thread reads a completed snapshot. Neither waits for the other.
+// Audio and display own separate buffers. Neither waits for the other.
 class PlayMonitor {
 public:
   enum Mode { Env, Filter, Scope };
@@ -38,6 +37,14 @@ public:
     }
   }
 
+  // Separate coincident voices along the segment, including vertical attacks.
+  static float position(float progress, float length, int index, int count) {
+    if (count <= 1 || length <= 0) return progress;
+    const float spacing = std::min(8.f / length, 1.f / (count - 1));
+    const float span = spacing * (count - 1);
+    return std::clamp(progress - span * .5f, 0.f, 1.f - span) + index * spacing;
+  }
+
   void reset() noexcept {
     history.fill(0);
     head = 0;
@@ -49,26 +56,32 @@ public:
   }
 
   void publish(const Voice& voice, double rate) noexcept {
+    // Keep only the newest block, even if several arrive between display ticks.
+    frames[writer] = voice.cursors();
+    writer = middle.exchange(writer | changed, std::memory_order_acq_rel) & ~changed;
+
     const int request = state.load(std::memory_order_acquire);
     if (request < 0) return;
-    if (request == Env) snapshot = voice.cursors();
-    else {
-      sampleRate = rate >= 8000 && rate <= maximumSampleRate ? rate : 48000;
-      std::copy(history.begin() + head, history.end(), samples.begin());
-      std::copy_n(history.begin(), head, samples.begin() + size - head);
-    }
+    sampleRate = rate >= 8000 && rate <= maximumSampleRate ? rate : 48000;
+    std::copy(history.begin() + head, history.end(), samples.begin());
+    std::copy_n(history.begin(), head, samples.begin() + size - head);
     state.store(ready - request, std::memory_order_release);
   }
 
   // Called only while a PLAY preview is visible. FFT and trigger detection
   // run here, never in the render callback.
   bool update() {
+    if (mode == Env) {
+      if (!(middle.load(std::memory_order_acquire) & changed)) return false;
+      reader = middle.exchange(reader, std::memory_order_acq_rel) & ~changed;
+      voices = frames[reader];
+      return true;
+    }
     const int status = state.load(std::memory_order_acquire);
     if (status >= 0) return false;
     const bool fresh = status == ready - mode;
     if (fresh) {
-      if (mode == Env) voices = snapshot;
-      else if (std::all_of(samples.begin(), samples.end(), [](float v) { return std::abs(v) < 1.e-6f; }))
+      if (std::all_of(samples.begin(), samples.end(), [](float v) { return std::abs(v) < 1.e-6f; }))
         trace.fill(mode == Scope ? .5f : 0);
       else if (mode == Filter) spectrum();
       else scope();
@@ -84,7 +97,11 @@ private:
   std::array<float, size> history{}, samples{};
   int head = 0;
   double sampleRate = 48000;
-  Voice::Cursors snapshot{};
+  // Triple buffer: the writer and reader swap their private slot with the middle slot.
+  static constexpr int changed = 4;
+  std::array<Voice::Cursors, 3> frames{};
+  int writer = 0, reader = 1;
+  std::atomic<int> middle{2};
 
   void scope() {
     // Anchor a 12 ms window at the last rising zero crossing that fits.

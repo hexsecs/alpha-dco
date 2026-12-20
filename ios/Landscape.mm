@@ -92,7 +92,7 @@ public:
     NSMutableArray* data = [NSMutableArray array];
     if (monitor.mode == juno::PlayMonitor::Env) {
       monitor.forEachDot([&](const auto& cursor, int index, int count) {
-        [data addObject:@[@(cursor.segment), @(cursor.progress), @(cursor.level), @(index), @(count)]];
+        [data addObject:@[@(cursor.segment), @(cursor.progress), @(index), @(count)]];
       });
     } else {
       for (float point : monitor.trace) [data addObject:@(int(std::round(point * 1000)))];
