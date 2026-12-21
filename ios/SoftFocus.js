@@ -7,7 +7,7 @@ const factory = sounds.map(tone => ({
 const presetMessage = (preset, data = {}) => IPlugSendMsg({preset, ...data})
 let session = {id: factory[0].id, name: factory[0].name, baseline: [...original, 0, 0, 0, 0]}
 let library = {user: [], banks: [], favorites: [], recent: []}
-let bluetoothMidiAvailable = false
+let standaloneAvailable = false
 let compact = false, lastCompactList = '', auditionTimer = null, dialogAction = ''
 const byId = id => document.getElementById(id)
 const wideList = byId('wide-list')
@@ -216,7 +216,7 @@ function showDialog(action, ids = []) {
  menu.hidden = action !== 'manage'
  if (action === 'manage') {
   const options = [{id:'save', label:'Save As'}, {id:'banks', label:'Browse User Banks'}]
-  if (bluetoothMidiAvailable) {
+  if (standaloneAvailable) {
    options.push({id:'import-sysex', label:'Import SysEx'})
    if (tone && !tone.detached) options.push({id:'export-sysex', label:'Export Preset'})
    if (imported) options.push({id:'export-bank-sysex', label:'Export Bank'})
@@ -352,7 +352,7 @@ function browseAction(action, i = 0) {
  }
  case 'keep': hideBrowser(); break
  case 'import-sysex': case 'export-sysex': case 'export-bank-sysex':
-  if (!bluetoothMidiAvailable) break
+  if (!standaloneAvailable) break
   dialog?.close()
   if (action === 'import-sysex') presetMessage(action)
   else if (action === 'export-bank-sysex') presetMessage(action, {id:collectionBank()?.id || ''})
@@ -693,7 +693,7 @@ function setFader(hit, x, y) {
 function operate(hit) {
  for (const [pointer, gesture] of gestures)
   if (gesture.handle) finishGesture(pointer)
- if (hit.action === 'bluetooth-midi') {
+ if (hit.action === 'settings') {
   releaseAll()
   send(7)
   return
@@ -832,8 +832,8 @@ window.softFocusSession = data => {
  refreshLibrary()
  paint()
 }
-window.softFocusPresentation = ([narrow, open, mode = 0, midiAvailable = false]) => {
- bluetoothMidiAvailable = midiAvailable
+window.softFocusPresentation = ([narrow, open, mode = 0, standalone = false]) => {
+ standaloneAvailable = standalone
  if (mode !== monitorMode) monitorData = []
  monitorMode = mode
  compact = narrow

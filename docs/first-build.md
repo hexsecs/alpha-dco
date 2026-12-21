@@ -34,7 +34,7 @@ For a device build, add `-DJUNO_TEAM=YOUR_TEAM_ID` to the configure command. Ope
 
 ## What is connected
 
-The standalone and AUv3 use the same Soft Focus PLAY, OSC, FILTER, AMP/FX and ENV panels. The four detailed pages expose all 36 tone settings. PLAY edits the four relative offsets, and Zero returns them to the stored patch values. The envelope and filter graphs reflect the current settings. Landscape renders the original Soft Focus editor artwork for the five panels and their Editor, Split and Keys modes. The controls send edits and keyboard MIDI to the same Audio Unit used by the compact native editor. Portrait follows the iPhone reference, with full-height PLAY faders, a live envelope preview, and a one-octave keyboard with octave shift and Hold. Tap the keyboard icon in portrait to show or hide the keyboard. Landscape also has a full-screen Keys mode. The camera and home indicator belong to iOS. Tap the preset name in landscape or **Presets** in portrait to open the browser.
+The standalone and AUv3 use the same Soft Focus PLAY, OSC, FILTER, AMP/FX and ENV panels. The four detailed pages expose all 36 tone settings. PLAY edits the four relative offsets, and Zero returns them to the stored patch values. The envelope and filter graphs reflect the current settings. Landscape renders the original Soft Focus editor artwork for the five panels and their Editor, Split and Keys modes. The controls send edits and keyboard MIDI to the same Audio Unit used by the compact native editor. Portrait follows the iPhone reference, with full-height PLAY faders, a live envelope preview, and a one-octave keyboard with octave shift and Hold. Tap the keyboard icon in portrait to show or hide the keyboard. Landscape also has a full-screen Keys mode. The camera and home indicator belong to iOS. Tap the preset name to open the browser.
 
 Run `node tests/soft-focus.cjs` to compare all 15 landscape views against the checked-in SVGs and exercise the native parameter and keyboard message paths.
 
@@ -47,6 +47,12 @@ Envelope time uses separate measured curves for T1–T4. At 64, the model reache
 - The audio thread reads the patch controls once per block and smooths filter changes over approximately 4 ms. MIDI uses sample offsets. The six voices are shared across MIDI channels. A repeated channel/key retriggers its slot. A new key first uses an empty slot, then steals the oldest releasing voice, then the oldest pedal-held voice, then the oldest held voice. Note-off releases the key or holds it until CC64 is lifted. Pitch bend and sustain are channel-specific. A full event queue silences all voices to prevent stuck notes.
 - The DCO shapes follow the editor's waveform drawings. PolyBLEP smooths waveform discontinuities and unresolved high-frequency content is attenuated. JU-1 hardware matching is tracked separately in [issue 13](https://github.com/hexsecs/alpha-juno-vst/issues/13).
 - The 44-byte v1 patch starts with ASCII AJ, version 1 and count 40, followed by one byte per [programmer and performance control](design/soft-focus/README.md). Each byte is the value minus the minimum in [Patch.h](../core/Patch.h). Offset zero encodes as 32. All four offsets have separate fields, and zeroing them restores the unmodified tone even after an effective setting clipped. Invalid chunks leave the current patch unchanged. This is an internal format. JU-1 SysEx is separate.
+
+## Standalone MIDI settings
+
+Tap the gear at the right of the editor header in portrait or landscape. **Bluetooth MIDI** opens the device picker. Connected USB and virtual Core MIDI sources are available automatically.
+
+Open **MIDI Learn**, tap a synth parameter, then move a controller knob or fader. The mapping shows the MIDI channel and CC number. Move the control again to change the parameter. Mappings are saved for the standalone app across presets and launches. Assigning the same channel and CC to another parameter moves the mapping. Swipe a mapping left to remove it.
 
 ## Filter reference sweep
 

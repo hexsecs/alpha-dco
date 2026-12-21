@@ -1011,6 +1011,31 @@ private:
   bool keyboardVisible = true;
 };
 
+class SettingsButton final : public IVButtonControl {
+public:
+  explicit SettingsButton(IActionFunction action)
+  : IVButtonControl(IRECT(), action, "",
+      style.WithDrawFrame(false).WithShowLabel(false).WithShowValue(false)) {
+    SetAccessibleLabel("Settings");
+  }
+
+  void Draw(IGraphics& g) override {
+    const float x = mRECT.MW(), y = mRECT.MH() - 1;
+    constexpr std::array<float, 4> radii{7.5f, 10.f, 10.f, 7.5f};
+    g.PathClear();
+    for (int i = 0; i < 32; ++i) {
+      const auto angle = float(i) * 6.2831853f / 32;
+      const auto radius = radii[i % radii.size()];
+      const float px = x + radius * std::cos(angle), py = y + radius * std::sin(angle);
+      if (i == 0) g.PathMoveTo(px, py);
+      else g.PathLineTo(px, py);
+    }
+    g.PathClose();
+    g.PathStroke(ink, 1.45f);
+    g.DrawCircle(ink, x, y, 3.3f, nullptr, 1.45f);
+  }
+};
+
 class GraphSizeButton final : public IControl {
 public:
   explicit GraphSizeButton(IActionFunction action) : IControl(IRECT()) {
@@ -1113,12 +1138,11 @@ public:
     monitorTabs->SetAccessibleLabel("Live PLAY graph");
     portraitReset = Add(new ResetButton([this](IControl*) { ResetOffsets(); }));
     zeroHint = Add(new ITextControl(IRECT(), "0 = preset", IText(12.f, quiet, "Inter-Regular")));
-    if (HasBluetoothMidiPicker()) {
-      midiButton = Add(new IVButtonControl(IRECT(), [this](IControl*) {
-        keys->ReleaseTouches();
-        OpenBluetoothMidiPicker(&ui);
-      }, "MIDI", trim.WithLabelText(IText(12.f, ink, "Inter-Bold"))));
-      midiButton->SetAccessibleLabel("Bluetooth MIDI devices");
+    if (IsStandaloneApp()) {
+      settingsButton = Add(new SettingsButton([this](IControl*) {
+        keys->ReleaseAll();
+        OpenStandaloneSettings(&ui);
+      }));
     }
     heading = MakeLabel("", 20.f);
     tabs = Add(new PageTabs([this](IControl* control) {
@@ -1215,7 +1239,7 @@ public:
            brand, programCode, presetName, heading, reset, portraitReset, zeroHint,
            envelope, filter, chorus, octaveTitle, octaveDown, octaveUp, octaveValue, holdButton,
            graphSize, monitorTabs}) item->Hide(true);
-    if (midiButton) midiButton->Hide(true);
+    if (settingsButton) settingsButton->Hide(true);
     envelope->EnableEditing(portrait);
     filter->EnableEditing(portrait);
     if (!portrait) graphExpanded = false;
@@ -1234,20 +1258,19 @@ public:
     const float bottom = height >= 600 ? 29.f : wide ? 19.f : 8.f;
     const auto canvas = IRECT(inset, top, width - inset, std::max(top + 105, height - bottom));
     const auto header = canvas.GetFromTop(43);
+    const auto controlsHeader = settingsButton ? header.GetReducedFromRight(44) : header;
+    if (settingsButton) Position(*settingsButton, header.GetFromRight(44));
     if (wide) {
-      const float titleWidth = header.W() * .21f, modeWidth = header.W() * .28f;
-      presetName->Place(header.GetFromLeft(titleWidth), 19.f);
-      if (upright) Position(*keyboardToggle, header.GetFromRight(44));
-      else Position(*keyboardMode, header.GetFromRight(modeWidth).GetVPadded(-3));
-      const auto pageRow = header.GetReducedFromLeft(titleWidth + 5).GetReducedFromRight(modeWidth + 12);
-      Position(*tabs, (midiButton ? pageRow.GetReducedFromRight(44) : pageRow).GetVPadded(-3));
-      if (midiButton) Position(*midiButton, pageRow.GetFromRight(44));
+      const float titleWidth = controlsHeader.W() * .21f, modeWidth = controlsHeader.W() * .28f;
+      presetName->Place(controlsHeader.GetFromLeft(titleWidth), 19.f);
+      if (upright) Position(*keyboardToggle, controlsHeader.GetFromRight(44));
+      else Position(*keyboardMode, controlsHeader.GetFromRight(modeWidth).GetVPadded(-3));
+      const auto pageRow = controlsHeader.GetReducedFromLeft(titleWidth + 5).GetReducedFromRight(modeWidth + 12);
+      Position(*tabs, pageRow.GetVPadded(-3));
     } else {
-      const auto left = header.GetFromLeft(header.W() * .48f);
-      presetName->Place(midiButton ? left.GetReducedFromRight(44) : left, 19.f);
-      if (midiButton) Position(*midiButton, left.GetFromRight(44));
-      if (upright) Position(*keyboardToggle, header.GetFromRight(44));
-      else Position(*keyboardMode, header.GetFromRight(header.W() * .50f).GetVPadded(-3));
+      presetName->Place(controlsHeader.GetFromLeft(controlsHeader.W() * .48f), 19.f);
+      if (upright) Position(*keyboardToggle, controlsHeader.GetFromRight(44));
+      else Position(*keyboardMode, controlsHeader.GetFromRight(controlsHeader.W() * .50f).GetVPadded(-3));
       Position(*tabs, canvas.GetReducedFromTop(44).GetFromTop(35));
     }
     tabs->SetDisabled(mode == 2);
@@ -1467,9 +1490,10 @@ private:
     }
     const auto brandRow = canvas.GetFromTop(43);
     const auto brandArea = brandRow.GetFromLeft(width * .48f);
-    Position(*brand, midiButton ? brandArea.GetReducedFromRight(42) : brandArea);
-    if (midiButton) Position(*midiButton, brandArea.GetFromRight(42));
-    Position(*keyboardToggle, brandRow.GetFromRight(46));
+    Position(*brand, brandArea);
+    const auto right = settingsButton ? brandRow.GetReducedFromRight(44) : brandRow;
+    Position(*keyboardToggle, right.GetFromRight(46));
+    if (settingsButton) Position(*settingsButton, brandRow.GetFromRight(44));
     rules[0] = IRECT(canvas.L, brandRow.B, canvas.R, brandRow.B);
     const auto presetRow = canvas.GetReducedFromTop(45).GetFromTop(57);
     Position(*programCode, presetRow.GetFromTop(22));
@@ -1622,7 +1646,7 @@ private:
   }
 
   IGraphics& ui;
-  IVButtonControl* midiButton = nullptr;
+  SettingsButton* settingsButton = nullptr;
   PresetNameButton* presetName = nullptr;
   bool portrait = false;
   std::array<IRECT, 6> rules{};

@@ -16,7 +16,7 @@ set_source_files_properties("${app_icons}" PROPERTIES MACOSX_PACKAGE_LOCATION Re
 get_target_property(app_sources ${app} SOURCES)
 list(FILTER app_sources EXCLUDE REGEX "/IPlugAUPlayer[.]mm$")
 set_property(TARGET ${app} PROPERTY SOURCES "${app_sources}")
-set(standalone_sources "${adapter}/StandaloneAudio.mm" "${adapter}/StandaloneMidiInput.mm")
+set(standalone_sources "${adapter}/StandaloneAudio.mm" "${adapter}/StandaloneMidiInput.mm" "${adapter}/StandaloneSettings.mm")
 target_sources(${app} PRIVATE ${standalone_sources})
 set_source_files_properties(${standalone_sources} PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 target_include_directories(${app} PRIVATE "${IPLUG2_DIR}/IPlug/AUv3/iOSApp")

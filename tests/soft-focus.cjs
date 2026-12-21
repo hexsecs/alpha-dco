@@ -315,14 +315,15 @@ assert.deepEqual(Array.from(evaluate('[p[16],p[17]]')), [0, 0])
 assert.equal(evaluate('tab'), 0)
 
 evaluate('menu = -1; window.softFocusPresentation([false, false, 1, true])')
-assert.match(surface.innerHTML, />MIDI</)
+assert.match(surface.innerHTML, /id="settings"/)
+assert.doesNotMatch(surface.innerHTML, />MIDI</)
 messages.length = 0
-click(526, 25)
+click(789, 25)
 assert.deepEqual(messages, [[7, 0, 0]])
 click(430, 25)
 assert.equal(evaluate('tab'), 3)
 evaluate('window.softFocusPresentation([false, false, 1, false])')
-assert.doesNotMatch(surface.innerHTML, />MIDI</)
+assert.doesNotMatch(surface.innerHTML, /id="settings"/)
 
 evaluate("window.softFocusPresentation([false, false, 1, true]); browseAction('open')")
 messages.length = 0

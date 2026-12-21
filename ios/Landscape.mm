@@ -5,7 +5,7 @@
 #include "IControl.h"
 #include "IPlugWebView.h"
 #import <WebKit/WebKit.h>
-#import <CoreAudioKit/CABTMIDICentralViewController.h>
+#import "StandaloneSettings.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #include <array>
@@ -161,7 +161,7 @@ public:
 
     if (!visible || !ready) return;
     if (event == 7) {
-      OpenBluetoothMidiPicker(GetUI());
+      OpenStandaloneSettings(GetUI());
       return;
     }
     if (event == 6) {
@@ -212,7 +212,7 @@ private:
   }
 
   void Present(bool open) {
-    Call("softFocusPresentation", @[@(!wide), @(open), @(int(Plugin().monitor.mode)), @(HasBluetoothMidiPicker())]);
+    Call("softFocusPresentation", @[@(!wide), @(open), @(int(Plugin().monitor.mode)), @(IsStandaloneApp())]);
     if (!visible) EvaluateJavaScript("window.softFocusRelease()");
   }
 
@@ -388,7 +388,7 @@ private:
     if (![name isKindOfClass:NSString.class]) name = @"";
     if ([action isEqualToString:@"import-sysex"] || [action isEqualToString:@"export-sysex"] ||
         [action isEqualToString:@"export-bank-sysex"]) {
-      if (!browser || !HasBluetoothMidiPicker()) return;
+      if (!browser || !IsStandaloneApp()) return;
       Call("softFocusStatus", @[@""]);
       if ([action isEqualToString:@"import-sysex"]) PickSysEx();
       else if ([action isEqualToString:@"export-bank-sysex"]) ExportSysExBank(presetId);
@@ -537,24 +537,12 @@ bool TickSoftFocusMonitor(IGraphics* ui, unsigned ticks) {
   return true;
 }
 
-bool HasBluetoothMidiPicker() {
+bool IsStandaloneApp() {
   return [[NSBundle mainBundle].bundleIdentifier isEqualToString:@"com.hexsecs.AlphaJuno"];
 }
 
-void OpenBluetoothMidiPicker(IGraphics* ui) {
-  if (!HasBluetoothMidiPicker()) return;
-  auto* presenter = PickerPresenter(ui);
-  if (!presenter) return;
-
-  auto* picker = [[CABTMIDICentralViewController alloc] init];
-  picker.title = @"Bluetooth MIDI";
-  __weak UIViewController* weakPicker = picker;
-  UIAction* close = [UIAction actionWithHandler:^(__kindof UIAction*) {
-    [weakPicker dismissViewControllerAnimated:YES completion:nil];
-  }];
-  picker.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc]
-    initWithBarButtonSystemItem:UIBarButtonSystemItemDone primaryAction:close];
-  auto* navigation = [[UINavigationController alloc] initWithRootViewController:picker];
-  navigation.modalPresentationStyle = UIModalPresentationFormSheet;
-  [presenter presentViewController:navigation animated:YES completion:nil];
+void OpenStandaloneSettings(IGraphics* ui) {
+  if (!IsStandaloneApp()) return;
+  if (auto* presenter = PickerPresenter(ui))
+    [NSNotificationCenter.defaultCenter postNotificationName:JunoOpenStandaloneSettings object:presenter];
 }

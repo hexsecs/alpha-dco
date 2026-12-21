@@ -19,6 +19,7 @@ public:
   using Source = uintptr_t;
 
   void connect(Source source) { sources.try_emplace(source); }
+  bool connected(Source source) const { return sources.count(source) != 0; }
 
   template<class Send>
   void receive(Source source, MidiMessage message, const Send& send) {

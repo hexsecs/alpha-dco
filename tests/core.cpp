@@ -2,6 +2,7 @@
 #include "ToneSysEx.h"
 #include "PresetSession.h"
 #include "../ios/StandaloneMidi.h"
+#include "../ios/MidiLearn.h"
 #include "../ios/PlayMonitor.h"
 #include <cmath>
 #include <cstdlib>
@@ -648,6 +649,27 @@ void toneModifyTest() {
 }
 
 void standaloneMidiTest() {
+  MidiLearn learn;
+  CHECK(learn.armedParameter() == -1 && learn.receive(0, 74, 80).parameter == -1);
+  learn.arm(cutoff);
+  CHECK(learn.receive(0, 64, 127).parameter == -1 && learn.armedParameter() == cutoff);
+  CHECK(learn.receive(0, 123, 0).parameter == -1 && learn.armedParameter() == cutoff);
+  CHECK(learn.receive(16, 74, 80).parameter == -1 && learn.armedParameter() == cutoff);
+  const auto acquired = learn.receive(2, 74, 80);
+  CHECK(acquired.learned && acquired.parameter == cutoff && learn.armedParameter() == -1);
+  CHECK(learn.receive(2, 74, 110).value == 110 && learn.receive(0, 74, 110).parameter == -1);
+  learn.arm(brilliance);
+  CHECK(learn.receive(2, 74, 100).learned && learn.binding(cutoff).channel == -1);
+  CHECK(learn.binding(brilliance).channel == 2 && learn.binding(brilliance).controller == 74);
+  CHECK(learn.receive(2, 74, 0).value == -32 && learn.receive(2, 74, 127).value == 32);
+  CHECK(learn.receive(2, 74, 64).value == 0);
+  CHECK(learn.assign(pulseWave, 0, 20) && !learn.assign(-1, 0, 20));
+  CHECK(learn.receive(0, 20, 64).value == 2 && learn.receive(0, 20, 127).value == 3);
+  learn.arm(resonance);
+  learn.cancel();
+  CHECK(!learn.receive(0, 20, 64).learned && learn.binding(resonance).channel == -1);
+  CHECK(learn.remove(brilliance) && learn.receive(2, 74, 64).parameter == -1);
+
   StandaloneMidi router;
   Voice voice;
   isolate(voice, 48000, sawWave, 1);

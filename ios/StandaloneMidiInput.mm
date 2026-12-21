@@ -1,7 +1,9 @@
 #import "StandaloneMidiInput.h"
+#import "StandaloneSettings.h"
 #import <CoreMIDI/CoreMIDI.h>
 #import <os/lock.h>
 
+#include "MidiLearn.h"
 #include "StandaloneMidi.h"
 #include <algorithm>
 #include <atomic>
@@ -12,6 +14,15 @@
 namespace {
 using juno::MidiMessage;
 using Source = juno::StandaloneMidi::Source;
+NSString* const mappingKey = @"MidiLearnMappingsV1";
+
+int StoredIndex(id value, int limit) {
+  if (![value isKindOfClass:NSNumber.class] || CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID())
+    return -1;
+  const double number = [value doubleValue];
+  if (!(number >= 0 && number < limit) || number != [value intValue]) return -1;
+  return static_cast<int>(number);
+}
 
 struct Event {
   Source source;
@@ -57,7 +68,6 @@ void Visit(void* context, MIDITimeStamp, MIDIUniversalMessage message) {
     case kMIDICVStatusControlChange:
       bytes.first = voice.controlChange.index;
       bytes.second = voice.controlChange.data;
-      if (bytes.first != 64 && bytes.first != 120 && bytes.first != 121 && bytes.first != 123) return;
       break;
     case kMIDICVStatusChannelPressure:
       bytes.first = voice.channelPressure;
@@ -81,15 +91,25 @@ void Visit(void* context, MIDITimeStamp, MIDIUniversalMessage message) {
   dispatch_source_t wake;
   std::shared_ptr<Inbox> inbox;
   AUScheduleMIDIEventBlock schedule;
+  AUParameterTree* parameterTree;
   Source nextSource;
   std::unordered_map<MIDIEndpointRef, Source> connections;
   juno::StandaloneMidi router;
+  juno::MidiLearn mappings;
 }
 
 - (instancetype)initWithAudioUnit:(AUAudioUnit*)unit {
   self = [super init];
   if (!self) return nil;
   schedule = unit.scheduleMIDIEventBlock;
+  parameterTree = unit.parameterTree;
+  for (id row in [NSUserDefaults.standardUserDefaults arrayForKey:mappingKey]) {
+    if (![row isKindOfClass:NSDictionary.class]) continue;
+    mappings.assign(StoredIndex(row[@"parameter"], juno::parameters.size()),
+                    StoredIndex(row[@"channel"], 16), StoredIndex(row[@"controller"], 120));
+  }
+  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(openSettings:)
+      name:JunoOpenStandaloneSettings object:nil];
   inbox = std::make_shared<Inbox>();
   nextSource = 1;
 
@@ -141,9 +161,53 @@ void Visit(void* context, MIDITimeStamp, MIDIUniversalMessage message) {
 }
 
 - (void)dealloc {
+  [NSNotificationCenter.defaultCenter removeObserver:self];
   if (port) MIDIPortDispose(port);
   if (client) MIDIClientDispose(client);
   if (wake) dispatch_source_cancel(wake);
+}
+
+- (void)openSettings:(NSNotification*)notice {
+  UIViewController* presenter = notice.object;
+  if ([presenter isKindOfClass:UIViewController.class]) PresentStandaloneSettings(presenter, self);
+}
+
+- (NSInteger)armedParameter { return mappings.armedParameter(); }
+
+- (NSString*)mappingForParameter:(NSInteger)parameter {
+  const auto binding = mappings.binding(static_cast<int>(parameter));
+  if (binding.channel < 0) return nil;
+  return [NSString stringWithFormat:@"Ch %d · CC %d", binding.channel + 1, binding.controller];
+}
+
+- (void)learnParameter:(NSInteger)parameter {
+  mappings.arm(static_cast<int>(parameter));
+  [self notifyMappingsChanged];
+}
+
+- (void)cancelLearning {
+  if (mappings.armedParameter() < 0) return;
+  mappings.cancel();
+  [self notifyMappingsChanged];
+}
+
+- (void)removeMappingForParameter:(NSInteger)parameter {
+  if (mappings.remove(static_cast<int>(parameter))) [self storeMappings];
+  [self notifyMappingsChanged];
+}
+
+- (void)notifyMappingsChanged {
+  [NSNotificationCenter.defaultCenter postNotificationName:JunoMidiMappingsChanged object:self];
+}
+
+- (void)storeMappings {
+  NSMutableArray* saved = [NSMutableArray array];
+  for (int parameter = 0; parameter < static_cast<int>(juno::parameters.size()); ++parameter) {
+    const auto binding = mappings.binding(parameter);
+    if (binding.channel >= 0)
+      [saved addObject:@{@"parameter":@(parameter), @"channel":@(binding.channel), @"controller":@(binding.controller)}];
+  }
+  [NSUserDefaults.standardUserDefaults setObject:saved forKey:mappingKey];
 }
 
 - (void)send:(MidiMessage)message {
@@ -155,6 +219,7 @@ void Visit(void* context, MIDITimeStamp, MIDIUniversalMessage message) {
 - (void)suspend {
   if (!(inbox->epoch.load() & 1)) return;
   ++inbox->epoch;
+  [self cancelLearning];
   router.panic([self](MidiMessage bytes) { [self send:bytes]; });
 }
 
@@ -181,7 +246,19 @@ void Visit(void* context, MIDITimeStamp, MIDIUniversalMessage message) {
     const auto& batch = *inbox->outgoing;
     for (size_t i = 0; i < batch.count; ++i) {
       const auto& event = batch.events[i];
-      if (event.epoch == epoch) router.receive(event.source, event.bytes, send);
+      if (event.epoch != epoch) continue;
+      const auto bytes = event.bytes;
+      if ((bytes.status & 0xf0) == 0xb0 && router.connected(event.source)) {
+        const auto update = mappings.receive(bytes.status & 15, bytes.first, bytes.second);
+        if (update.learned) {
+          [self storeMappings];
+          [self notifyMappingsChanged];
+        } else if (update.parameter >= 0) {
+          AUParameter* parameter = [parameterTree parameterWithAddress:update.parameter];
+          if (parameter.value != update.value) parameter.value = update.value;
+        }
+      }
+      router.receive(event.source, bytes, send);
     }
   }
   inbox->outgoing->count = 0;

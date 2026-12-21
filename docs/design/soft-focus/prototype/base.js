@@ -84,7 +84,7 @@ end()
 const pages=['PLAY','OSC','FILTER','AMP/FX','ENV']
 const edges=[245,303,354,421,494,546]
 function pageEdges(){
- return typeof bluetoothMidiAvailable !== 'undefined' && bluetoothMidiAvailable
+ return typeof standaloneAvailable !== 'undefined' && standaloneAvailable
   ? [245,295,343,397,464,505] : edges
 }
 function header(i){
@@ -109,30 +109,41 @@ for(let j=0;j<pages.length;j++){
 end()
 
 group('keyboard-controls')
-if(nav!==edges){
- line(507,15,507,37,fine)
- mid(526,31,'MIDI',11,1,C,.25)
- hit(505,0,41,52,'bluetooth-midi',0)
-}
+const d=nav===edges?0:-39
 if(editor&&!expanded){
- txt(709,31,'Show keys',14,1,C,'end',-.4)
- hit(618,0,146,52,'keyboard',0)
+ txt(709+d,31,'Show keys',14,1,C,'end',-.4)
+ hit(618+d,0,146,52,'keyboard',0)
 }else{
- plus(568,26,false,5);mid(604,30.5,'Oct '+(octave>0?'+'+octave:octave),12,1,C,-.2);plus(639,26,true,5)
- dot(664,26,3.6,held?accent:bg,held?accent:M,1.5);txt(674,31,'Hold',13.5,1,C,'start',-.45)
- hit(546,0,44,52,'oct',-1);hit(617,0,44,52,'oct',1)
- hit(661,0,52,52,'hold',0);hit(715,0,50,52,'keyboard',0)
+ plus(568+d,26,false,5);mid(604+d,30.5,'Oct '+(octave>0?'+'+octave:octave),12,1,C,-.2);plus(639+d,26,true,5)
+ dot(664+d,26,3.6,held?accent:bg,held?accent:M,1.5);txt(674+d,31,'Hold',13.5,1,C,'start',-.45)
+ hit(546+d,0,44,52,'oct',-1);hit(617+d,0,44,52,'oct',1)
+ hit(661+d,0,52,52,'hold',0);hit(715+d,0,50,52,'keyboard',0)
 }
-line(765,15,765,37,fine)
-pos(738,25)
+line(765+d,15,765+d,37,fine)
+pos(738+d,25)
 box(-12,-9,24,14,'none',1.3,C,1.45)
 for(let j=1;j<=4;j++){let x=j*4.8-12;line(x,-9,x,5,C,1);if(j!=3)box(x-1.8,-9,3.6,8,C,.25)}
 path(editor&&!expanded?'M-4 12L0 9L4 12':'M-4 9L0 12L4 9',C,1.5)
 end()
-hit(766,0,46,52,'expand',0)
-pos(789,26)
+hit(766+d,0,d?39:46,52,'expand',0)
+pos(789+d,26)
 path(expanded?'M-10 -3H-4V-9M4 -9V-3H10M-10 3H-4V9M4 9V3H10':'M-10 -3V-9H-4M4 -9H10V-3M-10 3V9H-4M4 9H10V3',C,1.7)
-end();end()
+end()
+if(d){
+ line(765,15,765,37,fine)
+ group('settings')
+ pos(789,26)
+ const radii=[7.5,10,10,7.5]
+ const gear=Array.from({length:32},(_,i)=>{
+  const angle=i*Math.PI/16,r=radii[i%4]
+  return (i?'L':'M')+(r*Math.cos(angle)).toFixed(2)+' '+(r*Math.sin(angle)).toFixed(2)
+ }).join('')
+ path(gear+'Z',C,1.45)
+ dot(0,0,3.3,'none',C,1.45)
+ end();end()
+ hit(766,0,46,52,'settings',0)
+}
+end()
 }
 function heading(x,title){txt(x,78,title,19,1,C,'start',-.85)}
 function mode(r,v){
