@@ -24,15 +24,24 @@ button:disabled{opacity:.45}
 #compact-browser header,#compact-browser footer{display:flex;gap:8px;align-items:center;justify-content:space-between}
 #compact-browser h1{font-size:25px;letter-spacing:-.8px;margin:0}
 #compact-browser input,#compact-browser select,#preset-dialog input{box-sizing:border-box;padding:9px;border:1px solid #a5a59a;border-radius:4px;background:#fffef8;color:#242622;font:16px Inter,sans-serif}
+#compact-bank{flex:1;min-width:0}
 #compact-list{overflow:auto;flex:1;min-height:0;border-top:1px solid #b8bbb3}
 #compact-list article{display:flex;gap:6px;border-bottom:1px solid #d3d4cc;min-height:48px;align-items:stretch}
 #compact-list article.selected{box-shadow:inset 3px 0 #ed4c20;background:#e6e5dd}
 #compact-list article button{border:0;background:transparent}
 #compact-list article button:first-child{flex:1;text-align:left;padding-left:12px}
 #compact-list small{font:12px "DM Mono",monospace;color:#555954;margin-right:10px}
-#preset-dialog{border:1px solid #b8bbb3;border-radius:8px;background:#f3f2eb;color:#242622;width:min(330px,85vw);box-sizing:border-box;font:15px Inter,sans-serif}
+#preset-dialog{max-height:calc(100% - 24px);overflow:auto;border:1px solid #b8bbb3;border-radius:8px;background:#f3f2eb;color:#242622;width:min(330px,85vw);box-sizing:border-box;font:15px Inter,sans-serif}
 #preset-dialog::backdrop{background:#21232066}
-#preset-dialog input{width:100%}
+#preset-name,#preset-choices select{width:100%}
+#preset-choices{max-height:34vh;overflow:auto}
+#preset-choices select{font:16px Inter,sans-serif;padding:7px 4px;background:#fffef8;color:inherit;border:1px solid #a5a59a;border-radius:4px}
+.preset-choice,.duplicate-choice{display:flex;gap:8px;min-height:44px;align-items:center;border-top:1px solid #d3d4cc}
+.preset-choice input{flex:none;width:19px;height:19px;accent-color:#b83b1d}
+.duplicate-choice{align-items:stretch;flex-direction:column;padding:6px 0}
+#preset-choices small{display:block;color:#555954;margin:3px 0}
+#preset-dialog h2{margin:0 0 10px;font-size:20px}
+#preset-dialog button{min-height:38px}
 #preset-dialog footer{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
 #preset-menu{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #preset-status{position:fixed;bottom:2%;left:8%;padding:7px;background:#f3f2eb;font:13px Inter,sans-serif;color:#9d351f}
@@ -69,9 +78,9 @@ text{-webkit-text-size-adjust:none}
 <form id="preset-form" hidden>
 <p id="dialog-detail"></p>
 <input id="preset-name" maxlength="40" aria-label="Preset name" hidden>
-<footer><button id="preset-confirm" class="primary" type="submit">Confirm</button></footer>
+<div id="preset-choices" hidden></div>
 </form>
-<footer><button id="preset-cancel">Cancel</button></footer>
+<footer><button id="preset-cancel">Cancel</button><button id="preset-confirm" class="primary" type="submit" form="preset-form">Confirm</button></footer>
 </dialog>
 <output id="preset-status" hidden aria-live="polite"></output>
 <script>

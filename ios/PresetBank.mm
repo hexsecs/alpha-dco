@@ -1,5 +1,7 @@
 #import "PresetBank.h"
 
+#import <CommonCrypto/CommonDigest.h>
+
 #include <cmath>
 #include <fcntl.h>
 #include <sys/file.h>
@@ -7,13 +9,32 @@
 
 namespace juno {
 namespace {
-constexpr NSUInteger bankVersion = 2;
+constexpr NSUInteger bankVersion = 3;
 constexpr NSUInteger maxPresets = 4096;
 constexpr NSUInteger maxBankBytes = 4 * 1024 * 1024;
 
 bool UserId(NSString* id) {
   return [id isKindOfClass:NSString.class] && [id hasPrefix:@"user."] &&
          [[NSUUID alloc] initWithUUIDString:[id substringFromIndex:5]] != nil;
+}
+
+bool ImportedBankId(NSString* id) {
+  return [id isKindOfClass:NSString.class] && [id hasPrefix:@"bank."] &&
+         [[NSUUID alloc] initWithUUIDString:[id substringFromIndex:5]] != nil;
+}
+
+NSString* SourceSignature(const std::vector<sysex::Tone>& tones) {
+  std::vector<uint8_t> canonical;
+  canonical.reserve(tones.size() * sizeof(sysex::Apr));
+  for (const auto& tone : tones) {
+    const auto bytes = sysex::encode(tone);
+    canonical.insert(canonical.end(), bytes.begin(), bytes.end());
+  }
+  unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+  CC_SHA256(canonical.data(), static_cast<CC_LONG>(canonical.size()), digest);
+  NSMutableString* signature = [NSMutableString stringWithCapacity:sizeof(digest) * 2];
+  for (auto byte : digest) [signature appendFormat:@"%02x", static_cast<unsigned>(byte)];
+  return signature;
 }
 
 bool PresetId(NSString* id) {
@@ -33,7 +54,7 @@ NSString* PresetName(id text) {
 
 NSMutableDictionary* EmptyBank() {
   return [@{@"version": @(bankVersion), @"user": [NSMutableArray array],
-            @"favorites": [NSMutableArray array], @"recent": [NSMutableArray array]} mutableCopy];
+            @"banks": [NSMutableArray array], @"favorites": [NSMutableArray array], @"recent": [NSMutableArray array]} mutableCopy];
 }
 
 NSMutableDictionary* Decode(NSData* data) {
@@ -41,23 +62,42 @@ NSMutableDictionary* Decode(NSData* data) {
   id raw = [NSJSONSerialization JSONObjectWithData:data options:0 error:nullptr];
   if (![raw isKindOfClass:NSDictionary.class]) return nil;
   NSDictionary* doc = raw;
-  if (![doc[@"version"] isEqual:@1] && ![doc[@"version"] isEqual:@(bankVersion)]) return nil;
+  if (![doc[@"version"] isEqual:@1] && ![doc[@"version"] isEqual:@2] &&
+      ![doc[@"version"] isEqual:@(bankVersion)]) return nil;
+  const NSUInteger version = [doc[@"version"] unsignedIntegerValue];
   if (![doc[@"user"] isKindOfClass:NSArray.class] || [doc[@"user"] count] > maxPresets) return nil;
 
   NSMutableDictionary* value = EmptyBank();
+  NSMutableSet* bankIds = [NSMutableSet setWithArray:@[@"existing", @"personal"]];
+  if (version == bankVersion) {
+    if (![doc[@"banks"] isKindOfClass:NSArray.class] || [doc[@"banks"] count] > maxPresets) return nil;
+    auto* hexOnly = [[NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdef"] invertedSet];
+    for (id row in doc[@"banks"]) {
+      if (![row isKindOfClass:NSDictionary.class]) return nil;
+      NSString* key = row[@"id"];
+      NSString* name = PresetName(row[@"name"]);
+      NSString* signature = row[@"sourceSignature"];
+      if (!ImportedBankId(key) || [bankIds containsObject:key] || !name ||
+          ![signature isKindOfClass:NSString.class] || signature.length != CC_SHA256_DIGEST_LENGTH * 2 ||
+          [signature rangeOfCharacterFromSet:hexOnly].location != NSNotFound) return nil;
+      [bankIds addObject:key];
+      [value[@"banks"] addObject:@{@"id":key, @"name":name, @"sourceSignature":signature}];
+    }
+  }
   NSMutableSet* ids = [NSMutableSet set];
   for (id row in doc[@"user"]) {
     if (![row isKindOfClass:NSDictionary.class]) return nil;
     NSString* id = row[@"id"];
     NSString* name = PresetName(row[@"name"]);
+    NSString* group = version == bankVersion ? row[@"bank"] : @"existing";
     Patch patch;
-    if (!UserId(id) || !name || [ids containsObject:id] || !ReadPresetValues(row[@"values"], patch))
+    if (![bankIds containsObject:group] || !UserId(id) || !name || [ids containsObject:id] || !ReadPresetValues(row[@"values"], patch))
       return nil;
     [ids addObject:id];
-    [value[@"user"] addObject:@{@"id": id, @"name": name, @"values": PresetValues(patch)}];
+    [value[@"user"] addObject:@{@"id": id, @"name": name, @"bank": group, @"values": PresetValues(patch)}];
   }
   // Version 1 had no preference lists. IDs never depend on factory bank order.
-  if ([doc[@"version"] isEqual:@(bankVersion)]) {
+  if (version >= 2) {
     for (NSString* key in @[@"favorites", @"recent"]) {
       NSArray* list = doc[key];
       if (![list isKindOfClass:NSArray.class] || list.count > maxPresets + 32) return nil;
@@ -127,16 +167,16 @@ NSDictionary* PresetBank::read() const {
          Decode(ReadBank([directory URLByAppendingPathComponent:@"bank.previous.json"])) ?: EmptyBank();
 }
 
-NSDictionary* PresetBank::edit(NSString* action, NSString* presetId, NSString* name, const Patch* patch) const {
-  return update(action, presetId, name, patch, nullptr);
+NSDictionary* PresetBank::edit(NSString* action, NSString* presetId, NSString* name, const Patch* patch, id ids) const {
+  return update(action, presetId, name, patch, nullptr, ids);
 }
 
-NSDictionary* PresetBank::importTones(const std::vector<sysex::Tone>& tones) const {
-  return update(nil, nil, nil, nullptr, &tones);
+NSDictionary* PresetBank::importTones(const std::vector<sysex::Tone>& tones, NSString* name) const {
+  return update(nil, nil, name, nullptr, &tones, nil);
 }
 
 NSDictionary* PresetBank::update(NSString* action, NSString* presetId, NSString* name, const Patch* patch,
-                                 const std::vector<sysex::Tone>* tones) const {
+                                 const std::vector<sysex::Tone>* tones, id ids) const {
   if (!directory || ![[NSFileManager defaultManager] createDirectoryAtURL:directory
                          withIntermediateDirectories:YES attributes:nil error:nullptr]) return nil;
   FileLock lock([directory URLByAppendingPathComponent:@"bank.lock"]);
@@ -162,19 +202,63 @@ NSDictionary* PresetBank::update(NSString* action, NSString* presetId, NSString*
   const auto index = [entries indexOfObjectPassingTest:^BOOL(NSDictionary* row, NSUInteger, BOOL*) {
     return [row[@"id"] isEqual:presetId];
   }];
+  NSMutableArray* banks = value[@"banks"];
   NSString* result = nil;
+  NSString* group = nil;
   if (tones) {
-    if (tones->empty() || tones->size() > maxPresets - entries.count) return nil;
-    for (const auto& tone : *tones) {
+    if (tones->empty() || tones->size() > sysex::maxTones) return nil;
+    NSString* signature = SourceSignature(*tones);
+    for (NSDictionary* folder in banks) {
+      if (![folder[@"sourceSignature"] isEqual:signature]) continue;
+      for (NSDictionary* row in entries) {
+        if ([row[@"bank"] isEqual:folder[@"id"]])
+          return @{@"bank":value, @"saved":row[@"id"], @"duplicate":@YES};
+      }
+    }
+    if (tones->size() > maxPresets - entries.count) return nil;
+    group = [@"bank." stringByAppendingString:NSUUID.UUID.UUIDString.lowercaseString];
+    [banks addObject:@{@"id":group, @"name":PresetName(name) ?: @"Imported SysEx", @"sourceSignature":signature}];
+    for (size_t i = 0; i < tones->size(); ++i) {
+      const auto& tone = (*tones)[i];
       NSString* title = PresetName([NSString stringWithUTF8String:tone.name.c_str()]);
-      if (!title) return nil;
+      if (!title) title = [NSString stringWithFormat:@"Imported Tone %zu", i + 1];
       NSString* importedId = [@"user." stringByAppendingString:NSUUID.UUID.UUIDString.lowercaseString];
       if (!result) result = importedId;
-      [entries addObject:@{@"id":importedId, @"name":title, @"values":PresetValues(tone.patch)}];
+      [entries addObject:@{@"id":importedId, @"name":title, @"bank":group, @"values":PresetValues(tone.patch)}];
     }
   } else if ([action isEqualToString:@"save"] && patch && (name = PresetName(name)) && entries.count < maxPresets) {
     result = [@"user." stringByAppendingString:NSUUID.UUID.UUIDString.lowercaseString];
-    [entries addObject:@{@"id":result, @"name":name, @"values":PresetValues(*patch)}];
+    [entries addObject:@{@"id":result, @"name":name, @"bank":@"personal", @"values":PresetValues(*patch)}];
+  } else if ([action isEqualToString:@"rename-bank"] && ImportedBankId(presetId) && (name = PresetName(name))) {
+    const auto bankIndex = [banks indexOfObjectPassingTest:^BOOL(NSDictionary* row, NSUInteger, BOOL*) {
+      return [row[@"id"] isEqual:presetId];
+    }];
+    if (bankIndex == NSNotFound) return nil;
+    NSMutableDictionary* folder = [banks[bankIndex] mutableCopy];
+    folder[@"name"] = name;
+    banks[bankIndex] = folder;
+  } else if ([action isEqualToString:@"delete"] || [action isEqualToString:@"delete-many"]) {
+    if ([action isEqualToString:@"delete"]) {
+      if (!UserId(presetId)) return nil;
+      ids = @[presetId];
+    }
+    if (![ids isKindOfClass:NSArray.class] || ![ids count] || [ids count] > entries.count) return nil;
+    NSMutableSet* removed = [NSMutableSet set];
+    for (id key in ids) {
+      if (!UserId(key) || [removed containsObject:key]) return nil;
+      [removed addObject:key];
+    }
+    NSIndexSet* matches = [entries indexesOfObjectsPassingTest:^BOOL(NSDictionary* row, NSUInteger, BOOL*) {
+      return [removed containsObject:row[@"id"]];
+    }];
+    if (matches.count != removed.count) return nil;
+    [entries removeObjectsAtIndexes:matches];
+    [value[@"favorites"] removeObjectsInArray:ids];
+    [value[@"recent"] removeObjectsInArray:ids];
+    NSSet* remaining = [NSSet setWithArray:[entries valueForKey:@"bank"]];
+    [banks removeObjectsAtIndexes:[banks indexesOfObjectsPassingTest:^BOOL(NSDictionary* row, NSUInteger, BOOL*) {
+      return ![remaining containsObject:row[@"id"]];
+    }]];
   } else if ([action isEqualToString:@"favorite"] && PresetId(presetId) && (!UserId(presetId) || index != NSNotFound)) {
     NSMutableArray* favorites = value[@"favorites"];
     if ([favorites containsObject:presetId]) [favorites removeObject:presetId]; else [favorites addObject:presetId];
@@ -184,17 +268,14 @@ NSDictionary* PresetBank::update(NSString* action, NSString* presetId, NSString*
     [recent insertObject:presetId atIndex:0];
     if (recent.count > 32) [recent removeLastObject];
   } else if (UserId(presetId) && index != NSNotFound) {
-    NSDictionary* entry = entries[index];
-    if ([action isEqualToString:@"delete"]) {
-      [entries removeObjectAtIndex:index];
-      [value[@"favorites"] removeObject:presetId];
-      [value[@"recent"] removeObject:presetId];
-    } else if ([action isEqualToString:@"rename"] && (name = PresetName(name))) {
-      entries[index] = @{@"id":presetId, @"name":name, @"values":entry[@"values"]};
+    NSMutableDictionary* entry = [entries[index] mutableCopy];
+    if ([action isEqualToString:@"rename"] && (name = PresetName(name))) {
+      entry[@"name"] = name;
     } else if ([action isEqualToString:@"overwrite"] && patch) {
-      entries[index] = @{@"id":presetId, @"name":entry[@"name"], @"values":PresetValues(*patch)};
+      entry[@"values"] = PresetValues(*patch);
       result = presetId;
     } else return nil;
+    entries[index] = entry;
   } else return nil;
 
   NSData* next = [NSJSONSerialization dataWithJSONObject:value options:0 error:nullptr];

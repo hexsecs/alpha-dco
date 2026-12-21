@@ -254,20 +254,21 @@ private:
       Call("softFocusStatus", @[message]);
       return;
     }
-    for (size_t i = 0; i < tones.size(); ++i) {
-      if (tones[i].name.empty()) {
-        tones[i].name = "Imported Tone " + std::to_string(i + 1);
-      }
+    NSString* name = url.lastPathComponent.stringByDeletingPathExtension;
+    if (name.length > 40) {
+      const auto limit = [name rangeOfComposedCharacterSequenceAtIndex:39];
+      name = [name substringToIndex:NSMaxRange(limit) <= 40 ? NSMaxRange(limit) : limit.location];
     }
-    NSDictionary* saved = bank.importTones(tones);
+    NSDictionary* saved = bank.importTones(tones, name);
     if (!saved) {
-      Call("softFocusStatus", @[@"Could not save the imported tones. Check available space in the User bank."]);
+      Call("softFocusStatus", @[@"Could not save the imported tones. Check available space in the user library."]);
       return;
     }
     Call("softFocusBank", saved[@"bank"]);
     Call("softFocusSaved", @[saved[@"saved"]]);
-    Call("softFocusStatus", @[[NSString stringWithFormat:@"Imported %zu %@", tones.size(),
-                               tones.size() == 1 ? @"tone" : @"tones"]]);
+    NSString* status = [saved[@"duplicate"] boolValue] ? @"Already imported. Showing the existing bank." :
+      [NSString stringWithFormat:@"Imported %zu %@", tones.size(), tones.size() == 1 ? @"tone" : @"tones"];
+    Call("softFocusStatus", @[status]);
   }
 
   void PickSysEx() {
@@ -283,8 +284,6 @@ private:
   }
 
   void ExportSysEx(NSString* presetId, NSString* name, id values) {
-    auto* presenter = PickerPresenter(GetUI());
-    if (!presenter) return;
     const bool userTone = [presetId hasPrefix:@"user."];
     NSDictionary* row = userTone ? UserPreset(presetId) : nil;
     juno::sysex::Tone tone;
@@ -298,10 +297,41 @@ private:
     const auto bytes = juno::sysex::encode(tone);
     const auto encodedName = juno::sysex::nameFromBytes(bytes.data() + 43);
     NSString* filename = encodedName.empty() ? @"Alpha Juno" : [NSString stringWithUTF8String:encodedName.c_str()];
+    ExportSysExFile(filename, [NSData dataWithBytes:bytes.data() length:bytes.size()]);
+  }
+
+  void ExportSysExBank(NSString* bankId) {
+    NSDictionary* snapshot = bank.read();
+    NSString* name = nil;
+    for (NSDictionary* folder in snapshot[@"banks"])
+      if ([folder[@"id"] isEqual:bankId]) { name = folder[@"name"]; break; }
+    NSMutableData* data = [NSMutableData data];
+    if (name) {
+      for (NSDictionary* row in snapshot[@"user"]) {
+        if (![row[@"bank"] isEqual:bankId]) continue;
+        juno::sysex::Tone tone;
+        if (!juno::ReadPresetValues(row[@"values"], tone.patch)) continue;
+        tone.name = [row[@"name"] UTF8String];
+        const auto bytes = juno::sysex::encode(tone);
+        [data appendBytes:bytes.data() length:bytes.size()];
+      }
+    }
+    if (!data.length) {
+      Call("softFocusStatus", @[@"Select an imported bank to export."]);
+      return;
+    }
+    ExportSysExFile(name, data);
+  }
+
+  void ExportSysExFile(NSString* name, NSData* data) {
+    auto* presenter = PickerPresenter(GetUI());
+    if (!presenter) return;
+    auto* separators = [NSCharacterSet characterSetWithCharactersInString:@"/:"];
+    NSString* filename = [[name componentsSeparatedByCharactersInSet:separators] componentsJoinedByString:@"-"];
+    if ([filename hasPrefix:@"."]) filename = [@"Alpha Juno " stringByAppendingString:filename];
     auto* manager = NSFileManager.defaultManager;
     auto* folder = [manager.temporaryDirectory URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
     auto* output = [folder URLByAppendingPathComponent:[filename stringByAppendingPathExtension:@"syx"]];
-    auto* data = [NSData dataWithBytes:bytes.data() length:bytes.size()];
     if (![manager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nullptr] ||
         ![data writeToURL:output options:NSDataWritingAtomic error:nullptr]) {
       [manager removeItemAtURL:folder error:nullptr];
@@ -314,8 +344,9 @@ private:
   }
 
   void PresetCommand(const char* bytes) {
-    if (!ready || !visible || std::strlen(bytes) > 4096) return;
-    NSData* data = [NSData dataWithBytes:bytes length:std::strlen(bytes)];
+    const size_t length = std::strlen(bytes);
+    if (!ready || !visible || length > 256 * 1024) return;
+    NSData* data = [NSData dataWithBytes:bytes length:length];
     id object = [NSJSONSerialization JSONObjectWithData:data options:0 error:nullptr];
     if (![object isKindOfClass:NSDictionary.class]) return;
     NSDictionary* command = object;
@@ -342,10 +373,12 @@ private:
     NSString* name = command[@"name"];
     if (![presetId isKindOfClass:NSString.class]) presetId = @"";
     if (![name isKindOfClass:NSString.class]) name = @"";
-    if ([action isEqualToString:@"import-sysex"] || [action isEqualToString:@"export-sysex"]) {
+    if ([action isEqualToString:@"import-sysex"] || [action isEqualToString:@"export-sysex"] ||
+        [action isEqualToString:@"export-bank-sysex"]) {
       if (!browser || !HasBluetoothMidiPicker()) return;
       Call("softFocusStatus", @[@""]);
       if ([action isEqualToString:@"import-sysex"]) PickSysEx();
+      else if ([action isEqualToString:@"export-bank-sysex"]) ExportSysExBank(presetId);
       else ExportSysEx(presetId, name, command[@"values"]);
       return;
     }
@@ -373,7 +406,7 @@ private:
     }
 
     const auto patch = Plugin().CurrentPatch();
-    NSDictionary* result = bank.edit(action, presetId, name, &patch);
+    NSDictionary* result = bank.edit(action, presetId, name, &patch, command[@"ids"]);
     if (!result) {
       Call("softFocusStatus", @[@"The preset bank could not be updated."]);
       return;
@@ -397,7 +430,9 @@ private:
     }
     Call("softFocusBank", result[@"bank"]);
     if (saved.length) Call("softFocusSaved", @[saved]);
-    Call("softFocusStatus", @[@""]);
+    Call("softFocusStatus", @[[action isEqualToString:@"delete-many"] ?
+      [NSString stringWithFormat:@"Deleted %lu %@", static_cast<unsigned long>([command[@"ids"] count]),
+        [command[@"ids"] count] == 1 ? @"preset" : @"presets"] : @""]);
   }
 
   void SendWaveforms() {

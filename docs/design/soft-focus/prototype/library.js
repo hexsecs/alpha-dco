@@ -95,9 +95,9 @@ function filters(){
  groups.forEach((l,i)=>{
  if(compact&&i>2)return
  let y=compact?93+i*45:i>2?299+(i-3)*45:119+i*45
- let sel=collection===i
+ let sel=collection===i || (i===5 && collection>i)
  if(sel)box(65,y-10,3.5,20,accent,.8)
- txt(77,y+5,l,14,sel?1:0,sel?C:M,'start',-.28)
+ txt(77,y+5,l,i===5?12:14,sel?1:0,sel?C:M,'start',-.28)
  num(197,y+5,results(i).length,13,M,'end')
  hit(65,y-22,136,44,'collection',i)
  })

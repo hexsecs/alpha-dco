@@ -127,16 +127,34 @@ evaluate('p[26] = p[28] = p[30] = p[32] = 0')
 assert.deepEqual(Array.from(evaluate('envelopeWidths()')), [20,20,20,52,20])
 evaluate('p = original.slice(); editor = true')
 evaluate(`window.softFocusBank({
- user:[{id:'user.fixture', name:'Patch <Bright>', values:[...original, 0, 0, 0, 0]}],
+ user:[{id:'user.fixture', bank:'personal', name:'Patch <Bright>', values:[...original, 0, 0, 0, 0]}],
  favorites:['user.fixture'], recent:[]
 }); window.softFocusSession({id:'user.fixture',name:'Patch <Bright>',baseline:[...original,0,0,0,0]})`)
 assert.match(evaluate('render()'), /Patch &lt;Bright&gt;/)
 evaluate("window.softFocusSaved(['user.fixture'])")
-assert.equal(evaluate('collection'), 5)
+assert.equal(evaluate('collectionBank().name'), 'My Presets')
 assert.equal(evaluate('sounds[selected].id'), 'user.fixture')
 evaluate("window.softFocusBank({user:[], favorites:[], recent:[]})")
 assert.equal(evaluate('sounds[loaded].name'), 'Patch <Bright>')
 assert.equal(evaluate('sounds[loaded].detached'), true)
+
+// Exact duplicates are handled inside each bank, and imports reveal their bank.
+evaluate(`
+ const values = [...original, 0, 0, 0, 0]
+ const row = {id:'user.original', bank:'existing', name:'Twin', values}
+ const duplicate = {...row, id:'user.duplicate'}
+ const otherBank = {...row, id:'user.import', bank:'bank.fixture'}
+ const tweaked = {...row, id:'user.tweaked', values:[...values.slice(0,39), 1]}
+ window.softFocusBank({user:[row, duplicate, otherBank, tweaked],
+   banks:[{id:'bank.fixture', name:'Factory <A>'}], favorites:[], recent:[]})
+ window.softFocusSaved(['user.import'])
+`)
+assert.equal(evaluate('collectionBank().name'), 'Factory <A>')
+assert.deepEqual(Array.from(evaluate('results().map(i => sounds[i].id)')), ['user.import'])
+assert.equal(evaluate('duplicatePresetGroups(library.user).length'), 1)
+assert.deepEqual(Array.from(evaluate('duplicatePresetGroups(library.user)[0].map(row => row.id)')), ['user.original', 'user.duplicate'])
+evaluate(`window.softFocusBank({...library, user:library.user.filter(row => row.bank !== 'bank.fixture'), banks:[]})`)
+assert.equal(evaluate('collection'), evaluate('userCollection'))
 
 // Native PLAY replaces the static preview only after presentation.
 messages.length = 0

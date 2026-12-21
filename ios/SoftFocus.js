@@ -6,7 +6,7 @@ const factory = sounds.map(tone => ({
 }))
 const presetMessage = (preset, data = {}) => IPlugSendMsg({preset, ...data})
 let session = {id: factory[0].id, name: factory[0].name, baseline: [...original, 0, 0, 0, 0]}
-let library = {user: [], favorites: [], recent: []}
+let library = {user: [], banks: [], favorites: [], recent: []}
 let bluetoothMidiAvailable = false
 let compact = false, lastCompactList = '', auditionTimer = null, dialogAction = ''
 const byId = id => document.getElementById(id)
@@ -14,7 +14,31 @@ const search = byId('search'), compactBrowser = byId('compact-browser')
 const compactSearch = byId('compact-search'), compactList = byId('compact-list')
 const bankSelect = byId('compact-bank'), typeSelect = byId('compact-type')
 const dialog = byId('preset-dialog'), form = byId('preset-form'), nameField = byId('preset-name')
-groups.push('User bank')
+const userCollection = groups.length
+groups.push('All User Presets')
+let userBanks = [], dialogTarget = '', deleteIds = [], duplicateSets = []
+const collectionBank = () => userBanks[collection - userCollection - 1]
+const bankIndex = id => {
+ const index = userBanks.findIndex(bank => bank.id === id)
+ return userCollection + index + 1
+}
+const bankOptions = () => userBanks.map((bank, i) =>
+ `<option value="${userCollection + i + 1}">${xmlText(bank.name)}</option>`).join('')
+const compactBankOptions = () => {
+ if (bankSelect) bankSelect.innerHTML = groups.map((name, i) =>
+  `<option value="${i}">${xmlText(name)}</option>`).join('') + bankOptions()
+}
+const bankRows = id => library.user.filter(row => row.bank === id)
+const countPresets = count => `${count} preset${count === 1 ? '' : 's'}`
+function duplicatePresetGroups(rows) {
+ const matches = new Map()
+ for (const row of rows) {
+  const key = JSON.stringify([row.bank, row.name, row.values])
+  if (!matches.has(key)) matches.set(key, [])
+  matches.get(key).push(row)
+ }
+ return [...matches.values()].filter(rows => rows.length > 1)
+}
 factory.forEach((tone, index) => { sounds[index] = tone })
 nameSize = text => text === 'Soft Focus' ? 20 : Math.min(19, 180 / Math.max(1, text.length))
 dirty = () => [...p, ...offsets].some((value, index) => value !== session.baseline[index])
@@ -24,7 +48,8 @@ results = (group = collection) => {
   const tone = sounds[i]
   if (!tone || tone.detached || (group === 1 && !stars.has(i))) return false
   if (group === 3 && !tone.code.startsWith('A') || group === 4 && !tone.code.startsWith('B') ||
-      group === 5 && !tone.id.startsWith('user.')) return false
+      group === userCollection && !tone.id.startsWith('user.') ||
+      group > userCollection && tone.bank !== userBanks[group - userCollection - 1]?.id) return false
   if (kind && tone.type !== types[kind]) return false
   return [tone.name, tone.code, tone.type].join(' ').toLowerCase().includes(query.trim().toLowerCase())
  })
@@ -32,10 +57,19 @@ results = (group = collection) => {
 
 function refreshLibrary() {
  const selectedId = sounds[selected]?.id
+ const selectedBank = collectionBank()?.id
+ const populated = new Set(library.user.map(row => row.bank))
+ userBanks = [
+  {id:'personal', name:'My Presets'},
+  ...(populated.has('existing') ? [{id:'existing', name:'Existing Presets'}] : []),
+  ...(library.banks || [])
+ ]
+ if (selectedBank) collection = bankIndex(selectedBank)
+ compactBankOptions()
  sounds.splice(0, sounds.length, ...factory)
  library.user.forEach((row, i) => sounds.push({
-  id: row.id, name: row.name, code: 'U' + String(i + 1).padStart(2, '0'),
-  type: 'User', desc: 'Saved in your user bank.', patch: row.values.slice(0, 36), mods: row.values.slice(36)
+  id: row.id, bank: row.bank, name: row.name, code: 'U' + String(i + 1).padStart(2, '0'),
+  type: 'User', desc: userBanks.find(bank => bank.id === row.bank)?.name || '', patch: row.values.slice(0, 36), mods: row.values.slice(36)
  }))
  loaded = sounds.findIndex(tone => tone.id === session.id)
  if (loaded < 0) {
@@ -97,28 +131,103 @@ function renderCompact() {
  byId('compact-load').disabled = selected < 0
 }
 
-function showDialog(action) {
+function showDialog(action, ids = []) {
  if (!dialog) return
  dialogAction = action
+ deleteIds = ids
  const tone = sounds[selected]
  const userTone = tone?.id.startsWith('user.') && !tone.detached
- const options = [{id:'save', label:'Save As'}]
- if (bluetoothMidiAvailable) {
-  options.push({id:'import-sysex', label:'Import SysEx'})
-  if (tone && !tone.detached) options.push({id:'export-sysex', label:'Export Selected SysEx'})
+ const folder = collectionBank()
+ const imported = folder?.id.startsWith('bank.')
+ dialogTarget = action === 'rename-bank' ? folder.id : tone?.id || ''
+ const choices = byId('preset-choices'), confirm = byId('preset-confirm')
+ const detail = byId('dialog-detail')
+ const titles = {
+  manage:'Manage presets', banks:'User banks', save:'Save as', rename:'Rename preset', overwrite:'Overwrite preset',
+  delete:'Delete preset', discard:'Replace your edits?', 'choose-delete':'Select presets to delete',
+  'review-duplicates':'Review duplicate presets', 'delete-many':'Delete selected presets?',
+  'clear-user':'Clear all user presets?', 'delete-bank':'Delete bank?', 'rename-bank':'Rename bank'
  }
- if (userTone) options.push({id:'rename', label:'Rename'}, {id:'overwrite', label:'Overwrite'}, {id:'delete', label:'Delete'})
- byId('dialog-title').textContent = ({manage:'Manage presets', save:'Save as', rename:'Rename', overwrite:'Overwrite', delete:'Delete', discard:'Replace your edits?'})[action]
+ byId('dialog-title').textContent = action === 'manage' && folder ? folder.name : titles[action]
  const menu = byId('preset-menu')
  menu.hidden = action !== 'manage'
- menu.innerHTML = options.map(option => `<button data-preset-action="${option.id}">${option.label}</button>`).join('')
+ if (action === 'manage') {
+  const options = [{id:'save', label:'Save As'}, {id:'banks', label:'Browse User Banks'}]
+  if (bluetoothMidiAvailable) {
+   options.push({id:'import-sysex', label:'Import SysEx'})
+   if (tone && !tone.detached) options.push({id:'export-sysex', label:'Export Preset'})
+   if (imported) options.push({id:'export-bank-sysex', label:'Export Bank'})
+  }
+  if (userTone) options.push({id:'rename', label:'Rename Preset'}, {id:'overwrite', label:'Overwrite Preset'}, {id:'delete', label:'Delete Preset'})
+  if (imported) options.push({id:'rename-bank', label:'Rename Bank'}, {id:'delete-bank', label:'Delete Bank'})
+  if (library.user.length) options.push({id:'choose-delete', label:'Select Presets'}, {id:'review-duplicates', label:'Review Duplicates'}, {id:'clear-user', label:'Clear All User Presets'})
+  menu.innerHTML = options.map(option => `<button data-preset-action="${option.id}">${option.label}</button>`).join('')
+ }
  form.hidden = action === 'manage'
- nameField.hidden = action !== 'save' && action !== 'rename'
- nameField.value = action === 'rename' ? tone.name : ''
- nameField.placeholder = 'Preset name'
- byId('dialog-detail').textContent = action === 'overwrite' ? 'Use the current sound for this preset?' :
-  action === 'delete' ? 'Delete this user preset?' : action === 'discard' ? 'Loading another preset will replace the current edits.' : ''
+ nameField.hidden = !['save', 'rename', 'rename-bank'].includes(action)
+ nameField.value = action === 'rename' ? tone.name : action === 'rename-bank' ? folder.name : ''
+ nameField.placeholder = action === 'rename-bank' ? 'Bank name' : 'Preset name'
+ nameField.setAttribute('aria-label', nameField.placeholder)
+ choices.innerHTML = ''
+ choices.hidden = true
+ confirm.hidden = action === 'manage'
+ confirm.disabled = false
+ byId('preset-cancel').textContent = action === 'manage' ? 'Close' : 'Cancel'
+ confirm.textContent = 'Confirm'
+ detail.textContent = ({
+  save:'Saves the current sound in My Presets.',
+  overwrite:'Use the current sound for this preset?',
+  delete:'Delete this user preset?',
+  discard:'Loading another preset will replace the current edits.',
+  'delete-many':`Delete ${countPresets(ids.length)}? The current sound stays loaded.`,
+  'delete-bank':`Delete “${folder?.name}” and its ${countPresets(ids.length)}? The current sound stays loaded.`,
+  'clear-user':`Delete all ${countPresets(ids.length)} from your user library? The current sound stays loaded.`
+ })[action] || ''
+ if (['delete', 'delete-many', 'delete-bank', 'clear-user'].includes(action)) confirm.textContent = 'Delete'
+ if (action === 'banks') {
+  choices.hidden = false
+  choices.innerHTML = `<label for="user-bank">Collection</label><select id="user-bank"><option value="${userCollection}">All User Presets</option>${bankOptions()}</select>`
+  byId('user-bank').value = collection >= userCollection ? collection : userCollection
+  confirm.textContent = 'Open Bank'
+ }
+ if (action === 'choose-delete') {
+  choices.hidden = false
+  const rows = collection >= userCollection ? results().map(i => sounds[i]) :
+   sounds.filter(tone => tone.bank && !tone.detached)
+  choices.innerHTML = rows.map(row => `<label class="preset-choice"><input type="checkbox" value="${row.id}"><span>${xmlText(row.code)} · ${xmlText(row.name)}<small>${xmlText(row.desc)}</small></span></label>`).join('')
+  detail.textContent = rows.length ? 'Choose the presets to delete.' : 'This view has no user presets.'
+  confirm.textContent = 'Continue'
+  confirm.disabled = true
+ }
+ if (action === 'review-duplicates') {
+  duplicateSets = duplicatePresetGroups(library.user)
+  const byPreset = new Map(sounds.filter(tone => !tone.detached).map(tone => [tone.id, tone]))
+  choices.hidden = !duplicateSets.length
+  choices.innerHTML = duplicateSets.map(rows => {
+   const suggested = rows.find(row => row.id === session.id) ||
+    rows.find(row => library.favorites.includes(row.id)) || rows[0]
+   return `<label class="duplicate-choice"><span>${xmlText(rows[0].name)}<small>${xmlText(byPreset.get(rows[0].id)?.desc || '')} · ${rows.length} copies</small></span>
+    <select aria-label="Copy of ${xmlText(rows[0].name).replaceAll('"','&quot;')} to keep"><option value="">Keep all copies</option>${rows.map(row => {
+     const flags = (row.id === session.id ? ' · Loaded' : '') + (library.favorites.includes(row.id) ? ' · Favorite' : '')
+     return `<option value="${row.id}" ${row === suggested ? 'selected' : ''}>Keep ${byPreset.get(row.id)?.code || ''}${flags}</option>`
+    }).join('')}</select></label>`
+  }).join('')
+  detail.textContent = duplicateSets.length ? 'Choose which copy to keep in each bank.' : 'No exact duplicates within a bank.'
+  confirm.textContent = 'Continue'
+  confirm.hidden = !duplicateSets.length
+ }
  if (!dialog.open) dialog.showModal()
+}
+
+function collectionTitle() { return collectionBank()?.name || 'Sounds' }
+
+function openUserCollection(index, prefer = -1) {
+ collection = index
+ query = ''
+ kind = 0
+ if (search) search.value = ''
+ if (compactSearch) compactSearch.value = ''
+ fitList(prefer)
 }
 
 function browseAction(action, i = 0) {
@@ -130,7 +239,10 @@ function browseAction(action, i = 0) {
  case 'clear': query = ''; fitList(); break
  case 'types': picker = picker ? '' : 'type'; break
  case 'type': picker = ''; kind = i; fitList(); break
- case 'collection': collection = i; fitList(); break
+ case 'collection':
+  if (!compact && i === userCollection) showDialog('banks')
+  else { collection = i; fitList() }
+  break
  case 'all': collection = 0; query = ''; kind = 0; fitList(loaded); break
  case 'pick': selected = i; break
  case 'page': {
@@ -163,19 +275,25 @@ function browseAction(action, i = 0) {
   break
  case 'discard': sendTone('select', selected); hideBrowser(); break
  case 'keep': hideBrowser(); break
- case 'import-sysex': case 'export-sysex':
+ case 'import-sysex': case 'export-sysex': case 'export-bank-sysex':
   if (!bluetoothMidiAvailable) break
   dialog?.close()
   if (action === 'import-sysex') presetMessage(action)
+  else if (action === 'export-bank-sysex') presetMessage(action, {id:collectionBank()?.id || ''})
   else sendTone(action, selected)
   break
- case 'manage': case 'save': case 'rename': case 'overwrite': case 'delete': showDialog(action); break
+ case 'delete-bank': showDialog(action, bankRows(collectionBank()?.id).map(row => row.id)); break
+ case 'clear-user': showDialog(action, library.user.map(row => row.id)); break
+ case 'manage': case 'save': case 'rename': case 'overwrite': case 'delete':
+ case 'banks': case 'rename-bank': case 'choose-delete': case 'review-duplicates':
+  showDialog(action)
+  break
  }
  paint()
 }
 
 if (bankSelect) {
- bankSelect.innerHTML = groups.map((name, i) => `<option value="${i}">${name}</option>`).join('')
+ compactBankOptions()
  typeSelect.innerHTML = [...types, 'User'].map((name, i) => `<option value="${i}">${name}</option>`).join('')
  bankSelect.addEventListener('change', () => browseAction('collection', Number(bankSelect.value)))
  typeSelect.addEventListener('change', () => browseAction('type', Number(typeSelect.value)))
@@ -191,11 +309,31 @@ document.addEventListener?.('click', event => {
  if (button) browseAction(button.dataset.presetAction, Number(button.dataset.id || 0))
 })
 byId('preset-cancel')?.addEventListener('click', () => dialog.close())
+byId('preset-choices')?.addEventListener('change', event => {
+ if (dialogAction !== 'choose-delete' && dialogAction !== 'review-duplicates') return
+ byId('preset-confirm').disabled = !selectedForDeletion(event.currentTarget).length
+})
+function selectedForDeletion(choices) {
+ if (dialogAction === 'choose-delete')
+  return [...choices.querySelectorAll('input:checked')].map(input => input.value)
+ return [...choices.querySelectorAll('select')].flatMap((field, i) =>
+  field.value ? duplicateSets[i].filter(row => row.id !== field.value).map(row => row.id) : [])
+}
 form?.addEventListener('submit', event => {
  event.preventDefault()
  if (!nameField.hidden && !nameField.value.trim()) { nameField.focus(); return }
- if (dialogAction === 'discard') browseAction('discard')
- else presetMessage(dialogAction, {id:sounds[selected]?.id || '', name:nameField.value.trim()})
+ if (dialogAction === 'choose-delete' || dialogAction === 'review-duplicates') {
+  const ids = selectedForDeletion(byId('preset-choices'))
+  if (ids.length) showDialog('delete-many', ids)
+  return
+ }
+ if (dialogAction === 'banks') {
+  openUserCollection(Number(byId('user-bank').value))
+  paint()
+ } else if (dialogAction === 'discard') browseAction('discard')
+ else if (['delete-many', 'clear-user', 'delete-bank'].includes(dialogAction)) {
+  if (deleteIds.length) presetMessage('delete-many', {ids:deleteIds})
+ } else presetMessage(dialogAction, {id:dialogTarget, name:nameField.value.trim()})
  dialog.close()
 })
 
@@ -597,10 +735,8 @@ window.softFocusBank = data => {
  paint()
 }
 window.softFocusSaved = ([id]) => {
- collection = 5
- query = ''
- kind = 0
- fitList(sounds.findIndex(tone => tone.id === id && !tone.detached))
+ const index = sounds.findIndex(tone => tone.id === id && !tone.detached)
+ openUserCollection(bankIndex(sounds[index]?.bank), index)
  paint()
 }
 window.softFocusSession = data => {
