@@ -287,7 +287,6 @@ function browseAction(action, i = 0) {
  case 'pick': {
   const tone = sounds[i]
   if (!tone || tone.detached) break
-  if (i === loaded) { hideBrowser(); break }
   selected = i
   if (dirty()) {
    pendingPreset = tone.id
@@ -295,7 +294,7 @@ function browseAction(action, i = 0) {
    else confirmLoad = true
    break
   }
-  sendTone('select', i)
+  if (i !== loaded) sendTone('select', i)
   hideBrowser()
   break
  }
