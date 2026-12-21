@@ -166,7 +166,7 @@ function details(){
  }
  if(soundError)txt(c?808:555,c?139:306,'No audio',12,1,M,c?'end':'start')
  button(555,c?163:321,121,playing===selected?'Stop':'Preview',false,'preview',true)
- button(686,c?163:321,123,now?'Done':'Load',true,'load')
+ if(typeof collectionTitle !== 'function')button(686,c?163:321,123,now?'Done':'Load',true,'load')
 }
 function typeList(){
  txt(65,92,'Sound type',20,1,C,'start',-.7)

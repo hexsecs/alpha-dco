@@ -96,6 +96,7 @@ public:
     SendPatch(true);
     SendSession(true);
     SendBank();
+    Call("softFocusFilters", [NSUserDefaults.standardUserDefaults dictionaryForKey:@"PresetBrowserFilters"] ?: @{});
     Hide(!visible);
     Present(browser);
   }
@@ -357,6 +358,17 @@ private:
     if ([action isEqualToString:@"open"]) {
       browser = true;
       SendBank();
+      return;
+    }
+    if ([action isEqualToString:@"filters"]) {
+      if (!browser) return;
+      NSMutableDictionary* filters = [NSMutableDictionary dictionary];
+      for (NSString* key in @[@"collection", @"type", @"query"]) {
+        NSString* value = command[key];
+        if (![value isKindOfClass:NSString.class] || value.length > 128) return;
+        filters[key] = value;
+      }
+      [NSUserDefaults.standardUserDefaults setObject:filters forKey:@"PresetBrowserFilters"];
       return;
     }
     if ([action isEqualToString:@"close"]) {

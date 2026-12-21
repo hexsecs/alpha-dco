@@ -17,6 +17,7 @@ const dialog = byId('preset-dialog'), form = byId('preset-form'), nameField = by
 const userCollection = groups.length
 groups.push('All User Presets')
 let userBanks = [], dialogTarget = '', deleteIds = [], duplicateSets = []
+let browserFilters = {}, pendingPreset = ''
 const collectionBank = () => userBanks[collection - userCollection - 1]
 const bankIndex = id => {
  const index = userBanks.findIndex(bank => bank.id === id)
@@ -30,6 +31,19 @@ const compactBankOptions = () => {
 }
 const bankRows = id => library.user.filter(row => row.bank === id)
 const countPresets = count => `${count} preset${count === 1 ? '' : 's'}`
+function restoreBrowserFilters() {
+ const group = groups.indexOf(browserFilters.collection)
+ collection = group >= 0 ? group : browserFilters.collection ? bankIndex(browserFilters.collection) : 0
+ kind = Math.max(0, types.indexOf(browserFilters.type))
+ query = typeof browserFilters.query === 'string' ? browserFilters.query : ''
+ fitList(loaded)
+}
+
+function rememberBrowserFilters() {
+ browserFilters = {collection:collectionBank()?.id || groups[collection], type:types[kind], query}
+ presetMessage('filters', browserFilters)
+}
+
 function duplicatePresetGroups(rows) {
  const matches = new Map()
  for (const row of rows) {
@@ -97,6 +111,7 @@ function trace(x, y, w, h, index) {
 function hideBrowser() {
  browsing = false
  confirmLoad = false
+ pendingPreset = ''
  picker = ''
  if (homeMode) ({editor, expanded, tab, menu} = homeMode)
  homeMode = null
@@ -128,7 +143,6 @@ function renderCompact() {
  typeSelect.value = kind
  byId('compact-preview').disabled = selected < 0
  byId('compact-preview').textContent = playing === selected && selected >= 0 ? 'Stop' : 'Preview'
- byId('compact-load').disabled = selected < 0
 }
 
 function showDialog(action, ids = []) {
@@ -172,17 +186,18 @@ function showDialog(action, ids = []) {
  choices.hidden = true
  confirm.hidden = action === 'manage'
  confirm.disabled = false
- byId('preset-cancel').textContent = action === 'manage' ? 'Close' : 'Cancel'
+ byId('preset-cancel').textContent = action === 'discard' ? 'Keep Editing' : action === 'manage' ? 'Close' : 'Cancel'
  confirm.textContent = 'Confirm'
  detail.textContent = ({
   save:'Saves the current sound in My Presets.',
   overwrite:'Use the current sound for this preset?',
   delete:'Delete this user preset?',
-  discard:'Loading another preset will replace the current edits.',
+  discard:`Loading “${tone?.name}” will discard unsaved changes to “${session.name}”.`,
   'delete-many':`Delete ${countPresets(ids.length)}? The current sound stays loaded.`,
   'delete-bank':`Delete “${folder?.name}” and its ${countPresets(ids.length)}? The current sound stays loaded.`,
   'clear-user':`Delete all ${countPresets(ids.length)} from your user library? The current sound stays loaded.`
  })[action] || ''
+ if (action === 'discard') confirm.textContent = 'Discard and Load'
  if (['delete', 'delete-many', 'delete-bank', 'clear-user'].includes(action)) confirm.textContent = 'Delete'
  if (action === 'banks') {
   choices.hidden = false
@@ -233,18 +248,21 @@ function openUserCollection(index, prefer = -1) {
 function browseAction(action, i = 0) {
  if (action !== 'preview' && action !== 'star' && playing >= 0) stopPreview()
  switch (action) {
- case 'open': enterBrowser(); presetMessage('open'); break
- case 'cancel': if (picker) picker = ''; else if (confirmLoad) confirmLoad = false; else hideBrowser(); break
+ case 'open': enterBrowser(); restoreBrowserFilters(); presetMessage('open'); break
+ case 'cancel':
+  if (picker) picker = ''
+  else if (confirmLoad) { confirmLoad = false; pendingPreset = '' }
+  else hideBrowser()
+  break
  case 'search': search?.focus(); break
- case 'clear': query = ''; fitList(); break
+ case 'clear': query = ''; fitList(); rememberBrowserFilters(); break
  case 'types': picker = picker ? '' : 'type'; break
- case 'type': picker = ''; kind = i; fitList(); break
+ case 'type': picker = ''; kind = i; fitList(); rememberBrowserFilters(); break
  case 'collection':
   if (!compact && i === userCollection) showDialog('banks')
-  else { collection = i; fitList() }
+  else { collection = i; fitList(); rememberBrowserFilters() }
   break
- case 'all': collection = 0; query = ''; kind = 0; fitList(loaded); break
- case 'pick': selected = i; break
+ case 'all': collection = 0; query = ''; kind = 0; fitList(loaded); rememberBrowserFilters(); break
  case 'page': {
   const items = results(), index = first + i * perPage()
   if (index >= 0 && index < items.length) fitList(items[index])
@@ -254,7 +272,7 @@ function browseAction(action, i = 0) {
   chooseNext(action === 'previous' ? -1 : 1)
   if (compact) compactList?.querySelector('.selected')?.scrollIntoView({block:'nearest'})
   break
- case 'showkeys': browseKeys = !browseKeys; if (browseKeys && collection > 2) collection = 0; fitList(); break
+ case 'showkeys': browseKeys = !browseKeys; fitList(); break
  case 'star': if (sounds[i]) presetMessage('favorite', {id:sounds[i].id}); break
  case 'preview':
   if (selected < 0) break
@@ -266,14 +284,27 @@ function browseAction(action, i = 0) {
    auditionTimer = setTimeout(() => { playing = -1; paint() }, 2500)
   }
   break
- case 'load':
-  if (selected < 0) break
-  if (selected === loaded) { hideBrowser(); break }
-  if (dirty()) { if (compact) showDialog('discard'); else confirmLoad = true; break }
-  sendTone('select', selected)
+ case 'pick': {
+  const tone = sounds[i]
+  if (!tone || tone.detached) break
+  if (i === loaded) { hideBrowser(); break }
+  selected = i
+  if (dirty()) {
+   pendingPreset = tone.id
+   if (compact) showDialog('discard')
+   else confirmLoad = true
+   break
+  }
+  sendTone('select', i)
   hideBrowser()
   break
- case 'discard': sendTone('select', selected); hideBrowser(); break
+ }
+ case 'discard': {
+  const index = sounds.findIndex(tone => tone.id === pendingPreset && !tone.detached)
+  if (index >= 0) { sendTone('select', index); hideBrowser() }
+  else { pendingPreset = ''; confirmLoad = false }
+  break
+ }
  case 'keep': hideBrowser(); break
  case 'import-sysex': case 'export-sysex': case 'export-bank-sysex':
   if (!bluetoothMidiAvailable) break
@@ -302,13 +333,20 @@ types.push('User')
 for (const input of [search, compactSearch]) input?.addEventListener('input', () => {
  query = input.value
  fitList()
+ rememberBrowserFilters()
  paint()
 })
 document.addEventListener?.('click', event => {
  const button = event.target.closest('[data-preset-action]')
  if (button) browseAction(button.dataset.presetAction, Number(button.dataset.id || 0))
 })
-byId('preset-cancel')?.addEventListener('click', () => dialog.close())
+byId('preset-cancel')?.addEventListener('click', () => {
+ if (dialogAction === 'discard') browseAction('keep')
+ dialog.close()
+})
+dialog?.addEventListener('cancel', () => {
+ if (dialogAction === 'discard') pendingPreset = ''
+})
 byId('preset-choices')?.addEventListener('change', event => {
  if (dialogAction !== 'choose-delete' && dialogAction !== 'review-duplicates') return
  byId('preset-confirm').disabled = !selectedForDeletion(event.currentTarget).length
@@ -328,7 +366,9 @@ form?.addEventListener('submit', event => {
   return
  }
  if (dialogAction === 'banks') {
-  openUserCollection(Number(byId('user-bank').value))
+  collection = Number(byId('user-bank').value)
+  fitList()
+  rememberBrowserFilters()
   paint()
  } else if (dialogAction === 'discard') browseAction('discard')
  else if (['delete-many', 'clear-user', 'delete-bank'].includes(dialogAction)) {
@@ -729,6 +769,7 @@ window.softFocusPatch = values => {
  })
  paint()
 }
+window.softFocusFilters = data => { browserFilters = data }
 window.softFocusBank = data => {
  library = data
  refreshLibrary()
@@ -749,6 +790,7 @@ window.softFocusPresentation = ([narrow, open, mode = 0, midiAvailable = false])
  if (mode !== monitorMode) monitorData = []
  monitorMode = mode
  compact = narrow
+ if (compact && confirmLoad) { confirmLoad = false; showDialog('discard') }
  if (open && !browsing) browseAction('open')
  paint()
 }
