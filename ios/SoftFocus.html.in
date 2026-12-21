@@ -46,10 +46,11 @@ button:disabled{opacity:.45}
 #compact-list article button{border:0;background:transparent}
 #compact-list article button:first-child{flex:1;text-align:left;padding-left:12px}
 #compact-list small{font:12px "DM Mono",monospace;color:#555954;margin-right:10px}
-#preset-dialog{max-height:calc(100% - 24px);overflow:auto;border:1px solid #b8bbb3;border-radius:8px;background:#f3f2eb;color:#242622;width:min(330px,85vw);box-sizing:border-box;font:15px Inter,sans-serif}
+#preset-dialog{max-height:calc(100% - 24px);overflow:hidden;border:1px solid #b8bbb3;border-radius:8px;background:#f3f2eb;color:#242622;width:min(330px,85vw);box-sizing:border-box;font:15px Inter,sans-serif}
+#preset-dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
 #preset-dialog::backdrop{background:#21232066}
 #preset-name,#preset-choices select{width:100%}
-#preset-choices{max-height:34vh;overflow:auto}
+#preset-menu,#preset-form{min-height:0;overflow:auto;overscroll-behavior:contain}
 #preset-choices select{font:16px Inter,sans-serif;padding:7px 4px;background:#fffef8;color:inherit;border:1px solid #a5a59a;border-radius:4px}
 .preset-choice,.duplicate-choice{display:flex;gap:8px;min-height:44px;align-items:center;border-top:1px solid #d3d4cc}
 .preset-choice input{flex:none;width:19px;height:19px;accent-color:#b83b1d}
