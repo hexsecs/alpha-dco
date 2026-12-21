@@ -92,7 +92,6 @@ function bsHeader(){
 function filters(){
  let compact=browseKeys
  if(compact&&typeof wideList!=='undefined'&&wideList){
-  button(65,71,136,'Collections',false,'collections')
   const title=collectionBank()?.name||groups[collection]
   txt(65,137,title.length>18?title.slice(0,17)+'…':title,13,1,M)
   return

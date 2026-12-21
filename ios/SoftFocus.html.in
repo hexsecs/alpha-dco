@@ -33,6 +33,7 @@ body{display:grid;place-items:center}
 .preset-list .playing .preset-preview{color:#b83b1d}
 #wide-list p{text-align:center;margin:calc(20 * var(--u)) 0 calc(10 * var(--u))}
 #wide-list .clear-filters{display:block;margin:0 auto;min-height:calc(36 * var(--u))}
+#wide-collections{position:absolute;left:calc(65 * var(--u));top:calc(71 * var(--u));width:calc(136 * var(--u));min-height:calc(44 * var(--u));font-size:calc(14 * var(--u))}
 #browse-tools{position:absolute;inset:auto 7.5% 0 auto;display:flex;gap:6px}
 #browse-tools button{min-height:25px}
 button{font:600 13px Inter,sans-serif;color:#242622;background:#f3f2eb;border:1px solid #a5a59a;border-radius:4px;min-height:30px;padding:4px 8px}
@@ -82,6 +83,7 @@ text{-webkit-text-size-adjust:none}
 <div id="stage">
 <main id="surface" aria-label="Alpha Juno editor"></main>
 <input id="search" placeholder="Search presets" aria-label="Search presets" autocomplete="off" maxlength="128" hidden>
+<button id="wide-collections" data-preset-action="collections" hidden>Collections</button>
 <section id="wide-list" class="preset-list" aria-label="Preset list" hidden></section>
 <nav id="browse-tools" aria-label="Preset management" hidden>
 <button data-preset-action="manage">Manage</button>
@@ -104,7 +106,7 @@ text{-webkit-text-size-adjust:none}
 <input id="preset-name" maxlength="40" aria-label="Preset name" hidden>
 <div id="preset-choices" hidden></div>
 </form>
-<footer><button id="preset-cancel">Cancel</button><button id="preset-confirm" class="primary" type="submit" form="preset-form">Confirm</button></footer>
+<footer><button id="preset-cancel" type="button" autofocus>Cancel</button><button id="preset-confirm" class="primary" type="submit" form="preset-form">Confirm</button></footer>
 </dialog>
 <output id="preset-status" hidden aria-live="polite"></output>
 <script>

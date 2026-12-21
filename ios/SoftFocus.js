@@ -10,7 +10,7 @@ let library = {user: [], banks: [], favorites: [], recent: []}
 let standaloneAvailable = false
 let compact = false, auditionTimer = null, dialogAction = ''
 const byId = id => document.getElementById(id)
-const wideList = byId('wide-list')
+const wideList = byId('wide-list'), wideCollections = byId('wide-collections')
 let rowsDirty = true, revealSelection = true, browserItems = [], activeRows = null
 const search = byId('search'), compactBrowser = byId('compact-browser')
 const compactSearch = byId('compact-search'), compactList = byId('compact-list')
@@ -661,6 +661,7 @@ function paint() {
   if (compactBrowser) compactBrowser.hidden = !compact || !browsing
   if (compactSearch && compactSearch.value !== query) compactSearch.value = query
   const showWideList = browsing && !compact && !picker && (!confirmLoad || !!dialog)
+  if (wideCollections) wideCollections.hidden = !showWideList || !browseKeys
   const tools = byId('browse-tools')
   if (tools) tools.hidden = !showWideList
   if (wideList) {
@@ -863,6 +864,10 @@ window.softFocusPresentation = ([narrow, open, mode = 0, standalone = false]) =>
  standaloneAvailable = standalone
  if (mode !== monitorMode) monitorData = []
  monitorMode = mode
+ if (compact !== narrow) {
+  revealSelection = true
+  if (narrow) picker = ''
+ }
  compact = narrow
  if (open && !browsing) browseAction('open')
  paint()
