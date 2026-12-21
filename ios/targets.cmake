@@ -10,6 +10,9 @@ iplug_add_plugin(AlphaJuno
 
 set_source_files_properties("${adapter}/Landscape.mm" "${adapter}/PresetBank.mm" PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 set(app AlphaJuno-ios-app)
+set(app_icons "${adapter}/Assets.xcassets")
+target_sources(${app} PRIVATE "${app_icons}")
+set_source_files_properties("${app_icons}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 get_target_property(app_sources ${app} SOURCES)
 list(FILTER app_sources EXCLUDE REGEX "/IPlugAUPlayer[.]mm$")
 set_property(TARGET ${app} PROPERTY SOURCES "${app_sources}")
@@ -32,7 +35,7 @@ set(fw AlphaJunoAU-ios-framework)
 set(bundle com.hexsecs.AlphaJuno)
 set_target_properties(${app} PROPERTIES
   XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${bundle}"
-  XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "")
+  XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon")
 set_target_properties(${ext} PROPERTIES XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${bundle}.AUv3")
 set_target_properties(${fw} PROPERTIES XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${bundle}.AUv3Framework")
 
