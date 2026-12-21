@@ -105,7 +105,8 @@ function filters(){
 function list(){
  let ids=results(),N=perPage(),top=browseKeys?77:96
  if(!browseKeys){
- caps(224,84,'SOUNDS')
+ const title = typeof collectionTitle === 'function' ? collectionTitle().toUpperCase() : 'SOUNDS'
+ caps(224,84,title.length > 19 ? title.slice(0,18)+'…' : title)
  num(427,84,ids.length?(first+1)+'–'+Math.min(first+N,ids.length)+' / '+ids.length:'0 / 0',12.5,M,'end')
  chev(464,79,'left',4.5,first?C:fine);chev(507,79,'right',4.5,first+N<ids.length?C:fine)
  hit(442,56,43,40,'page',-1);hit(485,56,43,40,'page',1);line(224,96,529,96,M)

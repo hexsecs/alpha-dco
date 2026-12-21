@@ -89,6 +89,17 @@ public:
       LoadFile(path.Get());
   }
 
+  void OnWebContentLoaded() override {
+    // iPlug2 ignores JavaScript evaluations while navigation is still loading.
+    ready = true;
+    SendWaveforms();
+    SendPatch(true);
+    SendSession(true);
+    SendBank();
+    Hide(!visible);
+    Present(browser);
+  }
+
   bool OnCanNavigateToURL(const char* url) override {
     constexpr const char* file = "/SoftFocus.html";
     const size_t size = std::strlen(url), suffix = std::strlen(file);
@@ -147,16 +158,6 @@ public:
       return;
     }
 
-    if (event == 0) {
-      ready = true;
-      SendWaveforms();
-      SendPatch(true);
-      SendSession(true);
-      SendBank();
-      Hide(!visible);
-      Present(browser);
-      return;
-    }
     if (!visible || !ready) return;
     if (event == 7) {
       OpenBluetoothMidiPicker(GetUI());

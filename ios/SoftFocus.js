@@ -764,4 +764,3 @@ window.softFocusRelease = () => {
  releaseAll()
 }
 paint()
-send(0)

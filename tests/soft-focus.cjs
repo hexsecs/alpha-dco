@@ -31,7 +31,7 @@ const pointer = (event, x, y, pointerId = 1) =>
   handlers.get(event)({clientX: x, clientY: y, pointerId, preventDefault() {}})
 const click = (x, y) => pointer('pointerdown', x, y)
 
-assert.deepEqual(messages.shift(), [0, 0, 0])
+assert.deepEqual(messages, [], 'Native initialization waits for the WebView navigation to finish')
 for (const [x, page] of [[275, 'PLAY'], [328, 'OSC'], [387, 'FILTER'], [455, 'AMP/FX'], [520, 'ENV']]) {
   click(x, 24)
   assert.match(surface.innerHTML, new RegExp('iPhone 16 Pro · ' + page))
