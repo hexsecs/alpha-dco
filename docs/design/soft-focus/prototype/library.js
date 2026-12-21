@@ -90,21 +90,29 @@ function bsHeader(){
  line(65,56,809,56,fine)
 }
 function filters(){
- let compact=browseKeys
- if(compact&&typeof wideList!=='undefined'&&wideList){
+ const compact=browseKeys
+ const scrollable=typeof wideList!=='undefined'&&wideList
+ if(compact&&scrollable){
   const title=collectionBank()?.name||groups[collection]
   txt(65,137,title.length>18?title.slice(0,17)+'…':title,13,1,M)
   return
  }
- if(!compact){caps(65,84,'LIBRARY');line(65,96,201,96,M,1);caps(65,264,'BANKS');line(65,276,201,276,M,1)}
+ if(!compact){
+  const bankHeader=scrollable?234:264
+  caps(65,84,'LIBRARY');line(65,96,201,96,M,1)
+  caps(65,bankHeader,'BANKS');line(65,bankHeader+12,201,bankHeader+12,M,1)
+ }
+ const spacing=scrollable?38:45
+ const libraryTop=compact?93:scrollable?117:119, bankTop=scrollable?270:299
  groups.forEach((l,i)=>{
  if(compact&&i>2)return
- let y=compact?93+i*45:i>2?299+(i-3)*45:119+i*45
+ let y=i>2?bankTop+(i-3)*spacing:libraryTop+i*spacing
  let sel=collection===i || (i===5 && collection>i)
  if(sel)box(65,y-10,3.5,20,accent,.8)
  txt(77,y+5,l,i===5?12:14,sel?1:0,sel?C:M,'start',-.28)
  num(197,y+5,results(i).length,13,M,'end')
- hit(65,y-22,136,44,'collection',i)
+ const height=spacing-1
+ hit(65,y-(scrollable?height/2:22),136,height,'collection',i)
  })
 }
 function list(){

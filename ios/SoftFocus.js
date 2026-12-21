@@ -663,7 +663,10 @@ function paint() {
   const showWideList = browsing && !compact && !picker && (!confirmLoad || !!dialog)
   if (wideCollections) wideCollections.hidden = !showWideList || !browseKeys
   const tools = byId('browse-tools')
-  if (tools) tools.hidden = !showWideList
+  if (tools) {
+   tools.hidden = !showWideList
+   tools.classList.toggle('split', browseKeys)
+  }
   if (wideList) {
    wideList.hidden = !showWideList
    wideList.classList.toggle('split', browseKeys)
