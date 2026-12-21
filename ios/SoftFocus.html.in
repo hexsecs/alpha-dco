@@ -11,10 +11,25 @@
 @font-face{font-family:"DM Mono";font-weight:400;src:url(DMMono_400Regular.ttf)}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#f3f2eb}
 body{display:grid;place-items:center}
-#stage{position:relative;width:min(100vw,217.412935vh);aspect-ratio:874/402}
+#stage{--u:min(calc(100vw / 874),calc(100vh / 402));position:relative;width:min(100vw,217.412935vh);aspect-ratio:874/402}
 #surface{position:absolute;inset:0}
 #search{position:absolute;left:29.5%;top:2.75%;width:14.5%;height:8.45%;box-sizing:border-box;
  background:transparent;border:0;outline:0;font:16px Inter,sans-serif}
+#wide-list{position:absolute;left:calc(224 * var(--u));top:calc(96 * var(--u));width:calc(305 * var(--u));height:calc(270 * var(--u));
+ overflow:auto;overscroll-behavior:contain;touch-action:pan-y;color:#242622;font:calc(15 * var(--u)) Inter,sans-serif}
+#wide-list.split{top:calc(71 * var(--u));height:calc(135 * var(--u))}
+#wide-list article{display:flex;align-items:stretch;height:calc(45 * var(--u));box-sizing:border-box;border-bottom:1px solid #d8d8cf}
+#wide-list article.selected{background:#e2e2d9;box-shadow:inset calc(3.5 * var(--u)) 0 #ed4c20}
+#wide-list button{border:0;background:transparent;min-height:0;padding:0;color:inherit;font:inherit}
+#wide-list .preset-row{display:grid;flex:1;min-width:0;grid-template-columns:calc(45 * var(--u)) minmax(0,1fr) auto;align-items:center;
+ padding:0 calc(6 * var(--u)) 0 calc(14 * var(--u));text-align:left}
+#wide-list .preset-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#wide-list .selected .preset-row span{font-weight:700}
+#wide-list small{color:#555954;font-size:calc(12.5 * var(--u));padding-left:calc(5 * var(--u))}
+#wide-list .preset-row small:first-child{font-family:"DM Mono",monospace;padding:0}
+#wide-list .preset-star{width:calc(44 * var(--u));font-size:calc(20 * var(--u))}
+#wide-list p{text-align:center;margin:calc(20 * var(--u)) 0 calc(10 * var(--u))}
+#wide-list .clear-filters{display:block;margin:0 auto;min-height:calc(36 * var(--u))}
 #browse-tools{position:absolute;inset:auto 7.5% 0 auto;display:flex;gap:6px}
 #browse-tools button{min-height:25px}
 button{font:600 13px Inter,sans-serif;color:#242622;background:#f3f2eb;border:1px solid #a5a59a;border-radius:4px;min-height:30px;padding:4px 8px}
@@ -57,8 +72,8 @@ text{-webkit-text-size-adjust:none}
 <div id="stage">
 <main id="surface" aria-label="Alpha Juno editor"></main>
 <input id="search" placeholder="Search presets" aria-label="Search presets" autocomplete="off" maxlength="128" hidden>
-<nav id="browse-tools" aria-label="Preset navigation" hidden>
-<button data-preset-action="previous">Previous</button><button data-preset-action="next">Next</button>
+<section id="wide-list" aria-label="Preset list" hidden></section>
+<nav id="browse-tools" aria-label="Preset management" hidden>
 <button data-preset-action="manage">Manage</button>
 </nav>
 </div>

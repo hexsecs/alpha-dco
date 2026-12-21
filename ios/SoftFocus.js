@@ -10,6 +10,8 @@ let library = {user: [], banks: [], favorites: [], recent: []}
 let bluetoothMidiAvailable = false
 let compact = false, lastCompactList = '', auditionTimer = null, dialogAction = ''
 const byId = id => document.getElementById(id)
+const wideList = byId('wide-list')
+let wideRowsDirty = true, showSelectedWideRow = true, wideItems = [], highlightedWideRow = null
 const search = byId('search'), compactBrowser = byId('compact-browser')
 const compactSearch = byId('compact-search'), compactList = byId('compact-list')
 const bankSelect = byId('compact-bank'), typeSelect = byId('compact-type')
@@ -37,10 +39,14 @@ function restoreBrowserFilters() {
  kind = Math.max(0, types.indexOf(browserFilters.type))
  query = typeof browserFilters.query === 'string' ? browserFilters.query : ''
  fitList(loaded)
+ showSelectedWideRow = true
+ wideRowsDirty = true
 }
 
 function rememberBrowserFilters() {
  browserFilters = {collection:collectionBank()?.id || groups[collection], type:types[kind], query}
+ showSelectedWideRow = true
+ wideRowsDirty = true
  presetMessage('filters', browserFilters)
 }
 
@@ -70,6 +76,7 @@ results = (group = collection) => {
 }
 
 function refreshLibrary() {
+ wideRowsDirty = true
  const selectedId = sounds[selected]?.id
  const selectedBank = collectionBank()?.id
  const populated = new Set(library.user.map(row => row.bank))
@@ -130,6 +137,48 @@ function sendTone(action, index, note = -1) {
  if (!tone || tone.detached) return
  presetMessage(action, {id:tone.id, name:tone.name, values:[...tone.patch, ...tone.mods], note})
 }
+
+function renderWideList(visible) {
+ if (!wideList) return
+ wideList.hidden = !visible
+ if (!visible) return
+ wideList.classList.toggle('split', browseKeys)
+ if (wideRowsDirty) {
+  wideRowsDirty = false
+  wideItems = results()
+  wideList.innerHTML = wideItems.map(i => {
+   const tone = sounds[i], favorite = stars.has(i)
+   return `<article><button class="preset-row" data-preset-action="pick" data-id="${i}"><small>${xmlText(tone.code)}</small><span>${xmlText(tone.name)}</span><small>${xmlText(tone.type)}</small></button><button class="preset-star" aria-label="${favorite ? 'Remove favorite' : 'Favorite'}" data-preset-action="star" data-id="${i}">${favorite ? '★' : '☆'}</button></article>`
+  }).join('') || '<p>No matching presets</p><button class="clear-filters" data-preset-action="all">Clear filters</button>'
+  highlightedWideRow = null
+ }
+ const row = wideList.children[wideItems.indexOf(selected)]
+ if (row !== highlightedWideRow) {
+  highlightedWideRow?.classList.remove('selected')
+  row?.classList.add('selected')
+  highlightedWideRow = row
+ }
+ if (showSelectedWideRow) {
+  showSelectedWideRow = false
+  const top = row?.offsetTop || 0
+  const bottom = top + (row?.offsetHeight || 0)
+  if (top < wideList.scrollTop) wideList.scrollTop = top
+  else if (bottom > wideList.scrollTop + wideList.clientHeight) wideList.scrollTop = bottom - wideList.clientHeight
+ }
+}
+
+wideList?.addEventListener('scroll', () => {
+ const rowHeight = wideList.firstElementChild?.getBoundingClientRect().height
+ if (wideList.hidden || !wideItems.length || !rowHeight || showSelectedWideRow) return
+ const top = wideList.scrollTop
+ const focusedTop = highlightedWideRow?.offsetTop
+ if (focusedTop !== undefined && focusedTop + rowHeight > top && focusedTop < top + wideList.clientHeight) return
+ const next = wideItems[Math.min(wideItems.length - 1, Math.ceil(top / rowHeight))]
+ if (next === selected) return
+ if (playing >= 0) stopPreview()
+ selected = next
+ paint()
+})
 
 function renderCompact() {
  if (!compactList || !compact || !browsing) return
@@ -243,6 +292,8 @@ function openUserCollection(index, prefer = -1) {
  if (search) search.value = ''
  if (compactSearch) compactSearch.value = ''
  fitList(prefer)
+ showSelectedWideRow = true
+ wideRowsDirty = true
 }
 
 function browseAction(action, i = 0) {
@@ -263,16 +314,11 @@ function browseAction(action, i = 0) {
   else { collection = i; fitList(); rememberBrowserFilters() }
   break
  case 'all': collection = 0; query = ''; kind = 0; fitList(loaded); rememberBrowserFilters(); break
- case 'page': {
-  const items = results(), index = first + i * perPage()
-  if (index >= 0 && index < items.length) fitList(items[index])
-  break
- }
  case 'previous': case 'next':
   chooseNext(action === 'previous' ? -1 : 1)
   if (compact) compactList?.querySelector('.selected')?.scrollIntoView({block:'nearest'})
   break
- case 'showkeys': browseKeys = !browseKeys; fitList(); break
+ case 'showkeys': browseKeys = !browseKeys; showSelectedWideRow = true; fitList(); break
  case 'star': if (sounds[i]) presetMessage('favorite', {id:sounds[i].id}); break
  case 'preview':
   if (selected < 0) break
@@ -591,8 +637,10 @@ function paint() {
   }
   if (compactBrowser) compactBrowser.hidden = !compact || !browsing
   if (compactSearch && compactSearch.value !== query) compactSearch.value = query
+  const showWideList = browsing && !compact && !confirmLoad && !picker
   const tools = byId('browse-tools')
-  if (tools) tools.hidden = !browsing || compact || confirmLoad || Boolean(picker)
+  if (tools) tools.hidden = !showWideList
+  renderWideList(showWideList)
   renderCompact()
  })
 }

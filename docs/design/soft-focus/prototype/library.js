@@ -103,14 +103,20 @@ function filters(){
  })
 }
 function list(){
+ const scrollable = typeof wideList !== 'undefined' && wideList
  let ids=results(),N=perPage(),top=browseKeys?77:96
  if(!browseKeys){
  const title = typeof collectionTitle === 'function' ? collectionTitle().toUpperCase() : 'SOUNDS'
  caps(224,84,title.length > 19 ? title.slice(0,18)+'…' : title)
+ if(scrollable)num(529,84,ids.length,12.5,M,'end')
+ else{
  num(427,84,ids.length?(first+1)+'–'+Math.min(first+N,ids.length)+' / '+ids.length:'0 / 0',12.5,M,'end')
  chev(464,79,'left',4.5,first?C:fine);chev(507,79,'right',4.5,first+N<ids.length?C:fine)
- hit(442,56,43,40,'page',-1);hit(485,56,43,40,'page',1);line(224,96,529,96,M)
+ hit(442,56,43,40,'page',-1);hit(485,56,43,40,'page',1)
+ }
+ line(224,96,529,96,M)
  }else{top=71}
+ if(scrollable)return
  for(let k=0;k<N;k++){
  let i=ids[first+k]
  if(i===undefined)break
@@ -157,7 +163,7 @@ function details(){
  }
  lines.forEach((t,i)=>txt(555,263+20*i,t,13.5,0,M,'start',-.14))
  }else{
- if(results().length>3){
+ if(!(typeof wideList !== 'undefined' && wideList) && results().length>3){
  chev(568,135,'left',4,first?C:fine)
  mid(626,139,(first+1)+'–'+Math.min(first+3,results().length)+' of '+results().length,12.5,0,M)
  chev(685,135,'right',4,first+3<results().length?C:fine)
