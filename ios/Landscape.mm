@@ -121,12 +121,17 @@ public:
     browser = true;
     visible = true;
     if (!ready) return;
+    SendPatch(true);
+    SendSession(true);
     Hide(false);
     Present(true);
   }
 
   void TickMonitor(unsigned ticks) {
-    if (!wide || !ready || !visible || !monitorVisible) return;
+    if (!wide || !ready || !visible) return;
+    // Live monitor animation can prevent iPlug's idle callback.
+    SendPatch(false);
+    if (!monitorVisible) return;
     auto& monitor = Plugin().monitor;
     const auto source = monitorSource;
     const bool envelope = source == juno::PlayMonitor::Env || source == juno::PlayMonitor::Audition;
