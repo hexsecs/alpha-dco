@@ -1038,6 +1038,43 @@ private:
   bool expanded = false;
 };
 
+class PresetNameButton final : public IControl {
+public:
+  explicit PresetNameButton(IActionFunction action) : IControl(IRECT()) {
+    SetActionFunction(action);
+    SetAccessibleRole(EAccessibleRole::Button);
+    SetAccessibleLabel(name.c_str());
+  }
+
+  void SetName(const std::string& next) {
+    if (next == name) return;
+    name = next;
+    SetAccessibleLabel(name.c_str());
+    SetDirty(false);
+  }
+
+  void Place(const IRECT& bounds, float size) {
+    titleSize = size;
+    Position(*this, bounds);
+  }
+
+  void OnMouseDown(float, float, const IMouseMod&) override { GetActionFunction()(this); }
+
+  void Draw(IGraphics& g) override {
+    const auto labelBounds = mRECT.GetReducedFromRight(16);
+    auto text = PanelText(titleSize, ink);
+    auto measured = labelBounds;
+    const float width = g.MeasureText(text, name.c_str(), measured);
+    if (width > labelBounds.W()) text = text.WithSize(titleSize * labelBounds.W() / width);
+    g.DrawText(text, name.c_str(), labelBounds);
+    Chevron(g, labelBounds.L + std::min(width, labelBounds.W()) + 9, labelBounds.MH(), ink);
+  }
+
+private:
+  std::string name = "Soft Focus";
+  float titleSize = 34.f;
+};
+
 class Editor final : public IControl {
 public:
   explicit Editor(IGraphics& graphics)
@@ -1047,7 +1084,7 @@ public:
     brand = MakeLabel("Alpha Juno", 17.f);
     programCode = Add(new ITextControl(IRECT(), "PRESET A01",
       IText(11.f, quiet, "DM-Mono").WithAlign(EAlign::Near)));
-    portraitTitle = MakeLabel("Soft Focus", 34.f);
+    presetName = Add(new PresetNameButton([this](IControl*) { OpenSoftFocusPresets(&ui); }));
     octaveTitle = MakeLabel("Octave", 12.f);
     octaveValue = Add(new ITextControl(IRECT(), "0", IText(14.f, ink, "DM-Mono")));
     const auto trim = style.WithDrawFrame(false).WithShowValue(false).WithColor(kFG, paper)
@@ -1083,12 +1120,6 @@ public:
       }, "MIDI", trim.WithLabelText(IText(12.f, ink, "Inter-Bold"))));
       midiButton->SetAccessibleLabel("Bluetooth MIDI devices");
     }
-    portraitBrowser = Add(new IVButtonControl(IRECT(), [this](IControl*) { OpenSoftFocusPresets(&ui); },
-      "Presets ›", style.WithShowValue(false).WithColor(kFG, tileFill)
-        .WithLabelText(IText(13.f, ink, "Inter-Bold"))));
-    compactBrowser = Add(new IVButtonControl(IRECT(), [this](IControl*) { OpenSoftFocusPresets(&ui); },
-      "Presets ›", trim.WithLabelText(IText(13.f, ink, "Inter-Bold"))));
-    title = Add(new ITextControl(IRECT(), "A01   Soft Focus", IText(19.f, ink, "Inter-Bold").WithAlign(EAlign::Near)));
     heading = MakeLabel("", 20.f);
     tabs = Add(new PageTabs([this](IControl* control) {
       page = int(std::lround(control->GetValue() * 4));
@@ -1149,10 +1180,7 @@ public:
 
   void OnGUIIdle() override {
     const auto preset = static_cast<AlphaJuno*>(GetDelegate())->CurrentPresetSession();
-    if (preset.name == presetTitle) return;
-    presetTitle = preset.name;
-    title->SetStr(presetTitle.c_str());
-    portraitTitle->SetStr(presetTitle.c_str());
+    presetName->SetName(preset.name);
   }
 
   void SetValueFromDelegate(double value, int index) override {
@@ -1184,7 +1212,7 @@ public:
     pickerHint->Hide(true);
     for (auto* item : controls) item->Hide(true);
     for (auto* item : std::initializer_list<IControl*>{
-           title, brand, programCode, portraitTitle, heading, reset, portraitReset, zeroHint, portraitBrowser, compactBrowser,
+           brand, programCode, presetName, heading, reset, portraitReset, zeroHint,
            envelope, filter, chorus, octaveTitle, octaveDown, octaveUp, octaveValue, holdButton,
            graphSize, monitorTabs}) item->Hide(true);
     if (midiButton) midiButton->Hide(true);
@@ -1208,7 +1236,7 @@ public:
     const auto header = canvas.GetFromTop(43);
     if (wide) {
       const float titleWidth = header.W() * .21f, modeWidth = header.W() * .28f;
-      Position(*title, header.GetFromLeft(titleWidth));
+      presetName->Place(header.GetFromLeft(titleWidth), 19.f);
       if (upright) Position(*keyboardToggle, header.GetFromRight(44));
       else Position(*keyboardMode, header.GetFromRight(modeWidth).GetVPadded(-3));
       const auto pageRow = header.GetReducedFromLeft(titleWidth + 5).GetReducedFromRight(modeWidth + 12);
@@ -1216,7 +1244,7 @@ public:
       if (midiButton) Position(*midiButton, pageRow.GetFromRight(44));
     } else {
       const auto left = header.GetFromLeft(header.W() * .48f);
-      Position(*compactBrowser, midiButton ? left.GetReducedFromRight(44) : left);
+      presetName->Place(midiButton ? left.GetReducedFromRight(44) : left, 19.f);
       if (midiButton) Position(*midiButton, left.GetFromRight(44));
       if (upright) Position(*keyboardToggle, header.GetFromRight(44));
       else Position(*keyboardMode, header.GetFromRight(header.W() * .50f).GetVPadded(-3));
@@ -1445,8 +1473,7 @@ private:
     rules[0] = IRECT(canvas.L, brandRow.B, canvas.R, brandRow.B);
     const auto presetRow = canvas.GetReducedFromTop(45).GetFromTop(57);
     Position(*programCode, presetRow.GetFromTop(22));
-    Position(*portraitTitle, presetRow.GetReducedFromTop(19).GetReducedFromRight(95));
-    Position(*portraitBrowser, presetRow.GetFromRight(90).GetVPadded(-11));
+    presetName->Place(presetRow.GetReducedFromTop(19), 34.f);
     Position(*tabs, canvas.GetReducedFromTop(103).GetFromTop(39));
     tabs->SetDisabled(false);
 
@@ -1595,10 +1622,8 @@ private:
   }
 
   IGraphics& ui;
-  std::string presetTitle;
   IVButtonControl* midiButton = nullptr;
-  IVButtonControl* portraitBrowser = nullptr;
-  IVButtonControl* compactBrowser = nullptr;
+  PresetNameButton* presetName = nullptr;
   bool portrait = false;
   std::array<IRECT, 6> rules{};
   PageTabs* oscGroups = nullptr;
@@ -1618,7 +1643,6 @@ private:
   ITextControl* pickerHint = nullptr;
   ITextControl* brand = nullptr;
   ITextControl* programCode = nullptr;
-  ITextControl* portraitTitle = nullptr;
   ITextControl* octaveTitle = nullptr;
   ITextControl* octaveValue = nullptr;
   ITextControl* zeroHint = nullptr;
@@ -1632,7 +1656,6 @@ private:
   unsigned ticks = 0;
   int page = 0, mode = 1;
   std::array<IControl*, juno::parameters.size()> controls{};
-  ITextControl* title = nullptr;
   ITextControl* heading = nullptr;
   IVTabSwitchControl* tabs = nullptr;
   PageTabs* keyboardMode = nullptr;
