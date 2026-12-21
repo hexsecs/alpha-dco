@@ -21,15 +21,19 @@ function moveFader(h,x,y){
  else offsets[-1-h.id]=value
 }
 function findHit(x,y){return hits.find(h=>x>=h.x&&x<h.x+h.w&&y>=h.y&&y<h.y+h.h)}
-function noteAt(x,y){
- if(browsing&&(!browseKeys||confirmLoad||picker))return -1; if(!browsing&&editor&&!expanded)return -1
- let start=!browsing&&expanded?64:224,w=744/15
- if(x<65||x>=809||y<start||y>376)return -1
- if(y-start<(376-start)*.605){
- for(let i=1;i<15;i++){
+function keyAt(x,y,left,top,width,height,count){
+ const w=width/count
+ if(x<left||x>=left+width||y<top||y>top+height)return -1
+ if(y-top<height*.605){
+ for(let i=1;i<count;i++){
  if([3,0].includes(i%7))continue
  let step=i+[0,-.055,.055,0,-.08,0,.08][i%7]
- if(Math.abs((x-65)/w-step)<.29)return 2*i-1
+ if(Math.abs((x-left)/w-step)<.29)return 2*i-1
  }}
- return 2*Math.floor((x-65)/w)
+ return 2*Math.floor((x-left)/w)
+}
+function noteAt(x,y){
+ if(browsing&&(!browseKeys||confirmLoad||picker))return -1; if(!browsing&&editor&&!expanded)return -1
+ let top=!browsing&&expanded?64:224
+ return keyAt(x,y,65,top,744,376-top,15)
 }

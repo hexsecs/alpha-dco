@@ -8,12 +8,13 @@ const presetMessage = (preset, data = {}) => IPlugSendMsg({preset, ...data})
 let session = {id: factory[0].id, name: factory[0].name, baseline: [...original, 0, 0, 0, 0]}
 let library = {user: [], banks: [], favorites: [], recent: []}
 let standaloneAvailable = false
-let compact = false, lastCompactList = '', auditionTimer = null, dialogAction = ''
+let compact = false, auditionTimer = null, dialogAction = ''
 const byId = id => document.getElementById(id)
 const wideList = byId('wide-list')
-let wideRowsDirty = true, showSelectedWideRow = true, wideItems = [], highlightedWideRow = null
+let rowsDirty = true, revealSelection = true, browserItems = [], activeRows = null
 const search = byId('search'), compactBrowser = byId('compact-browser')
 const compactSearch = byId('compact-search'), compactList = byId('compact-list')
+const compactKeys = byId('compact-keys'), compactKeyToggle = byId('compact-key-toggle')
 const bankSelect = byId('compact-bank'), typeSelect = byId('compact-type')
 const dialog = byId('preset-dialog'), form = byId('preset-form'), nameField = byId('preset-name')
 const userCollection = groups.length
@@ -27,9 +28,10 @@ const bankIndex = id => {
 }
 const bankOptions = () => userBanks.map((bank, i) =>
  `<option value="${userCollection + i + 1}">${xmlText(bank.name)}</option>`).join('')
+const collectionOptions = () => groups.map((name, i) =>
+ `<option value="${i}">${xmlText(name)}</option>`).join('') + bankOptions()
 const compactBankOptions = () => {
- if (bankSelect) bankSelect.innerHTML = groups.map((name, i) =>
-  `<option value="${i}">${xmlText(name)}</option>`).join('') + bankOptions()
+ if (bankSelect) bankSelect.innerHTML = collectionOptions()
 }
 const bankRows = id => library.user.filter(row => row.bank === id)
 const countPresets = count => `${count} preset${count === 1 ? '' : 's'}`
@@ -39,14 +41,14 @@ function restoreBrowserFilters() {
  kind = Math.max(0, types.indexOf(browserFilters.type))
  query = typeof browserFilters.query === 'string' ? browserFilters.query : ''
  fitList(loaded)
- showSelectedWideRow = true
- wideRowsDirty = true
+ revealSelection = true
+ rowsDirty = true
 }
 
 function rememberBrowserFilters() {
  browserFilters = {collection:collectionBank()?.id || groups[collection], type:types[kind], query}
- showSelectedWideRow = true
- wideRowsDirty = true
+ revealSelection = true
+ rowsDirty = true
  presetMessage('filters', browserFilters)
 }
 
@@ -76,7 +78,7 @@ results = (group = collection) => {
 }
 
 function refreshLibrary() {
- wideRowsDirty = true
+ rowsDirty = true
  const selectedId = sounds[selected]?.id
  const selectedBank = collectionBank()?.id
  const populated = new Set(library.user.map(row => row.bank))
@@ -138,61 +140,76 @@ function sendTone(action, index, note = -1) {
  presetMessage(action, {id:tone.id, name:tone.name, values:[...tone.patch, ...tone.mods], note})
 }
 
-function renderWideList(visible) {
- if (!wideList) return
- wideList.hidden = !visible
- if (!visible) return
- wideList.classList.toggle('split', browseKeys)
- if (wideRowsDirty) {
-  wideRowsDirty = false
-  wideItems = results()
-  wideList.innerHTML = wideItems.map(i => {
+function auditionNote(key) {
+ if (playing >= 0) stopPreview()
+ sendTone('audition', selected, midiNote(key))
+ paint()
+}
+
+function renderPresetRows(list) {
+ if (!list) return
+ if (rowsDirty || list !== activeRows) {
+  rowsDirty = false
+  activeRows = list
+  browserItems = results()
+  list.innerHTML = browserItems.map(i => {
    const tone = sounds[i], favorite = stars.has(i)
-   return `<article><button class="preset-row" data-preset-action="pick" data-id="${i}"><small>${xmlText(tone.code)}</small><span>${xmlText(tone.name)}</span><small>${xmlText(tone.type)}</small></button><button class="preset-star" aria-label="${favorite ? 'Remove favorite' : 'Favorite'}" data-preset-action="star" data-id="${i}">${favorite ? '★' : '☆'}</button></article>`
+   const name = xmlText(tone.name), label = name.replaceAll('"', '&quot;')
+   return `<article><button class="preset-row" data-preset-action="pick" data-id="${i}"><small>${xmlText(tone.code)}</small><span>${name}</span><small>${xmlText(tone.type)}</small></button><button class="preset-preview" aria-label="Preview ${label}" data-preset-action="preview" data-id="${i}">▶</button><button class="preset-star" aria-label="${favorite ? 'Remove favorite' : 'Favorite'} ${label}" data-preset-action="star" data-id="${i}">${favorite ? '★' : '☆'}</button></article>`
   }).join('') || '<p>No matching presets</p><button class="clear-filters" data-preset-action="all">Clear filters</button>'
-  highlightedWideRow = null
  }
- const row = wideList.children[wideItems.indexOf(selected)]
- if (row !== highlightedWideRow) {
-  highlightedWideRow?.classList.remove('selected')
+ const row = list.children[browserItems.indexOf(selected)]
+ const playingRow = list.children[browserItems.indexOf(playing)]
+ const previous = list.querySelector('.selected')
+ if (previous !== row) {
+  previous?.classList.remove('selected')
   row?.classList.add('selected')
-  highlightedWideRow = row
  }
- if (showSelectedWideRow) {
-  showSelectedWideRow = false
+ const previousPlaying = list.querySelector('.playing')
+ if (previousPlaying !== playingRow) {
+  for (const [item, active] of [[previousPlaying, false], [playingRow, true]]) {
+   if (!item) continue
+   item.classList.toggle('playing', active)
+   const button = item.querySelector('.preset-preview')
+   const name = sounds[Number(button.dataset.id)].name
+   button.textContent = active ? '■' : '▶'
+   button.setAttribute('aria-label', (active ? 'Stop previewing ' : 'Preview ') + name)
+  }
+ }
+ if (revealSelection) {
+  revealSelection = false
   const top = row?.offsetTop || 0
   const bottom = top + (row?.offsetHeight || 0)
-  if (top < wideList.scrollTop) wideList.scrollTop = top
-  else if (bottom > wideList.scrollTop + wideList.clientHeight) wideList.scrollTop = bottom - wideList.clientHeight
+  if (top < list.scrollTop) list.scrollTop = top
+  else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight
  }
 }
 
-wideList?.addEventListener('scroll', () => {
- const rowHeight = wideList.firstElementChild?.getBoundingClientRect().height
- if (wideList.hidden || !wideItems.length || !rowHeight || showSelectedWideRow) return
- const top = wideList.scrollTop
- const focusedTop = highlightedWideRow?.offsetTop
- if (focusedTop !== undefined && focusedTop + rowHeight > top && focusedTop < top + wideList.clientHeight) return
- const next = wideItems[Math.min(wideItems.length - 1, Math.ceil(top / rowHeight))]
- if (next === selected) return
- if (playing >= 0) stopPreview()
- selected = next
- paint()
-})
-
+const compactKeyboard = [1, 1, 358, 118, 8]
 function renderCompact() {
- if (!compactList || !compact || !browsing) return
- const items = results()
- const markup = items.map(i => {
-  const t = sounds[i]
-  return `<article class="${i===selected?'selected':''}"><button data-preset-action="pick" data-id="${i}"><small>${xmlText(t.code)}</small>${xmlText(t.name)}</button><button aria-label="${stars.has(i)?'Remove favorite':'Favorite'}" data-preset-action="star" data-id="${i}">${stars.has(i)?'★':'☆'}</button></article>`
- }).join('') || '<p>No matching presets</p>'
- if (markup !== lastCompactList) { compactList.innerHTML = markup; lastCompactList = markup }
+ if (!compactBrowser || !compact || !browsing) return
+ renderPresetRows(compactList)
  bankSelect.value = collection
  typeSelect.value = kind
- byId('compact-preview').disabled = selected < 0
- byId('compact-preview').textContent = playing === selected && selected >= 0 ? 'Stop' : 'Preview'
+ compactKeyToggle.textContent = browseKeys ? 'Hide keys' : 'Show keys'
+ compactKeyToggle.setAttribute('aria-expanded', String(browseKeys))
+ compactKeys.hidden = !browseKeys
+ if (browseKeys && compactKeys.dataset.octave !== String(octave)) {
+  start(360, 120, 1, 'Audition keyboard')
+  keys(...compactKeyboard, true)
+  add('</svg>')
+  compactKeys.innerHTML = s
+  compactKeys.dataset.octave = octave
+ }
 }
+
+compactKeys?.addEventListener('pointerdown', event => {
+ const bounds = compactKeys.getBoundingClientRect()
+ const x = (event.clientX - bounds.left) * 360 / bounds.width
+ const y = (event.clientY - bounds.top) * 120 / bounds.height
+ const key = keyAt(x, y, ...compactKeyboard)
+ if (key >= 0) auditionNote(key)
+})
 
 function showDialog(action, ids = []) {
  if (!dialog) return
@@ -206,12 +223,15 @@ function showDialog(action, ids = []) {
  const choices = byId('preset-choices'), confirm = byId('preset-confirm')
  const detail = byId('dialog-detail')
  const titles = {
-  manage:'Manage presets', banks:'User banks', save:'Save as', rename:'Rename preset', overwrite:'Overwrite preset',
+  manage:'Manage presets', banks:'User banks', collections:'Collections', save:'Save as', rename:'Rename preset', overwrite:'Overwrite preset',
   delete:'Delete preset', discard:'Replace your edits?', 'choose-delete':'Select presets to delete',
   'review-duplicates':'Review duplicate presets', 'delete-many':'Delete selected presets?',
   'clear-user':'Clear all user presets?', 'delete-bank':'Delete bank?', 'rename-bank':'Rename bank'
  }
  byId('dialog-title').textContent = action === 'manage' && folder ? folder.name : titles[action]
+ const target = byId('preset-target')
+ target.hidden = action !== 'manage' || !tone || tone.detached
+ target.textContent = target.hidden ? '' : `Selected preset · ${tone.name}`
  const menu = byId('preset-menu')
  menu.hidden = action !== 'manage'
  if (action === 'manage') {
@@ -239,8 +259,8 @@ function showDialog(action, ids = []) {
  confirm.textContent = 'Confirm'
  detail.textContent = ({
   save:'Saves the current sound in My Presets.',
-  overwrite:'Use the current sound for this preset?',
-  delete:'Delete this user preset?',
+  overwrite:`Replace “${tone?.name}” with the current sound?`,
+  delete:`Delete “${tone?.name}” from your user presets?`,
   discard:`Loading “${tone?.name}” will discard unsaved changes to “${session.name}”.`,
   'delete-many':`Delete ${countPresets(ids.length)}? The current sound stays loaded.`,
   'delete-bank':`Delete “${folder?.name}” and its ${countPresets(ids.length)}? The current sound stays loaded.`,
@@ -248,11 +268,13 @@ function showDialog(action, ids = []) {
  })[action] || ''
  if (action === 'discard') confirm.textContent = 'Discard and Load'
  if (['delete', 'delete-many', 'delete-bank', 'clear-user'].includes(action)) confirm.textContent = 'Delete'
- if (action === 'banks') {
+ if (action === 'banks' || action === 'collections') {
+  const options = action === 'banks' ?
+   `<option value="${userCollection}">All User Presets</option>${bankOptions()}` : collectionOptions()
   choices.hidden = false
-  choices.innerHTML = `<label for="user-bank">Collection</label><select id="user-bank"><option value="${userCollection}">All User Presets</option>${bankOptions()}</select>`
-  byId('user-bank').value = collection >= userCollection ? collection : userCollection
-  confirm.textContent = 'Open Bank'
+  choices.innerHTML = `<label for="user-bank">Collection</label><select id="user-bank">${options}</select>`
+  byId('user-bank').value = action === 'banks' ? Math.max(collection, userCollection) : collection
+  confirm.textContent = 'Open Collection'
  }
  if (action === 'choose-delete') {
   choices.hidden = false
@@ -292,14 +314,14 @@ function openUserCollection(index, prefer = -1) {
  if (search) search.value = ''
  if (compactSearch) compactSearch.value = ''
  fitList(prefer)
- showSelectedWideRow = true
- wideRowsDirty = true
+ revealSelection = true
+ rowsDirty = true
 }
 
-function browseAction(action, i = 0) {
+function browseAction(action, i) {
  if (action !== 'preview' && action !== 'star' && playing >= 0) stopPreview()
  switch (action) {
- case 'open': enterBrowser(); restoreBrowserFilters(); presetMessage('open'); break
+ case 'open': enterBrowser(); browseKeys = false; restoreBrowserFilters(); presetMessage('open'); break
  case 'cancel':
   if (picker) picker = ''
   else if (confirmLoad) { confirmLoad = false; pendingPreset = '' }
@@ -314,14 +336,11 @@ function browseAction(action, i = 0) {
   else { collection = i; fitList(); rememberBrowserFilters() }
   break
  case 'all': collection = 0; query = ''; kind = 0; fitList(loaded); rememberBrowserFilters(); break
- case 'previous': case 'next':
-  chooseNext(action === 'previous' ? -1 : 1)
-  if (compact) compactList?.querySelector('.selected')?.scrollIntoView({block:'nearest'})
-  break
- case 'showkeys': browseKeys = !browseKeys; showSelectedWideRow = true; fitList(); break
+ case 'showkeys': browseKeys = !browseKeys; revealSelection = true; fitList(); break
  case 'star': if (sounds[i]) presetMessage('favorite', {id:sounds[i].id}); break
  case 'preview':
-  if (selected < 0) break
+  if (Number.isInteger(i)) selected = i
+  if (selected < 0 || !sounds[selected] || sounds[selected].detached) break
   if (playing === selected) stopPreview()
   else {
    if (auditionTimer) clearTimeout(auditionTimer)
@@ -336,8 +355,8 @@ function browseAction(action, i = 0) {
   selected = i
   if (dirty()) {
    pendingPreset = tone.id
-   if (compact) showDialog('discard')
-   else confirmLoad = true
+   confirmLoad = true
+   showDialog('discard')
    break
   }
   if (i !== loaded) sendTone('select', i)
@@ -361,7 +380,7 @@ function browseAction(action, i = 0) {
  case 'delete-bank': showDialog(action, bankRows(collectionBank()?.id).map(row => row.id)); break
  case 'clear-user': showDialog(action, library.user.map(row => row.id)); break
  case 'manage': case 'save': case 'rename': case 'overwrite': case 'delete':
- case 'banks': case 'rename-bank': case 'choose-delete': case 'review-duplicates':
+ case 'banks': case 'collections': case 'rename-bank': case 'choose-delete': case 'review-duplicates':
   showDialog(action)
   break
  }
@@ -383,14 +402,18 @@ for (const input of [search, compactSearch]) input?.addEventListener('input', ()
 })
 document.addEventListener?.('click', event => {
  const button = event.target.closest('[data-preset-action]')
- if (button) browseAction(button.dataset.presetAction, Number(button.dataset.id || 0))
+ if (button) browseAction(button.dataset.presetAction, button.dataset.id === undefined ? undefined : Number(button.dataset.id))
 })
 byId('preset-cancel')?.addEventListener('click', () => {
  if (dialogAction === 'discard') browseAction('keep')
  dialog.close()
 })
 dialog?.addEventListener('cancel', () => {
- if (dialogAction === 'discard') pendingPreset = ''
+ if (dialogAction === 'discard') {
+  pendingPreset = ''
+  confirmLoad = false
+  paint()
+ }
 })
 byId('preset-choices')?.addEventListener('change', event => {
  if (dialogAction !== 'choose-delete' && dialogAction !== 'review-duplicates') return
@@ -410,7 +433,7 @@ form?.addEventListener('submit', event => {
   if (ids.length) showDialog('delete-many', ids)
   return
  }
- if (dialogAction === 'banks') {
+ if (dialogAction === 'banks' || dialogAction === 'collections') {
   collection = Number(byId('user-bank').value)
   fitList()
   rememberBrowserFilters()
@@ -632,15 +655,19 @@ function paint() {
   graphHandles = []
   surface.innerHTML = graphExpanded ? fullGraph() : render()
   if (search) {
-   search.hidden = !browsing || compact || confirmLoad || Boolean(picker)
+   search.hidden = !browsing || compact || (confirmLoad && !dialog) || Boolean(picker)
    if (search.value !== query) search.value = query
   }
   if (compactBrowser) compactBrowser.hidden = !compact || !browsing
   if (compactSearch && compactSearch.value !== query) compactSearch.value = query
-  const showWideList = browsing && !compact && !confirmLoad && !picker
+  const showWideList = browsing && !compact && !picker && (!confirmLoad || !!dialog)
   const tools = byId('browse-tools')
   if (tools) tools.hidden = !showWideList
-  renderWideList(showWideList)
+  if (wideList) {
+   wideList.hidden = !showWideList
+   wideList.classList.toggle('split', browseKeys)
+   if (showWideList) renderPresetRows(wideList)
+  }
   renderCompact()
  })
 }
@@ -749,7 +776,7 @@ surface.addEventListener('pointerdown', event => {
   const key = noteAt(x, y)
   if (key < 0) return
   if (browsing) {
-   sendTone('audition', selected, midiNote(key))
+   auditionNote(key)
    return
   }
   surface.setPointerCapture(event.pointerId)
@@ -837,7 +864,6 @@ window.softFocusPresentation = ([narrow, open, mode = 0, standalone = false]) =>
  if (mode !== monitorMode) monitorData = []
  monitorMode = mode
  compact = narrow
- if (compact && confirmLoad) { confirmLoad = false; showDialog('discard') }
  if (open && !browsing) browseAction('open')
  paint()
 }

@@ -91,6 +91,12 @@ function bsHeader(){
 }
 function filters(){
  let compact=browseKeys
+ if(compact&&typeof wideList!=='undefined'&&wideList){
+  button(65,71,136,'Collections',false,'collections')
+  const title=collectionBank()?.name||groups[collection]
+  txt(65,137,title.length>18?title.slice(0,17)+'…':title,13,1,M)
+  return
+ }
  if(!compact){caps(65,84,'LIBRARY');line(65,96,201,96,M,1);caps(65,264,'BANKS');line(65,276,201,276,M,1)}
  groups.forEach((l,i)=>{
  if(compact&&i>2)return
@@ -171,7 +177,7 @@ function details(){
  }
  }
  if(soundError)txt(c?808:555,c?139:306,'No audio',12,1,M,c?'end':'start')
- button(555,c?163:321,121,playing===selected?'Stop':'Preview',false,'preview',true)
+ if(!(typeof wideList!=='undefined'&&wideList))button(555,c?163:321,121,playing===selected?'Stop':'Preview',false,'preview',true)
  if(typeof collectionTitle !== 'function')button(686,c?163:321,123,now?'Done':'Load',true,'load')
 }
 function typeList(){
@@ -185,7 +191,7 @@ function typeList(){
 }
 function browserScreen(){
  bsHeader()
- if(confirmLoad){
+ if(confirmLoad&&!(typeof dialog!=='undefined'&&dialog)){
  hits=hits.filter(h=>h.action==='cancel')
  let y=browseKeys?0:60
  txt(65,94+y,'Replace your edits?',21,1,C,'start',-.9)

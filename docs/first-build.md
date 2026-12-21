@@ -121,7 +121,7 @@ In the standalone preset browser, choose **Manage → Import SysEx** to open a R
 
 Open **Manage → Browse User Banks** to find an imported bank. Within that bank, Manage offers **Rename Bank**, **Delete Bank**, and **Export Bank**. Bank export writes one APR message per remaining preset. **Export Preset** writes just the selected tone. Save any working edits as a user preset first if you want to export them. A Roland tone carries 36 hardware parameters and a ten-character name. The four AlphaJuno performance offsets are stored in the app's native presets. [Roland Alpha Juno-1 MIDI implementation](https://synthfool.com/docs/Roland/Juno_Series/Roland_Alpha_Juno_1.pdf).
 
-Tap the current preset name to open the browser in either orientation. The browser remembers the selected collection, sound type, and search. Scroll the list in either orientation and tap a preset row to load it. If the current patch has unsaved edits, Alpha Juno asks before replacing it.
+Tap the current preset name to open the browser in either orientation. The browser remembers the selected collection, sound type, and search. Scroll the list in either orientation and tap a preset name to load it. Tap the play icon beside a preset to audition it and the star to add it to Favorites. The audition keyboard starts hidden. Use **Show keys** to play the highlighted preset. If the current patch has unsaved edits, Alpha Juno asks before replacing it.
 
 In Manage, **Select Presets** lets you choose several to delete at once. **Review Duplicates** finds exact matches within each bank and lets you choose a copy to keep. **Clear All User Presets** removes the whole user library after you confirm the count. Deleting presets leaves the loaded patch and its edits intact.
 

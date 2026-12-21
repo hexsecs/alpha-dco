@@ -27,7 +27,10 @@ body{display:grid;place-items:center}
 #wide-list .selected .preset-row span{font-weight:700}
 #wide-list small{color:#555954;font-size:calc(12.5 * var(--u));padding-left:calc(5 * var(--u))}
 #wide-list .preset-row small:first-child{font-family:"DM Mono",monospace;padding:0}
-#wide-list .preset-star{width:calc(44 * var(--u));font-size:calc(20 * var(--u))}
+#wide-list .preset-star,#wide-list .preset-preview{width:calc(38 * var(--u));flex:none}
+#wide-list .preset-star{font-size:calc(19 * var(--u))}
+#wide-list .preset-preview{font-size:calc(13 * var(--u))}
+.preset-list .playing .preset-preview{color:#b83b1d}
 #wide-list p{text-align:center;margin:calc(20 * var(--u)) 0 calc(10 * var(--u))}
 #wide-list .clear-filters{display:block;margin:0 auto;min-height:calc(36 * var(--u))}
 #browse-tools{position:absolute;inset:auto 7.5% 0 auto;display:flex;gap:6px}
@@ -40,12 +43,18 @@ button:disabled{opacity:.45}
 #compact-browser h1{font-size:25px;letter-spacing:-.8px;margin:0}
 #compact-browser input,#compact-browser select,#preset-dialog input{box-sizing:border-box;padding:9px;border:1px solid #a5a59a;border-radius:4px;background:#fffef8;color:#242622;font:16px Inter,sans-serif}
 #compact-bank{flex:1;min-width:0}
-#compact-list{overflow:auto;flex:1;min-height:0;border-top:1px solid #b8bbb3}
+#compact-list{position:relative;overflow:auto;flex:1;min-height:0;border-top:1px solid #b8bbb3}
 #compact-list article{display:flex;gap:6px;border-bottom:1px solid #d3d4cc;min-height:48px;align-items:stretch}
 #compact-list article.selected{box-shadow:inset 3px 0 #ed4c20;background:#e6e5dd}
 #compact-list article button{border:0;background:transparent}
-#compact-list article button:first-child{flex:1;text-align:left;padding-left:12px}
-#compact-list small{font:12px "DM Mono",monospace;color:#555954;margin-right:10px}
+#compact-list .preset-row{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:5px;align-items:center;flex:1;min-width:0;text-align:left;padding-left:12px}
+#compact-list .preset-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#compact-list small{font:12px Inter,sans-serif;color:#555954}
+#compact-list small:first-child{font-family:"DM Mono",monospace}
+#compact-list .preset-preview,#compact-list .preset-star{width:40px;flex:none}
+#compact-list .preset-star{font-size:19px}
+#compact-keys{width:min(100%,420px);aspect-ratio:3;margin-inline:auto;flex:none;touch-action:none}
+#preset-target{color:#555954;margin:0 0 10px;overflow-wrap:anywhere}
 #preset-dialog{max-height:calc(100% - 24px);overflow:hidden;border:1px solid #b8bbb3;border-radius:8px;background:#f3f2eb;color:#242622;width:min(330px,85vw);box-sizing:border-box;font:15px Inter,sans-serif}
 #preset-dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
 #preset-dialog::backdrop{background:#21232066}
@@ -73,21 +82,22 @@ text{-webkit-text-size-adjust:none}
 <div id="stage">
 <main id="surface" aria-label="Alpha Juno editor"></main>
 <input id="search" placeholder="Search presets" aria-label="Search presets" autocomplete="off" maxlength="128" hidden>
-<section id="wide-list" aria-label="Preset list" hidden></section>
+<section id="wide-list" class="preset-list" aria-label="Preset list" hidden></section>
 <nav id="browse-tools" aria-label="Preset management" hidden>
 <button data-preset-action="manage">Manage</button>
 </nav>
 </div>
 <section id="compact-browser" aria-label="Preset browser" hidden>
 <header><h1>Presets</h1><button data-preset-action="cancel">Close</button></header>
-<input id="compact-search" placeholder="Search presets" aria-label="Search presets" autocomplete="off" maxlength="128">
+<input id="compact-search" type="search" placeholder="Search presets" aria-label="Search presets" autocomplete="off" maxlength="128">
 <header><select id="compact-bank" aria-label="Bank"></select><select id="compact-type" aria-label="Sound type"></select></header>
-<div id="compact-list"></div>
-<footer><button data-preset-action="previous">Previous</button><button data-preset-action="next">Next</button>
-<button id="compact-preview" data-preset-action="preview">Preview</button><button data-preset-action="manage">Manage</button></footer>
+<div id="compact-list" class="preset-list" aria-label="Preset list"></div>
+<div id="compact-keys" hidden></div>
+<footer><button id="compact-key-toggle" data-preset-action="showkeys" aria-controls="compact-keys" aria-expanded="false">Show keys</button>
+<button data-preset-action="manage">Manage</button></footer>
 </section>
 <dialog id="preset-dialog" aria-label="Preset management">
-<h2 id="dialog-title"></h2>
+<header><h2 id="dialog-title"></h2><p id="preset-target" hidden></p></header>
 <div id="preset-menu"></div>
 <form id="preset-form" hidden>
 <p id="dialog-detail"></p>
