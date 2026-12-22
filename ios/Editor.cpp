@@ -1175,7 +1175,7 @@ public:
 
   void Init() {
     brand = MakeLabel(PLUG_NAME, 17.f);
-    programCode = Add(new ITextControl(IRECT(), "PRESET A01",
+    programCode = Add(new ITextControl(IRECT(), "PRESET",
       IText(11.f, quiet, "DM-Mono").WithAlign(EAlign::Near)));
     presetName = Add(new PresetNameButton([this](IControl*) { OpenSoftFocusPresets(&ui); }));
     octaveTitle = MakeLabel("Octave", 12.f);
@@ -1257,6 +1257,8 @@ public:
     ui.SetDisplayTickFunc([this] {
       auto& monitor = static_cast<AlphaJuno*>(GetDelegate())->monitor;
       ++ticks;
+      // Check the title even when OSC and AMP/FX have no live monitor.
+      if (ticks % 12 == 0) OnGUIIdle();
       if (!portrait && TickSoftFocusMonitor(&ui, ticks)) return;
       const bool filterPage = !filter->IsHidden();
       if (!filterPage && envelope->IsHidden()) return;
@@ -1264,8 +1266,6 @@ public:
                           monitorTabs->IsHidden() ? juno::PlayMonitor::Env : monitor.mode;
       if (ticks % 2 && source != juno::PlayMonitor::Env) return;
       if (monitor.update(source)) (filterPage ? filter : envelope)->SetDirty(false);
-      // Continuous animation can prevent iPlug's idle callback.
-      if (ticks % 12 == 0) OnGUIIdle();
     });
   }
 
@@ -1278,6 +1278,17 @@ public:
   void OnGUIIdle() override {
     const auto preset = static_cast<AlphaJuno*>(GetDelegate())->CurrentPresetSession();
     presetName->SetName(preset.name);
+    const auto code = preset.id == presetCodeId ? presetCode :
+      preset.id == "factory.soft-focus" ? "A01" : "";
+    const auto caption = code.empty() ? std::string("PRESET") : "PRESET " + code;
+    if (caption != programCode->GetStr()) programCode->SetStr(caption.c_str());
+  }
+
+  void UpdatePresetCode(const std::string& id, const std::string& code) {
+    if (id != static_cast<AlphaJuno*>(GetDelegate())->CurrentPresetSession().id) return;
+    presetCodeId = id;
+    presetCode = code;
+    OnGUIIdle();
   }
 
   void SetValueFromDelegate(double value, int index) override {
@@ -1286,6 +1297,7 @@ public:
   }
 
   void Layout() {
+    OnGUIIdle();
     const auto page = static_cast<AlphaJuno*>(GetDelegate())->editorPage;
     tabs->SetValue(double(page) / (AlphaJuno::editorPageCount - 1));
     ui.GetControl(0)->SetTargetAndDrawRECTs(ui.GetBounds());
@@ -1742,6 +1754,7 @@ private:
   ITextControl* pickerHint = nullptr;
   ITextControl* brand = nullptr;
   ITextControl* programCode = nullptr;
+  std::string presetCodeId, presetCode;
   ITextControl* octaveTitle = nullptr;
   ITextControl* octaveValue = nullptr;
   ITextControl* zeroHint = nullptr;
@@ -1766,6 +1779,11 @@ private:
   Keys* keys = nullptr;
 };
 } // namespace
+
+void UpdateAlphaJunoPresetCode(IGraphics* ui, const std::string& id, const std::string& code) {
+  if (auto* editor = static_cast<Editor*>(ui->GetControlWithTag(editorTag)))
+    editor->UpdatePresetCode(id, code);
+}
 
 void LayoutAlphaJunoEditor(IGraphics* ui) {
   if (auto* editor = ui->GetControlWithTag(editorTag)) {

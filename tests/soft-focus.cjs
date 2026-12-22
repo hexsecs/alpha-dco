@@ -162,12 +162,16 @@ evaluate(`window.softFocusBank({
  favorites:['user.fixture'], recent:[]
 }); window.softFocusSession({id:'user.fixture',name:'Patch <Bright>',baseline:[...original,0,0,0,0]})`)
 assert.match(evaluate('render()'), /Patch &lt;Bright&gt;/)
+assert.deepEqual(messages.at(-1), {preset:'code', id:'user.fixture', code:'U01'})
 evaluate("window.softFocusSaved(['user.fixture'])")
 assert.equal(evaluate('collectionBank().name'), 'My Presets')
 assert.equal(evaluate('sounds[selected].id'), 'user.fixture')
 evaluate("window.softFocusBank({user:[], favorites:[], recent:[]})")
 assert.equal(evaluate('sounds[loaded].name'), 'Patch <Bright>')
 assert.equal(evaluate('sounds[loaded].detached'), true)
+assert.deepEqual(messages.at(-1), {preset:'code', id:'user.fixture', code:''})
+evaluate('window.softFocusSession({id:factory[1].id,name:factory[1].name,baseline:[...factory[1].patch,...factory[1].mods]})')
+assert.deepEqual(messages.at(-1), {preset:'code', id:'factory.sub-transit', code:'A02'})
 
 // Exact duplicates are handled inside each bank, and imports reveal their bank.
 evaluate(`

@@ -21,6 +21,7 @@ const userCollection = groups.length
 groups.push('All User Presets')
 let userBanks = [], dialogTarget = '', deleteIds = [], duplicateSets = []
 let browserFilters = {}, pendingPreset = ''
+let reportedPresetId = '', reportedPresetCode = ''
 const collectionBank = () => userBanks[collection - userCollection - 1]
 const bankIndex = id => {
  const index = userBanks.findIndex(bank => bank.id === id)
@@ -106,6 +107,12 @@ function refreshLibrary() {
  stars = new Set(library.favorites.map(id => sounds.findIndex(tone => !tone.detached && tone.id === id)))
  recent = library.recent.map(id => sounds.findIndex(tone => !tone.detached && tone.id === id)).filter(i => i >= 0)
  fitList(sounds.findIndex(tone => !tone.detached && tone.id === selectedId))
+ const code = sounds[loaded].code
+ if (session.id !== reportedPresetId || code !== reportedPresetCode) {
+  reportedPresetId = session.id
+  reportedPresetCode = code
+  presetMessage('code', {id:session.id, code})
+ }
 }
 
 function trace(x, y, w, h, index) {

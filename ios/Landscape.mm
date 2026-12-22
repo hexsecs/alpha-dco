@@ -361,13 +361,23 @@ private:
 
   void PresetCommand(const char* bytes) {
     const size_t length = std::strlen(bytes);
-    if (!ready || !visible || length > 256 * 1024) return;
+    if (!ready || length > 256 * 1024) return;
     NSData* data = [NSData dataWithBytes:bytes length:length];
     id object = [NSJSONSerialization JSONObjectWithData:data options:0 error:nullptr];
     if (![object isKindOfClass:NSDictionary.class]) return;
     NSDictionary* command = object;
     NSString* action = command[@"preset"];
     if (![action isKindOfClass:NSString.class]) return;
+
+    if ([action isEqualToString:@"code"]) {
+      NSString* presetId = command[@"id"];
+      NSString* code = command[@"code"];
+      if ([presetId isKindOfClass:NSString.class] && [code isKindOfClass:NSString.class] &&
+          presetId.UTF8String && code.UTF8String && code.length <= 5)
+        UpdateAlphaJunoPresetCode(GetUI(), presetId.UTF8String, code.UTF8String);
+      return;
+    }
+    if (!visible) return;
 
     if ([action isEqualToString:@"open"]) {
       browser = true;
