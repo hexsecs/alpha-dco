@@ -1,8 +1,8 @@
 # Alpha DCO
 
-Alpha DCO is an independent six-voice DCO synthesizer for iPhone. It draws on the sound and controls of the Roland Alpha Juno, with a resonant filter, a multi-stage envelope, and stereo chorus. Play it standalone or load it as an AUv3 instrument.
+Alpha DCO is an independent six-voice DCO synthesizer for iPhone inspired by the Roland Alpha Juno-1, Alpha Juno-2, and MKS-50. It features a resonant filter, a multi-stage envelope, and stereo chorus. Play it standalone or load it as an AUv3 instrument.
 
-The standalone preset browser imports tone SysEx files from compatible Roland Alpha Juno, HS-series, and MKS-50 instruments. It also exports individual tones and imported banks as SysEx files.
+The standalone preset browser imports tone SysEx files from the Alpha Juno-1, Alpha Juno-2, MKS-50, and compatible Roland HS-series instruments. It also exports individual tones and imported banks as SysEx files.
 
 [Build and test](docs/first-build.md) · [Release tracker](https://github.com/hexsecs/alpha-juno-vst/issues/18) · [Milestones](https://github.com/hexsecs/alpha-juno-vst/milestones)
 
