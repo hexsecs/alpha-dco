@@ -750,6 +750,7 @@ function operate(hit) {
  if (['oct', 'keyboard', 'expand'].includes(hit.action) || (hit.action === 'hold' && held))
   releaseKeys()
  act(hit)
+ if (hit.action === 'tab') send(8, tab)
  for (let id = 0; id < old.length; ++id) {
   const value = parameterValue(id)
   if (old[id] !== value) send(4, id, value)
@@ -863,7 +864,7 @@ window.softFocusSession = data => {
  refreshLibrary()
  paint()
 }
-window.softFocusPresentation = ([narrow, open, mode = 0, standalone = false]) => {
+window.softFocusPresentation = ([narrow, open, mode = 0, standalone = false, page = -1]) => {
  standaloneAvailable = standalone
  if (mode !== monitorMode) monitorData = []
  monitorMode = mode
@@ -872,6 +873,14 @@ window.softFocusPresentation = ([narrow, open, mode = 0, standalone = false]) =>
   if (narrow) picker = ''
  }
  compact = narrow
+ if (page >= 0 && page !== tab) {
+  act({action:'tab', id:page})
+  if (homeMode) {
+   homeMode.tab = page
+   homeMode.expanded = false
+   homeMode.menu = -1
+  }
+ }
  if (open && !browsing) browseAction('open')
  paint()
 }

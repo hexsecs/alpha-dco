@@ -98,7 +98,7 @@ public:
     SendBank();
     Call("softFocusFilters", [NSUserDefaults.standardUserDefaults dictionaryForKey:@"PresetBrowserFilters"] ?: @{});
     Hide(!visible);
-    Present(browser);
+    Present(browser, true);
   }
 
   bool OnCanNavigateToURL(const char* url) override {
@@ -109,12 +109,13 @@ public:
   }
 
   void Show(const IRECT& bounds, bool landscape) {
+    const bool enteringLandscape = landscape && !wide;
     wide = landscape;
     visible = wide || browser;
     if (!visible) Release();
     SetTargetAndDrawRECTs(bounds);
     Hide(!visible || !ready);
-    if (ready) Present(false);
+    if (ready) Present(false, enteringLandscape);
   }
 
   void OpenBrowser() {
@@ -124,7 +125,7 @@ public:
     SendPatch(true);
     SendSession(true);
     Hide(false);
-    Present(true);
+    Present(true, true);
   }
 
   void TickMonitor(unsigned ticks) {
@@ -165,6 +166,10 @@ public:
     }
 
     if (!visible || !ready) return;
+    if (event == 8) {
+      if (wide && id >= 0 && id < AlphaJuno::editorPageCount) Plugin().editorPage = id;
+      return;
+    }
     if (event == 7) {
       OpenStandaloneSettings(GetUI());
       return;
@@ -216,8 +221,10 @@ private:
     EvaluateJavaScript(call.c_str());
   }
 
-  void Present(bool open) {
-    Call("softFocusPresentation", @[@(!wide), @(open), @(int(Plugin().monitor.mode)), @(IsStandaloneApp())]);
+  void Present(bool open, bool syncPage) {
+    const auto& plugin = Plugin();
+    Call("softFocusPresentation", @[@(!wide), @(open), @(int(plugin.monitor.mode)),
+                                    @(IsStandaloneApp()), @(syncPage ? plugin.editorPage : -1)]);
     if (!visible) EvaluateJavaScript("window.softFocusRelease()");
   }
 

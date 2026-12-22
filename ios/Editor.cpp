@@ -1146,7 +1146,8 @@ public:
     }
     heading = MakeLabel("", 20.f);
     tabs = Add(new PageTabs([this](IControl* control) {
-      page = int(std::lround(control->GetValue() * 4));
+      static_cast<AlphaJuno*>(GetDelegate())->editorPage =
+        int(std::lround(control->GetValue() * (AlphaJuno::editorPageCount - 1)));
       openPicker = -1;
       Layout();
     }, {"PLAY", "OSC", "FILTER", "AMP/FX", "ENV"}));
@@ -1213,6 +1214,8 @@ public:
   }
 
   void Layout() {
+    const auto page = static_cast<AlphaJuno*>(GetDelegate())->editorPage;
+    tabs->SetValue(double(page) / (AlphaJuno::editorPageCount - 1));
     ui.GetControl(0)->SetTargetAndDrawRECTs(ui.GetBounds());
     const float width = ui.Width(), height = ui.Height();
     SetTargetAndDrawRECTs(ui.GetBounds());
@@ -1245,7 +1248,7 @@ public:
     if (!portrait) graphExpanded = false;
     graphSize->SetExpanded(graphExpanded);
     if (portrait) {
-      LayoutPortrait(IRECT(20, 51, width - 20, height - 34));
+      LayoutPortrait(IRECT(20, 51, width - 20, height - 34), page);
       ui.SetAllControlsDirty();
       return;
     }
@@ -1468,7 +1471,7 @@ private:
     Position(*graphSize, row.GetFromRight(44));
   }
 
-  void LayoutPortrait(const IRECT& canvas) {
+  void LayoutPortrait(const IRECT& canvas, int page) {
     rules.fill(IRECT());
     const float width = canvas.W();
     envelope->SetPlay(page == 0);
@@ -1678,7 +1681,7 @@ private:
   PageTabs* monitorTabs = nullptr;
   IVButtonControl* portraitReset = nullptr;
   unsigned ticks = 0;
-  int page = 0, mode = 1;
+  int mode = 1;
   std::array<IControl*, juno::parameters.size()> controls{};
   ITextControl* heading = nullptr;
   IVTabSwitchControl* tabs = nullptr;

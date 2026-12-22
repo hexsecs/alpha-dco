@@ -32,9 +32,11 @@ const pointer = (event, x, y, pointerId = 1) =>
 const click = (x, y) => pointer('pointerdown', x, y)
 
 assert.deepEqual(messages, [], 'Native initialization waits for the WebView navigation to finish')
-for (const [x, page] of [[275, 'PLAY'], [328, 'OSC'], [387, 'FILTER'], [455, 'AMP/FX'], [520, 'ENV']]) {
+const tabLabels = [[275, 'PLAY'], [328, 'OSC'], [387, 'FILTER'], [455, 'AMP/FX'], [520, 'ENV']]
+for (const [index, [x, page]] of tabLabels.entries()) {
   click(x, 24)
   assert.match(surface.innerHTML, new RegExp('iPhone 16 Pro · ' + page))
+  assert.deepEqual(messages.pop(), [8, index, 0], 'Landscape tab selection is sent to the native editor')
 }
 click(738, 25)
 assert.equal(evaluate('editor'), true)
@@ -42,6 +44,7 @@ assert.doesNotMatch(surface.innerHTML, /keyboard-C3-C5/)
 click(738, 25)
 assert.equal(evaluate('editor'), false)
 click(275, 25)
+assert.deepEqual(messages.pop(), [8, 0, 0])
 
 const fader = evaluate("hits.find(h => h.action === 'horizontal' && h.id === -1)")
 assert(fader)
@@ -341,6 +344,13 @@ evaluate("browseAction('export-sysex')")
 assert.equal(messages.at(-1).preset, 'export-sysex')
 assert.equal(messages.at(-1).values.length, 40)
 evaluate("browseAction('cancel')")
+
+evaluate('window.softFocusPresentation([false, false, 0, false, 4])')
+assert.match(surface.innerHTML, /iPhone 16 Pro · ENV/)
+evaluate('window.softFocusPresentation([false, false, 0, false])')
+assert.match(surface.innerHTML, /iPhone 16 Pro · ENV/, 'A resize in the same orientation keeps the current tab')
+evaluate("browseAction('open'); window.softFocusPresentation([true, false, 0, false]); window.softFocusPresentation([false, false, 0, false, 2]); browseAction('cancel')")
+assert.match(surface.innerHTML, /iPhone 16 Pro · FILTER/, 'Closing the browser keeps the shared tab after rotation')
 
 console.log('Soft Focus native bridge passed navigation, parameter edits, patch updates, multitouch and Hold.')
 console.log('All 15 Soft Focus landscape editor artboards matched the reference SVG markup.')

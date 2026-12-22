@@ -10,6 +10,9 @@ public:
   explicit AlphaJuno(const iplug::InstanceInfo& info);
   ~AlphaJuno() override;
   juno::PlayMonitor monitor;
+  // UI-only state shared by the native editor and the landscape WebView.
+  static constexpr int editorPageCount = 5;
+  int editorPage = 0;
   void OnReset() override;
   void ProcessMidiMsg(const iplug::IMidiMsg& msg) override;
   void ProcessBlock(iplug::sample**, iplug::sample** outputs, int frames) override;
