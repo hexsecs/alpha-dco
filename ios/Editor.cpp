@@ -1,4 +1,5 @@
 #include "Editor.h"
+#include "EnvelopeReadout.h"
 #include "Waveform.h"
 #include "AlphaJuno.h"
 #include "SignalPath.h"
@@ -8,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <unordered_map>
 #include <vector>
 
@@ -265,6 +267,34 @@ public:
 
   void Zero() { SetNonNormalizedValueFromUserInput(0, 0); }
 
+  void SetTimeEdit(std::function<void(bool)> callback) { timeEdit = std::move(callback); }
+
+  void OnMouseDown(float x, float y, const IMouseMod& mod) override {
+    IVSliderControl::OnMouseDown(x, y, mod);
+    if (timeEdit && mMouseDown) timeEdit(true);
+  }
+
+  void OnMouseDrag(float x, float y, float dx, float dy, const IMouseMod& mod) override {
+    IVSliderControl::OnMouseDrag(x, y, dx, dy, mod);
+    if (timeEdit && mMouseDown) timeEdit(true);
+  }
+
+  void OnMouseUp(float x, float y, const IMouseMod& mod) override {
+    IVSliderControl::OnMouseUp(x, y, mod);
+    if (timeEdit) timeEdit(false);
+  }
+
+  void OnTouchCancelled(float x, float y, const IMouseMod& mod) override {
+    if (!timeEdit) return;
+    ISliderControlBase::OnMouseUp(x, y, mod);
+    timeEdit(false);
+  }
+
+  void Hide(bool hidden) override {
+    if (hidden && timeEdit) timeEdit(false);
+    IVSliderControl::Hide(hidden);
+  }
+
   void Draw(IGraphics& g) override {
     if (portraitLabel) {
       g.DrawText(PanelText(12.5f, ink, EAlign::Center), portraitLabel, mRECT.GetFromTop(28), &mBlend);
@@ -368,6 +398,7 @@ private:
   bool selected = false;
   bool macro = false;
   const char* portraitLabel = nullptr;
+  std::function<void(bool)> timeEdit;
 
 };
 
@@ -539,6 +570,14 @@ public:
 
   void SetPlay(bool enabled) { play = enabled; }
 
+  void SetFaderTimeEdit(int id, bool editing) {
+    const auto previous = std::find(timeFaders.begin(), timeFaders.end(), id);
+    if (previous != timeFaders.end()) timeFaders.erase(previous);
+    else if (!editing) return;
+    if (editing) timeFaders.push_back(id);
+    SetDirty(false);
+  }
+
   void EnableEditing(bool enabled) {
     EndDrag();
     editing = enabled;
@@ -561,9 +600,8 @@ public:
       drag.width = FilterBounds().W();
       drag.height = FilterBounds().H();
     } else {
-      constexpr int times[]{juno::t1, juno::t2, juno::t3, juno::t4};
       constexpr int levels[]{juno::l1, juno::l2, juno::l3, -1};
-      drag.ids = {times[handle], levels[handle]};
+      drag.ids = {juno::envelopeTimeParameters[handle], levels[handle]};
       const auto bounds = EnvelopeBounds();
       drag.width = bounds.W();
       drag.height = bounds.H();
@@ -579,6 +617,7 @@ public:
       drag.values[i] = Parameter(drag.ids[i]);
       GetDelegate()->BeginInformHostOfParamChangeFromUI(drag.ids[i]);
     }
+    SetDirty(false);
   }
 
   void OnMouseDrag(float x, float y, float, float, const IMouseMod&) override {
@@ -599,8 +638,11 @@ public:
     if (drag.ids[1] >= 0) SetParameter(drag.ids[1], drag.values[1] - dy * 127);
   }
 
-  void OnMouseUp(float, float, const IMouseMod&) override { EndDrag(); }
-  void OnTouchCancelled(float, float, const IMouseMod&) override { EndDrag(); }
+  void OnMouseUp(float, float, const IMouseMod&) override {
+    EndDrag();
+    SetDirty(false);
+  }
+  void OnTouchCancelled(float x, float y, const IMouseMod& mod) override { OnMouseUp(x, y, mod); }
 
   void Draw(IGraphics& g) override {
     if (play && Monitor().mode == juno::PlayMonitor::Scope) {
@@ -614,6 +656,7 @@ public:
       return DrawFilter(g);
     if (kind == PreviewKind::Chorus) return DrawChorus(g);
     DrawEnvelope(g);
+    DrawEnvelopeTime(g);
   }
 
 private:
@@ -631,6 +674,7 @@ private:
   } drag;
   bool editing = false;
   AlphaJuno* plugin = nullptr;
+  std::vector<int> timeFaders;
 
   void EndDrag() {
     if (drag.handle < 0) return;
@@ -640,6 +684,30 @@ private:
   }
 
   int Parameter(int id) const { return plugin->GetParam(id)->Int(); }
+
+  void DrawEnvelopeTime(IGraphics& g) const {
+    const int id = drag.handle >= 0 ? drag.ids[0] : timeFaders.empty() ? -1 : timeFaders.back();
+    const auto& ids = juno::envelopeTimeParameters;
+    const auto found = std::find(ids.begin(), ids.end(), id);
+    if (found == ids.end()) return;
+
+    const int value = Parameter(id);
+    const double seconds = juno::envelopeTimeReadoutSeconds(found - ids.begin(), value,
+                                                            Parameter(juno::envelopeTime));
+    const long milliseconds = std::lround(seconds * 1000);
+    char duration[16], text[40];
+    if (milliseconds < 1000) {
+      std::snprintf(duration, sizeof duration, "%ld ms", milliseconds);
+    } else {
+      const long hundredths = std::lround(seconds * 100);
+      std::snprintf(duration, sizeof duration, "%ld.%02ld s", hundredths / 100, hundredths % 100);
+    }
+    std::snprintf(text, sizeof text, "%s  %d · %s", juno::parameters[id].name, value, duration);
+    const auto badge = mRECT.GetPadded(-4).GetFromTop(23).GetFromRight(136);
+    g.FillRoundRect(tileFill, badge, 3);
+    g.DrawRoundRect(line, badge, 3);
+    g.DrawText(PanelText(12.f, ink, EAlign::Center, "DM-Mono"), text, badge);
+  }
 
   void SetParameter(int id, float value) {
     const int next = int(std::lround(std::clamp(value, 0.f, 127.f)));
@@ -1176,6 +1244,10 @@ public:
 
     reset = Add(new IVButtonControl(IRECT(), [this](IControl*) { ResetOffsets(); }, "Zero", style.WithShowValue(false)));
     envelope = Add(new Preview(PreviewKind::Envelope, {}));
+    for (const auto id : juno::envelopeTimeParameters)
+      static_cast<Fader*>(controls[id])->SetTimeEdit([this, id](bool editing) {
+        envelope->SetFaderTimeEdit(id, editing);
+      });
     filter = Add(new Preview(PreviewKind::Filter, {}));
     chorus = Add(new Preview(PreviewKind::Chorus, {10, 34}));
     keys = Add(new Keys());

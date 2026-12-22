@@ -352,5 +352,24 @@ assert.match(surface.innerHTML, /iPhone 16 Pro · ENV/, 'A resize in the same or
 evaluate("browseAction('open'); window.softFocusPresentation([true, false, 0, false]); window.softFocusPresentation([false, false, 0, false, 2]); browseAction('cancel')")
 assert.match(surface.innerHTML, /iPhone 16 Pro · FILTER/, 'Closing the browser keeps the shared tab after rotation')
 
+evaluate(`window.softFocusEnvelopeTimes([
+  {26:['T1', Array(128).fill(.412)], 32:['T4', Array(128).fill(2.27)]},
+  {0:1, 16:2}
+]); editor = false; tab = 4; p = original.slice(); offsets[1] = 0; paint()`)
+const timeFader = evaluate("hits.find(h => h.action === 'slide' && h.id === 26)")
+pointer('pointerdown', timeFader.x + 2, timeFader.y + 2)
+assert.match(surface.innerHTML, new RegExp('T1  ' + evaluate('p[26]') + ' · 412 ms'))
+pointer('pointercancel', timeFader.x + 2, timeFader.y + 2)
+assert.doesNotMatch(surface.innerHTML, /envelope-time-readout/)
+
+evaluate('offsets[1] = 16')
+click(191, 74)
+const releaseHandle = evaluate('graphHandles[3]')
+pointer('pointerdown', releaseHandle.x, releaseHandle.y)
+pointer('pointermove', releaseHandle.x - 10, releaseHandle.y)
+assert.match(surface.innerHTML, new RegExp('T4  ' + evaluate('p[32]') + ' · 4[.]54 s'))
+pointer('pointerup', releaseHandle.x - 10, releaseHandle.y)
+assert.doesNotMatch(surface.innerHTML, /envelope-time-readout/)
+
 console.log('Soft Focus native bridge passed navigation, parameter edits, patch updates, multitouch and Hold.')
 console.log('All 15 Soft Focus landscape editor artboards matched the reference SVG markup.')

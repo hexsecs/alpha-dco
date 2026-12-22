@@ -1,4 +1,5 @@
 #include "Editor.h"
+#include "EnvelopeReadout.h"
 #include "Waveform.h"
 #include "AlphaJuno.h"
 #import "PresetBank.h"
@@ -93,6 +94,7 @@ public:
     // iPlug2 ignores JavaScript evaluations while navigation is still loading.
     ready = true;
     SendWaveforms();
+    SendEnvelopeTimes();
     SendPatch(true);
     SendSession(true);
     SendBank();
@@ -474,6 +476,23 @@ private:
       diagrams[@(bank).stringValue] = shapes;
     }
     Call("softFocusWaveforms", diagrams);
+  }
+
+  void SendEnvelopeTimes() {
+    NSMutableDictionary* curves = [NSMutableDictionary dictionary];
+    for (size_t stage = 0; stage < juno::envelopeTimeParameters.size(); ++stage) {
+      const auto id = juno::envelopeTimeParameters[stage];
+      const auto& param = juno::parameters[id];
+      NSMutableArray* seconds = [NSMutableArray array];
+      for (int value = 0; value <= param.maximum; ++value)
+        [seconds addObject:@(juno::envelopeTimeReadoutSeconds(stage, value))];
+      curves[@(id).stringValue] = @[[NSString stringWithUTF8String:param.name], seconds];
+    }
+    NSMutableDictionary* scales = [NSMutableDictionary dictionary];
+    const auto& offset = juno::parameters[juno::envelopeTime];
+    for (int value = offset.minimum; value <= offset.maximum; ++value)
+      scales[@(value).stringValue] = @(juno::envelopeTimeScale(value));
+    Call("softFocusEnvelopeTimes", @[curves, scales]);
   }
 
   void SendPatch(bool force) {

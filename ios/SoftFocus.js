@@ -461,6 +461,27 @@ const parameterValue = id => id < 36 ? p[id] : offsets[id - 36]
 let monitorMode = null, subscribed = -1, monitorData = [], panelSource = false
 let envelopePlot = null
 let graphHandles = []
+let envelopeTimes = {}, envelopeTimeScales = {}
+window.softFocusEnvelopeTimes = ([curves, scales]) => {
+ envelopeTimes = curves
+ envelopeTimeScales = scales
+}
+
+const timeGestureId = gesture => gesture.handle?.ids[0] ?? gesture.id
+
+function drawEnvelopeTime(right, top) {
+ const gesture = [...gestures.values()].reverse().find(item => envelopeTimes[timeGestureId(item)])
+ if (!gesture) return
+ const id = timeGestureId(gesture), value = p[id]
+ const [name, curve] = envelopeTimes[id]
+ const seconds = curve[value] * envelopeTimeScales[offsets[1]]
+ const milliseconds = Math.round(seconds * 1000)
+ const duration = milliseconds < 1000 ? milliseconds + ' ms' : (Math.round(seconds * 100) / 100).toFixed(2) + ' s'
+ group('envelope-time-readout')
+ box(right - 136, top, 136, 23, paper, 3, fine)
+ num(right - 68, top + 15, name + '  ' + value + ' · ' + duration, 12)
+ end()
+}
 
 function envelopeHandles(left, top, width, height, x, y, widths) {
  if (subscribed !== 0) return
@@ -471,6 +492,7 @@ function envelopeHandles(left, top, width, height, x, y, widths) {
   graphHandles.push({x:left+x[i+1], y:top+y[i+1], width, height, before, after,
                      stageWidth:widths[stage], ids:i === 3 ? [32] : [26+2*i, 27+2*i]})
  }
+ drawEnvelopeTime(left + width - 4, top + 4)
 }
 
 function filterHandle(x, y, width, height) {
@@ -723,7 +745,7 @@ function setFader(hit, x, y) {
 
 function operate(hit) {
  for (const [pointer, gesture] of gestures)
-  if (gesture.handle) finishGesture(pointer)
+  if (gesture.handle || envelopeTimes[gesture.id]) finishGesture(pointer)
  if (hit.action === 'settings') {
   releaseAll()
   send(7)
@@ -769,6 +791,7 @@ surface.addEventListener('pointerdown', event => {
   surface.setPointerCapture(event.pointerId)
   gestures.set(event.pointerId, {handle, x, y, values:handle.ids.map(id => p[id])})
   for (const id of handle.ids) send(1, id)
+  if (envelopeTimes[handle.ids[0]]) paint()
  } else if (hit?.action === 'slide' || hit?.action === 'horizontal') {
   const id = parameterId(hit)
   if (editing.has(id)) return
@@ -806,6 +829,7 @@ function finishGesture(pointer) {
  else if (gesture.hit) send(3, gesture.id)
  else if (gesture.key >= 0 && !held && ![...gestures.values()].some(g => g.key === gesture.key))
   note(gesture.key, false)
+ if (envelopeTimes[timeGestureId(gesture)]) paint()
 }
 
 for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
