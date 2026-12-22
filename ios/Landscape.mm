@@ -303,7 +303,7 @@ private:
     tone.name = title.UTF8String;
     const auto bytes = juno::sysex::encode(tone);
     const auto encodedName = juno::sysex::nameFromBytes(bytes.data() + 43);
-    NSString* filename = encodedName.empty() ? @"Alpha Juno" : [NSString stringWithUTF8String:encodedName.c_str()];
+    NSString* filename = encodedName.empty() ? @PLUG_NAME : [NSString stringWithUTF8String:encodedName.c_str()];
     ExportSysExFile(filename, [NSData dataWithBytes:bytes.data() length:bytes.size()]);
   }
 
@@ -335,7 +335,7 @@ private:
     if (!presenter) return;
     auto* separators = [NSCharacterSet characterSetWithCharactersInString:@"/:"];
     NSString* filename = [[name componentsSeparatedByCharactersInSet:separators] componentsJoinedByString:@"-"];
-    if ([filename hasPrefix:@"."]) filename = [@"Alpha Juno " stringByAppendingString:filename];
+    if ([filename hasPrefix:@"."]) filename = [@PLUG_NAME " " stringByAppendingString:filename];
     auto* manager = NSFileManager.defaultManager;
     auto* folder = [manager.temporaryDirectory URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
     auto* output = [folder URLByAppendingPathComponent:[filename stringByAppendingPathExtension:@"syx"]];

@@ -1106,7 +1106,7 @@ public:
   : IControl(IRECT(), {juno::sawWave, juno::pwmRate, juno::chorus, juno::pulseWave}), ui(graphics) { SetIgnoreMouse(true); }
 
   void Init() {
-    brand = MakeLabel("Alpha Juno", 17.f);
+    brand = MakeLabel(PLUG_NAME, 17.f);
     programCode = Add(new ITextControl(IRECT(), "PRESET A01",
       IText(11.f, quiet, "DM-Mono").WithAlign(EAlign::Near)));
     presetName = Add(new PresetNameButton([this](IControl*) { OpenSoftFocusPresets(&ui); }));

@@ -1,8 +1,8 @@
-# Soft Focus · Alpha Juno interface study
+# Soft Focus · Alpha DCO interface study
 
 [Download the interactive HTML](Alpha-Juno-Presets.html?raw=1) · [View the 41-page PDF](Alpha-Juno-Presets.pdf) · [Historical references](../historical-references.md)
 
-Open the downloaded HTML in a browser with JavaScript and Web Audio enabled. It runs offline and starts on **A01 Soft Focus**. GitHub displays the HTML source. Use the raw download to try the controls.
+The reference artwork preserves the interface study’s working title. Open the downloaded HTML in a browser with JavaScript and Web Audio enabled. It runs offline and starts on **A01 Soft Focus**. GitHub displays the HTML source. Use the raw download to try the controls.
 
 ![Preset browser with Soft Focus selected](presets/Presets.png)
 

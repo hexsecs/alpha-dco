@@ -1,5 +1,5 @@
 #pragma once
-#define PLUG_NAME "AlphaJuno"
+#define PLUG_NAME "Alpha DCO"
 #define PLUG_MFR "hexsecs"
 #define PLUG_CLASS_NAME AlphaJuno
 #define PLUG_VERSION_HEX 0x00000100
@@ -8,7 +8,7 @@
 #define PLUG_MFR_ID 'HxSc'
 #define PLUG_URL_STR "https://github.com/hexsecs/alpha-juno-vst"
 #define PLUG_EMAIL_STR ""
-#define PLUG_COPYRIGHT_STR "Alpha Juno contributors"
+#define PLUG_COPYRIGHT_STR "Alpha DCO contributors"
 #define BUNDLE_NAME "AlphaJuno"
 #define BUNDLE_MFR "hexsecs"
 #define BUNDLE_DOMAIN "com"

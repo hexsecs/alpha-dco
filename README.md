@@ -1,14 +1,14 @@
-# Alpha Juno VST
+# Alpha DCO
 
-An independent virtual instrument project inspired by the Roland Alpha Juno-1 (JU-1). The goal is to make a playable software instrument, not just a MIDI editor for the original hardware.
+Alpha DCO is an independent six-voice DCO synthesizer for iPhone. It draws on the sound and controls of the Roland Alpha Juno, with a resonant filter, a multi-stage envelope, and stereo chorus. Play it standalone or load it as an AUv3 instrument.
 
-**v0.1 in development.** The first build has a single triangle voice, a keyboard and a low-pass cutoff slider. The iPhone app and AUv3 share a C++17 engine. Signing, playback and session recall on a physical iPhone are still pending.
+The standalone preset browser imports tone SysEx files from compatible Roland Alpha Juno, HS-series, and MKS-50 instruments. It also exports individual tones and imported banks as SysEx files.
 
 [Build and test](docs/first-build.md) · [Release tracker](https://github.com/hexsecs/alpha-juno-vst/issues/18) · [Milestones](https://github.com/hexsecs/alpha-juno-vst/milestones)
 
 ## Build targets
 
-- **iPhone first:** standalone iOS app and AUv3 instrument with physical-device testing planned.
+- **iPhone first:** standalone iOS app and AUv3 instrument.
 - **iPad follow-up:** adapt the same app and AUv3 extension for iPadOS and test in Loopy Pro.
 - **Mac standalone:** native macOS app playable without a DAW.
 - **Desktop plug-in:** VST3 instrument for macOS and Windows x64.
@@ -25,7 +25,7 @@ Explore the [Soft Focus interface prototype](docs/design/soft-focus/README.md) o
 - Compare the same MIDI notes and control settings against recordings from a real JU-1.
 - Import Roland tone SysEx into the standalone preset library and export individual tones.
 
-This is an unofficial project and is not affiliated with Roland. Roland and Alpha Juno are used to identify the reference hardware.
+Alpha DCO is independently developed. Roland and its model names identify the reference hardware and supported file formats.
 
 ## License
 

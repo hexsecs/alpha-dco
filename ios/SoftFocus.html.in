@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src 'self' file:; script-src 'unsafe-inline'">
-<title>Alpha Juno · Soft Focus</title>
+<title>@product_name@ · Soft Focus</title>
 <style>
 @font-face{font-family:Inter;font-weight:400;src:url(Inter_400Regular.ttf)}
 @font-face{font-family:Inter;font-weight:700;src:url(Inter_700Bold.ttf)}
@@ -82,7 +82,7 @@ text{-webkit-text-size-adjust:none}
 </head>
 <body>
 <div id="stage">
-<main id="surface" aria-label="Alpha Juno editor"></main>
+<main id="surface" aria-label="@product_name@ editor"></main>
 <input id="search" placeholder="Search presets" aria-label="Search presets" autocomplete="off" maxlength="128" hidden>
 <button id="wide-collections" data-preset-action="collections" hidden>Collections</button>
 <section id="wide-list" class="preset-list" aria-label="Preset list" hidden></section>
@@ -111,6 +111,7 @@ text{-webkit-text-size-adjust:none}
 </dialog>
 <output id="preset-status" hidden aria-live="polite"></output>
 <script>
+const appProductName = "@product_name@"
 @soft_focus_base@
 @soft_focus_state@
 @soft_focus_full@

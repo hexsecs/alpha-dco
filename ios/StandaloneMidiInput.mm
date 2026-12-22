@@ -5,6 +5,7 @@
 
 #include "MidiLearn.h"
 #include "StandaloneMidi.h"
+#include "config.h"
 #include <algorithm>
 #include <atomic>
 #include <memory>
@@ -118,7 +119,7 @@ void Visit(void* context, MIDITimeStamp, MIDIUniversalMessage message) {
   dispatch_source_set_event_handler(wake, ^{ [weakSelf drain]; });
   dispatch_activate(wake);
 
-  const OSStatus clientStatus = MIDIClientCreateWithBlock(CFSTR("AlphaJuno"), &client,
+  const OSStatus clientStatus = MIDIClientCreateWithBlock(CFSTR(PLUG_NAME), &client,
       ^(const MIDINotification* notification) {
     switch (notification->messageID) {
       case kMIDIMsgSetupChanged:
@@ -138,7 +139,7 @@ void Visit(void* context, MIDITimeStamp, MIDIUniversalMessage message) {
 
   const auto queue = inbox;
   const auto signal = wake;
-  const OSStatus portStatus = MIDIInputPortCreateWithProtocol(client, CFSTR("AlphaJuno Input"),
+  const OSStatus portStatus = MIDIInputPortCreateWithProtocol(client, CFSTR(PLUG_NAME " Input"),
       kMIDIProtocol_1_0, &port, ^(const MIDIEventList* list, void* connection) {
     const uint32_t epoch = queue->epoch.load();
     if (!(epoch & 1)) return;

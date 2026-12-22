@@ -539,7 +539,7 @@ function panelGraphButton() {
 
 function fullGraph() {
  hits = []
- start(874, 402, 3, 'Alpha Juno · Full screen graph')
+ start(874, 402, 3, productName() + ' · Full screen graph')
  group('full-graph')
  if (tab === 0) softFocusPlay()
  else {

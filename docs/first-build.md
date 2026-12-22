@@ -1,4 +1,4 @@
-# First iPhone build
+# Build Alpha DCO for iPhone
 
 The first milestone tests the audio path, parameter automation and host recall. A01 Soft Focus supplies the initial control settings. The engine uses a six-voice DCO bank with a four-stage envelope, per-note LFO, HPF, resonant VCF, VCA and stereo chorus. Hardware comparison and calibration are later [milestones](https://github.com/hexsecs/alpha-juno-vst/issues/18).
 
@@ -28,7 +28,7 @@ cmake --build build-ios --config Release --target AlphaJuno-ios-app
 python3 tools/check_bundle.py build-ios/out/Release/AlphaJuno.app
 ```
 
-The unsigned build is for package inspection. The checker verifies the app, framework, extension, executables, storyboards, font and instrument identity. The development IDs are `com.hexsecs.AlphaJuno`, `com.hexsecs.AlphaJuno.AUv3` and `aumu / Aj01 / HxSc`. Confirm ownership before distributing builds.
+The unsigned build is for package inspection. The checker verifies the app, framework, extension, executables, storyboards, font and instrument identity. The app and Audio Unit appear as Alpha DCO. The build paths and identifiers retain their original spelling for compatibility. The development IDs are `com.hexsecs.AlphaJuno`, `com.hexsecs.AlphaJuno.AUv3` and `aumu / Aj01 / HxSc`. Confirm ownership before distributing builds.
 
 For a device build, add `-DJUNO_TEAM=YOUR_TEAM_ID` to the configure command. Open `build-ios/AlphaJunoCore.xcodeproj`, select the AlphaJuno-ios-app scheme and a connected iPhone, verify signing for the app and extension, and run. No signing credentials belong in the repository.
 
@@ -60,7 +60,7 @@ Roland documents a 24 dB/octave VCF and 8 Hz–33 kHz cutoff endpoints in the [J
 
 The software comparison uses TAL-Pha 1.4.3 over CLAP and our core renderer at 48 kHz. Both play MIDI note 60 at velocity 100 using the 8′ saw, HPF setting 1, zero resonance and modulation, and chorus off. Measurements use a steady half-second window and express the fourth harmonic relative to cutoff 127 on the same synth.
 
-| Cutoff | TAL-Pha | Previous AlphaJuno | 24 dB/octave AlphaJuno |
+| Cutoff | TAL-Pha | Previous Alpha DCO | 24 dB/octave Alpha DCO |
 | --- | ---: | ---: | ---: |
 | 32 | −73.6 dB | −32.7 dB | −91.9 dB |
 | 64 | −24.3 dB | −6.6 dB | −24.1 dB |
@@ -75,7 +75,7 @@ See the [factory preset comparison](factory-reference.md) for repeatable whole-p
 
 The next pass used TAL-Pha 1.4.3 as the software reference. It measured dry saw notes at multiple pitches, isolated envelope stages, and chorus with saw and noise inputs. The measurements informed independent cutoff, resonance, HPF, envelope, LFO rate, and chorus curves. HPF 0 has a low shelf, HPF 1 is flat, and HPF 2 and 3 are approximately 200 and 800 Hz. Higher resonance now lowers the gain away from the peak. The chorus adds two short, filtered delay taps to the dry signal.
 
-| Observable | TAL-Pha | AlphaJuno |
+| Observable | TAL-Pha | Alpha DCO |
 | --- | ---: | ---: |
 | C4 fourth harmonic at cutoff 64 relative to 127 | −24.7 dB | −24.9 dB |
 | C2 at HPF 3 relative to HPF 1 | −21.8 dB | −21.8 dB |
@@ -101,7 +101,7 @@ Saw mode 3 controls how much of each half-cycle ramp passes through. Manual widt
 
 The modulation pass used held dry notes. Pitch depth was estimated from the periods of a C6 saw. Filter depth was estimated from C3 harmonics against a static cutoff sweep for each engine. The DCO envelope depth was checked at each of its 128 settings with the envelope held at full level.
 
-| Observable | TAL-Pha | AlphaJuno |
+| Observable | TAL-Pha | Alpha DCO |
 | --- | ---: | ---: |
 | Peak vibrato at depth 64 | 122 cents | 122 cents |
 | Peak vibrato at depth 127 | 401 cents | 400 cents |
@@ -119,9 +119,9 @@ Search by name, code or type, star favorites, and use Previous and Next to move 
 
 In the standalone preset browser, choose **Manage → Import SysEx** to open a Roland Alpha Juno tone file. It accepts APR single tones and BLD tone banks from the Alpha Juno, HS, and MKS-50. Each import creates a user bank named after the file and keeps your current patch loaded. Importing the same decoded tones again opens the existing bank, even if the file was renamed. Save As puts a patch in My Presets. Presets saved before bank support appear in Existing Presets. The importer validates tone data before saving and supports up to 4,096 user presets. MKS-50 patch and chord memories are separate from its tone data.
 
-Open **Manage → Browse User Banks** to find an imported bank. Within that bank, Manage offers **Rename Bank**, **Delete Bank**, and **Export Bank**. Bank export writes one APR message per remaining preset. **Export Preset** writes just the selected tone. Save any working edits as a user preset first if you want to export them. A Roland tone carries 36 hardware parameters and a ten-character name. The four AlphaJuno performance offsets are stored in the app's native presets. [Roland Alpha Juno-1 MIDI implementation](https://synthfool.com/docs/Roland/Juno_Series/Roland_Alpha_Juno_1.pdf).
+Open **Manage → Browse User Banks** to find an imported bank. Within that bank, Manage offers **Rename Bank**, **Delete Bank**, and **Export Bank**. Bank export writes one APR message per remaining preset. **Export Preset** writes just the selected tone. Save any working edits as a user preset first if you want to export them. A Roland tone carries 36 hardware parameters and a ten-character name. The four Alpha DCO performance offsets are stored in the app's native presets. [Roland Alpha Juno-1 MIDI implementation](https://synthfool.com/docs/Roland/Juno_Series/Roland_Alpha_Juno_1.pdf).
 
-Tap the current preset name to open the browser in either orientation. The browser remembers the selected collection, sound type, and search. Scroll the list in either orientation and tap a preset name to load it. Tap the play icon beside a preset to audition it and the star to add it to Favorites. The audition keyboard starts hidden. Use **Show keys** to play the highlighted preset. If the current patch has unsaved edits, Alpha Juno asks before replacing it.
+Tap the current preset name to open the browser in either orientation. The browser remembers the selected collection, sound type, and search. Scroll the list in either orientation and tap a preset name to load it. Tap the play icon beside a preset to audition it and the star to add it to Favorites. The audition keyboard starts hidden. Use **Show keys** to play the highlighted preset. If the current patch has unsaved edits, Alpha DCO asks before replacing it.
 
 In Manage, **Select Presets** lets you choose several to delete at once. **Review Duplicates** finds exact matches within each bank and lets you choose a copy to keep. **Clear All User Presets** removes the whole user library after you confirm the count. Deleting presets leaves the loaded patch and its edits intact.
 
@@ -156,6 +156,6 @@ Record results on [issue 5](https://github.com/hexsecs/alpha-juno-vst/issues/5) 
 
 1. Launch standalone. Play overlapping notes and release in both orders. Sweep cutoff while playing. Rotate the phone, interrupt audio, resume and check for stuck notes and clipped controls.
 2. Test a connected MIDI keyboard in standalone when routing is available. Disconnect with a note held and verify silence.
-3. Load two AlphaJuno instruments in Loopy Pro. Send the same MIDI clip to each, set cutoffs to 28 and 108 and confirm independent sound and UI. Set Brilliance to zero.
+3. Load two Alpha DCO instruments in Loopy Pro. Send the same MIDI clip to each, set cutoffs to 28 and 108 and confirm independent sound and UI. Set Brilliance to zero.
 4. Record a cutoff sweep on one instance and verify playback with its editor closed. Save, quit the host, reopen the session and compare both parameter values and playback at the same transport position.
 5. Resize the AUv3, reopen the editor, remove each instance and check for stale notes, errors or state leakage. Attach reproduction steps for failures.

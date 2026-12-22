@@ -1,4 +1,4 @@
-# Alpha Juno interface designs
+# Alpha DCO interface designs
 
 ## Current prototype
 

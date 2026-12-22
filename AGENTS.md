@@ -1,4 +1,4 @@
-# Alpha Juno development guide
+# Alpha DCO development guide
 
 ## Project map
 

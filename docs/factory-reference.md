@@ -26,7 +26,7 @@ Each run produces a shared MIDI file, stereo WAV pairs, and a CSV. The nine-seco
 
 Eight factory tones were compared with TAL-Pha 1.4.3 at 48 kHz. These are measurements from one render per preset. Phase, modulation, and noise can vary across takes.
 
-| Bank / slot | Tone | AlphaJuno minus TAL-Pha held level | AlphaJuno minus TAL-Pha release energy relative to held |
+| Bank / slot | Tone | Alpha DCO minus TAL-Pha held level | Alpha DCO minus TAL-Pha release energy relative to held |
 | --- | --- | ---: | ---: |
 | A / 000 | PolySynth1 | −10.0 dB | +2.3 dB |
 | A / 001 | JazzGuitar | −10.4 dB | +1.7 dB |

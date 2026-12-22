@@ -23,7 +23,8 @@ function setup(x,y){pos(x,y);for(let i=0;i<3;i++){let yy=(i-1)*7,xx=[4,-4,2][i];
 function signal(x,y){pos(x,y);for(let i=0;i<4;i++)box(i*4.4,5-3*i,3.2,4+3*i,C,.9);end()}
 function wifi(x,y){pos(x,y);path('M-8 -2Q0 -9 8 -2L6.2 0Q0 -5  -6.2 0ZM-5 1.5Q0 -2.7 5 1.5L3.3 3.5Q0 .9 -3.3 3.5ZM-2.2 5Q0 3 2.2 5L0 7.7Z','none',0,C);end()}
 function battery(x,y){box(x,y-5.5,23,11,'none',3.2,M,1);box(x+1.6,y-3.9,19.8,7.8,C,1.8);path(`M${x+24.5} ${y-2}q3 2 0 4Z`,'none',0,M)}
-function brand(x,y,h=19){txt(x,y,'Alpha Juno',h,1,ink,'start',-h*.065)}
+function productName(){return typeof appProductName==='string'?appProductName:'Alpha Juno'}
+function brand(x,y,h=19){txt(x,y,productName(),h,1,ink,'start',-h*.065)}
 function reset(x,y){pos(x,y);path('M-7 -3A8 8 0 1 1 -7.5 3M-7.5 -8.5V-2.5H-1.5',C,1.65);end()}
 function slider(x,y,h,v,big=false,max=127,select=false){
 let cy=y+h*(big?.5-v/64:1-v/max),hw=big?23:14,hh=big?14:8
@@ -88,7 +89,7 @@ function pageEdges(){
   ? [245,295,343,397,464,505] : edges
 }
 function header(i){
-start(874,402,3,'Alpha Juno · iPhone 16 Pro · '+pages[i]+' · '+sounds[loaded].code+' '+sounds[loaded].name)
+start(874,402,3,productName()+' · iPhone 16 Pro · '+pages[i]+' · '+sounds[loaded].code+' '+sounds[loaded].name)
 group('ios-landscape')
 box(11,138,36,126,'#080907',19)
 box(370,389,134,5,C,2.5)

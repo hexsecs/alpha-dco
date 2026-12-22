@@ -28,10 +28,15 @@ if(JUNO_VERIFY_STANDALONE_MIDI)
   set_source_files_properties("${device_test}" PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
   target_compile_definitions(${app} PRIVATE JUNO_VERIFY_STANDALONE_MIDI=1)
 endif()
-target_sources(AlphaJunoAUv3-ios-appex PRIVATE resources/AlphaJuno-iOS-MainInterface.storyboard ${editor_resources})
-set_source_files_properties(resources/AlphaJuno-iOS-MainInterface.storyboard ${editor_resources} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 set(ext AlphaJunoAUv3-ios-appex)
 set(fw AlphaJunoAU-ios-framework)
+# The iOS view controller looks up this storyboard using the plug-in display name.
+set(editor_storyboard "resources/${main_interface}.storyboard")
+foreach(target IN ITEMS ${app} ${ext} ${fw})
+  target_sources(${target} PRIVATE "${editor_storyboard}")
+endforeach()
+target_sources(${ext} PRIVATE ${editor_resources})
+set_source_files_properties("${editor_storyboard}" ${editor_resources} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 set(bundle com.hexsecs.AlphaJuno)
 set_target_properties(${app} PROPERTIES
   XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${bundle}"

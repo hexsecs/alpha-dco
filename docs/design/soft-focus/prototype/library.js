@@ -73,7 +73,7 @@ function keyboardBadge(x,y,up){
 }
 function caps(x,y,t){txt(x,y,t,10.6,1,M,'start',1.1)}
 function bsHeader(){
- start(874,402,3,'Alpha Juno · Presets')
+ start(874,402,3,productName()+' · Presets')
  box(11,138,36,126,'#080907',19);box(370,389,134,5,C,2.5)
  txt(65,35,'Presets',23,1,C,'start',-1.1)
  box(224,11,200,34,'#e7e6de',4)
