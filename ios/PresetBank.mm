@@ -141,7 +141,7 @@ NSArray* PresetValues(const Patch& patch) {
 bool ReadPresetValues(id values, Patch& patch) {
   if (![values isKindOfClass:NSArray.class]) return false;
   const auto count = [values count];
-  if (count != legacyParameterCount && count != parameters.size()) return false;
+  if (!supportedParameterCount(count)) return false;
   Patch next;
   for (size_t index = 0; index < count; ++index) {
     id item = [values objectAtIndex:index];
@@ -151,19 +151,20 @@ bool ReadPresetValues(id values, Patch& patch) {
     if (!std::isfinite(v) || v < parameters[index].minimum || v > parameters[index].maximum ||
         v != std::trunc(v) || !next.set(index, static_cast<int>(v))) return false;
   }
+  if (count == glideOnlyParameterCount) next.set(portamento, next.get(glide) > 0);
   patch = next;
   return true;
 }
 
-std::optional<PresetSession> PresetBank::program(const std::string& loadedId, int number) const {
+std::optional<PresetSession> PresetBank::program(const std::string& memoryToneId, int number) const {
   if (number < 0 || number > 127) return std::nullopt;
-  if (loadedId.rfind("user.", 0) == 0) {
+  constexpr int presetGroupStart = 64;
+  if (number < presetGroupStart) {
     NSArray* rows = read()[@"user"];
-    NSString* selected = [NSString stringWithUTF8String:loadedId.c_str()];
-    NSString* group = nil;
+    NSString* selected = [NSString stringWithUTF8String:memoryToneId.c_str()];
+    NSString* group = @"personal";
     for (NSDictionary* row in rows)
       if ([row[@"id"] isEqual:selected]) { group = row[@"bank"]; break; }
-    if (!group) return std::nullopt;
     for (NSDictionary* row in rows) {
       if (![row[@"bank"] isEqual:group] || number-- != 0) continue;
       PresetSession preset;
@@ -175,20 +176,16 @@ std::optional<PresetSession> PresetBank::program(const std::string& loadedId, in
     }
     return std::nullopt;
   }
-  char bank = 'A';
-  for (const auto& program : factoryPrograms)
-    if (loadedId == program.id) { bank = program.bank; break; }
-  for (const auto& program : factoryPrograms) {
-    if (program.bank != bank || number-- != 0) continue;
-    PresetSession preset;
-    preset.id = program.id;
-    preset.name = program.name;
-    for (size_t id = 0; id < program.values.size(); ++id)
-      preset.patch.set(id, program.values[id]);
-    preset.baseline = preset.patch;
-    return preset;
-  }
-  return std::nullopt;
+  const auto slot = static_cast<size_t>(number - presetGroupStart);
+  if (slot >= std::size(factoryPrograms)) return std::nullopt;
+  const auto& program = factoryPrograms[slot];
+  PresetSession preset;
+  preset.id = program.id;
+  preset.name = program.name;
+  for (size_t id = 0; id < program.values.size(); ++id)
+    preset.patch.set(id, program.values[id]);
+  preset.baseline = preset.patch;
+  return preset;
 }
 
 PresetBank::PresetBank(NSURL* root) {

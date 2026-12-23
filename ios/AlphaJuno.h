@@ -36,5 +36,6 @@ private:
   int previewFrames = 0;
   mutable std::mutex presetMutex;
   juno::PresetSession preset;
+  std::string lastMemoryToneId;
 
 };

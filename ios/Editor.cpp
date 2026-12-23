@@ -227,6 +227,22 @@ public:
   }
 };
 
+class PortamentoButton final : public ISwitchControlBase {
+public:
+  PortamentoButton() : ISwitchControlBase(IRECT(), juno::portamento) {
+    SetAccessibleRole(EAccessibleRole::Toggle);
+    SetAccessibleLabel("Portamento");
+  }
+
+  void Draw(IGraphics& g) override {
+    const bool enabled = GetValue() > .5;
+    const auto button = mRECT.GetVPadded(-5);
+    g.FillRoundRect(enabled ? accent : tileFill, button, 3, &mBlend);
+    g.DrawRoundRect(line, button, 3, &mBlend);
+    g.DrawText(PanelText(12, enabled ? paper : ink, EAlign::Center), "Porta", button, &mBlend);
+  }
+};
+
 class Fader final : public IVSliderControl {
 public:
   Fader(int id, const char* name)
@@ -296,13 +312,14 @@ public:
   }
 
   void Draw(IGraphics& g) override {
-    if (GetParamIdx() == juno::glide) {
-      g.DrawText(PanelText(12.f, ink), "Glide", mRECT.GetFromLeft(48), &mBlend);
+    if (IsPerformanceFader()) {
+      const char* caption = GetParamIdx() == juno::glide ? "Time" : "Mod Sens";
+      g.DrawText(PanelText(11.f, ink), caption, mRECT.GetFromLeft(57), &mBlend);
       DrawWidget(g);
       WDL_String value;
       GetParam()->GetDisplay(GetValue(), true, value);
       g.DrawText(PanelText(12.f, ink, EAlign::Far, "DM-Mono"),
-                 GetValue() > 0 ? value.Get() : "Off", mValueBounds, &mBlend);
+                 value.Get(), mValueBounds, &mBlend);
       return;
     }
     if (portraitLabel) {
@@ -332,9 +349,10 @@ public:
 
   void OnResize() override {
     IVSliderControl::OnResize();
-    if (GetParamIdx() == juno::glide) {
-      mTrackBounds = mRECT.GetReducedFromLeft(54).GetReducedFromRight(52).GetMidVPadded(1.f);
-      mValueBounds = mRECT.GetFromRight(42);
+    if (IsPerformanceFader()) {
+      const float labelWidth = GetParamIdx() == juno::glide ? 30.f : 55.f;
+      mTrackBounds = mRECT.GetReducedFromLeft(labelWidth).GetReducedFromRight(32).GetMidVPadded(1.f);
+      mValueBounds = mRECT.GetFromRight(25);
       SetTargetRECT(mRECT);
     } else if (portraitLabel) {
       const float inset = IsEnvelope() ? std::min(32.f, mRECT.H() * .26f)
@@ -350,7 +368,7 @@ public:
   }
 
   void DrawTrack(IGraphics& g, const IRECT& filled) override {
-    if (GetParamIdx() == juno::glide) {
+    if (IsPerformanceFader()) {
       g.FillRect(line, mTrackBounds, &mBlend);
       return;
     }
@@ -387,7 +405,7 @@ public:
   }
 
   void DrawHandle(IGraphics& g, const IRECT& bounds) override {
-    if (GetParamIdx() == juno::glide) {
+    if (IsPerformanceFader()) {
       g.FillRoundRect(GetValue() > 0 ? accent : ink, bounds.GetCentredInside(6, 16), 2, &mBlend);
       return;
     }
@@ -413,6 +431,10 @@ public:
   }
 
 private:
+  bool IsPerformanceFader() const {
+    return GetParamIdx() == juno::glide || GetParamIdx() == juno::modulationSensitivity;
+  }
+
   bool IsEnvelope() const {
     return portraitLabel && GetParamIdx() >= juno::t1 && GetParamIdx() <= juno::envelopeKeyFollow;
   }
@@ -1013,6 +1035,8 @@ constexpr bool CompleteFieldMap() {
   };
   add(playFaders);
   ++counts[juno::glide];
+  ++counts[juno::portamento];
+  ++counts[juno::modulationSensitivity];
   add(oscMenus);
   add(oscFaders);
   add(filterMenus);
@@ -1255,7 +1279,9 @@ public:
     }));
 
     AddFields(playFaders, false); AddFields(oscMenus, true); AddFields(oscFaders, false);
-    controls[juno::glide] = Add(new Fader(juno::glide, "Glide"));
+    controls[juno::glide] = Add(new Fader(juno::glide, "Portamento Time"));
+    controls[juno::portamento] = Add(new PortamentoButton());
+    controls[juno::modulationSensitivity] = Add(new Fader(juno::modulationSensitivity, "Modulation Sensitivity"));
     AddFields(filterMenus, true); AddFields(filterFaders, false); AddFields(ampMenus, true);
     AddFields(ampFaders, false); AddFields(envFaders, false);
     for (const auto& field : envFaders) {
@@ -1403,10 +1429,12 @@ public:
     if (page == 0) {
       const auto row = area.GetFromTop(25);
       Position(*reset, (wide ? row.GetFromLeft(row.W() * .66f) : row).GetFromRight(64));
-      static_cast<Fader*>(controls[juno::glide])->Place(row.GetFromRight(150)
-        .GetTranslated(wide ? 0 : -68, 0), false);
     }
     area = area.GetReducedFromTop(27);
+    if (page == 0) {
+      LayoutPerformance(area.GetFromTop(30));
+      area = area.GetReducedFromTop(30);
+    }
 
     switch (page) {
       case 0: FadersAndPreview(playFaders, area, envelope, wide, true); break;
@@ -1440,6 +1468,13 @@ public:
   }
 
 private:
+  void LayoutPerformance(const IRECT& row) {
+    Position(*controls[juno::portamento], row.GetFromLeft(52));
+    const auto sliders = row.GetReducedFromLeft(64);
+    static_cast<Fader*>(controls[juno::glide])->Place(sliders.SubRectHorizontal(2, 0).GetHPadded(-4), false);
+    static_cast<Fader*>(controls[juno::modulationSensitivity])->Place(sliders.SubRectHorizontal(2, 1).GetHPadded(-4), false);
+  }
+
   ITextControl* MakeLabel(const char* text, float size) {
     return Add(new ITextControl(IRECT(), text, IText(size, ink, "Inter-Bold").WithAlign(EAlign::Near)));
   }
@@ -1652,7 +1687,7 @@ private:
       case 0: {
         Position(*portraitReset, headingRow.GetFromRight(38));
         Position(*zeroHint, headingRow.GetReducedFromRight(41).GetFromRight(76));
-        static_cast<Fader*>(controls[juno::glide])->Place(area.GetFromTop(38), false);
+        LayoutPerformance(area.GetFromTop(38));
         area = area.GetReducedFromTop(38);
         const float previewHeight = std::clamp(area.H() * .39f, 92.f, 208.f);
         const auto peek = area.GetFromBottom(previewHeight);

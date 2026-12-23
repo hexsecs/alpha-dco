@@ -5,15 +5,15 @@ const sounds = vm.runInNewContext(
   fs.readFileSync(state, 'utf8') + '\n' + fs.readFileSync(library, 'utf8') + '\n sounds'
 )
 const quote = JSON.stringify
-const rows = sounds.map(({code, name, patch}) => {
+const rows = sounds.map(({name, patch}) => {
   const id = 'factory.' + name.toLowerCase().replaceAll(' ', '-')
   // The native browser initializes all factory performance offsets to zero.
-  return `  {${quote(id)}, ${quote(name)}, '${code[0]}', {${[...patch, 0, 0, 0, 0].join(', ')}}},`
+  return `  {${quote(id)}, ${quote(name)}, {${[...patch, 0, 0, 0, 0].join(', ')}}},`
 })
 const header = [
   '#pragma once', '#include "Patch.h"', 'namespace juno {',
   'struct FactoryProgram {',
-  '  const char* id;', '  const char* name;', '  char bank;',
+  '  const char* id;', '  const char* name;',
   '  std::array<int, legacyParameterCount> values;', '};',
   'inline constexpr FactoryProgram factoryPrograms[]{', ...rows, '};', '}', ''
 ].join('\n')

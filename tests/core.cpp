@@ -15,8 +15,8 @@ using namespace juno;
 
 void patchTest() {
   Patch a, b;
-  const Patch::State golden{'A','J',1,41,0,0,0,3,1,0,1,2,1,1,1,16,10,0,58,43,
-    80,34,24,72,69,12,102,32,47,38,24,113,41,81,52,58,79,57,88,2,32,32,32,32,0};
+  const Patch::State golden{'A','J',1,43,0,0,0,3,1,0,1,2,1,1,1,16,10,0,58,43,
+    80,34,24,72,69,12,102,32,47,38,24,113,41,81,52,58,79,57,88,2,32,32,32,32,0,0,32};
   CHECK(a.save() == golden);
   for (size_t i = 0; i < parameters.size(); ++i) {
     const auto p = parameters[i];
@@ -25,7 +25,7 @@ void patchTest() {
     CHECK(a.set(i, p.maximum) && !a.set(i, p.maximum+1));
     CHECK(a.get(i) == p.maximum);
   }
-  CHECK(!a.set(41, 0));
+  CHECK(!a.set(43, 0));
   CHECK(a.effectiveCutoff() == 127);
   CHECK(a.set(cutoff, 120) && a.effectiveCutoff() == 127);
   CHECK(a.set(brilliance, 0) && a.effectiveCutoff() == 120);
@@ -40,8 +40,14 @@ void patchTest() {
   CHECK(!b.restore(nullptr, bytes.size()));
   CHECK(!b.restore(bytes.data(), bytes.size()+1));
   CHECK(!b.restore(bytes.data(), bytes.size()-1));
+  bytes[3] = glideOnlyParameterCount;
+  CHECK(b.restore(bytes.data(), bytes.size()-2) && b.get(glide) == 127 && b.get(portamento) == 1);
   bytes[3] = legacyParameterCount;
-  CHECK(b.restore(bytes.data(), bytes.size()-1) && b.get(glide) == 0);
+  CHECK(b.restore(bytes.data(), bytes.size()-3) && b.get(glide) == 0 && b.get(portamento) == 0);
+  CHECK(b.get(modulationSensitivity) == 32);
+  CHECK(b.set(cutoff, 12));
+  b.retainPerformanceFrom(a);
+  CHECK(b.get(glide) == 127 && b.get(modulationSensitivity) == 127 && b.get(cutoff) == 12);
 }
 
 void presetSessionTest() {
@@ -61,8 +67,9 @@ void presetSessionTest() {
   CHECK(!restored.restore(invalid.data(), invalid.size()));
   CHECK(restored.name == state.name && restored.patch == state.patch);
   auto previous = encoded;
-  previous.erase(previous.begin() + 7 + 2 * Patch::State{}.size() - 1);
-  previous.erase(previous.begin() + 7 + Patch::State{}.size() - 1);
+  const auto patchSize = Patch::State{}.size();
+  previous.erase(previous.begin() + 7 + 2 * patchSize - 3, previous.begin() + 7 + 2 * patchSize);
+  previous.erase(previous.begin() + 7 + patchSize - 3, previous.begin() + 7 + patchSize);
   previous[7 + 3] = legacyParameterCount;
   previous[7 + 4 + legacyParameterCount + 3] = legacyParameterCount;
   CHECK(restored.restore(previous.data(), previous.size()));
@@ -177,12 +184,19 @@ void portamentoTest() {
   CHECK(gliding.midi(0, 0x80, 57, 0));
   advance(gliding, rate / 4);
   auto disabled = gliding;
+  auto panel = gliding;
+  auto panelEnabled = gliding;
+  panelEnabled.setParameter(portamento, 1);
+  CHECK(panel.midi(0, 0x90, 69, 127));
+  CHECK(panelEnabled.midi(0, 0x90, 69, 127));
   CHECK(disabled.midi(0, 0xb0, 65, 0) && disabled.midi(0, 0x90, 69, 127));
   CHECK(gliding.midi(0, 0xb0, 5, 64) && gliding.midi(0, 0xb0, 65, 127) &&
         gliding.midi(0, 0x90, 69, 127));
   const int early = crossings(capture(gliding, rate / 20));
   const int off = crossings(capture(disabled, rate / 20));
   CHECK(early >= 10 && early <= 13 && off >= 20 && off <= 23);
+  CHECK(crossings(capture(panel, rate / 20)) == off);
+  CHECK(crossings(capture(panelEnabled, rate / 20)) < off);
   advance(gliding, rate);
   CHECK(tonePower(capture(gliding, rate / 5), rate, 440) > .00005);
 }
@@ -436,12 +450,13 @@ void modulationTest() {
   const auto modulated = capture(delayed, rate / 3);
   CHECK(modulated != capture(dry, rate / 3) && modulated != capture(faster, rate / 3));
 
-  const auto vibratoRange = [&](int depth, int wheel = 0) {
+  const auto vibratoRange = [&](int depth, int wheel = 0, int sensitivity = 32, int wheelChannel = 0) {
     auto voice = voiceAtA();
     voice.setParameter(lfoDelay, 0);
     voice.setParameter(lfoRate, 64);
     voice.setParameter(dcoLfoDepth, depth);
-    CHECK(voice.midi(0, 0xb0, 1, wheel));
+    voice.setParameter(modulationSensitivity, sensitivity);
+    CHECK(voice.midi(0, 0xb0 | wheelChannel, 1, wheel));
     CHECK(voice.midi(0, 0x90, 84, 127));
     advance(voice, rate / 5);
     const auto samples = capture(voice, rate);
@@ -460,12 +475,13 @@ void modulationTest() {
   };
   CHECK(std::abs(vibratoRange(64) - 122) < 5);
   CHECK(std::abs(vibratoRange(127) - 400) < 6);
-  CHECK(std::abs(vibratoRange(64, 127) - 2 * vibratoRange(64, 0)) < 8);
-  CHECK(vibratoRange(0, 127) < 5);
+  CHECK(std::abs(vibratoRange(0, 127, 127) - 400) < 6);
+  CHECK(vibratoRange(0, 127, 0) < 5 && vibratoRange(0, 127, 127, 1) < 5);
   auto filterAtA = [&](int wheelChannel, int wheel) {
-    auto voice = voiceAtA();
-    voice.setCutoff(70);
+    Voice voice;
+    isolate(voice, rate, noiseLevel, 3, 70);
     voice.setParameter(vcfLfoDepth, 64);
+    voice.setParameter(modulationSensitivity, 127);
     voice.setParameter(lfoDelay, 0);
     CHECK(voice.midi(0, 0xb0 | wheelChannel, 1, wheel));
     CHECK(voice.midi(0, 0x90, 69, 127));
@@ -473,7 +489,7 @@ void modulationTest() {
     return capture(voice, rate / 4);
   };
   const auto filterBaseline = filterAtA(0, 0);
-  CHECK(filterAtA(0, 127) != filterBaseline && filterAtA(1, 127) == filterBaseline);
+  CHECK(filterAtA(0, 127) == filterBaseline && filterAtA(1, 127) == filterBaseline);
 
   auto pressure = voiceAtA();
   pressure.setParameter(dcoAftertouch, 127);

@@ -78,14 +78,24 @@ void Voice::setPatch(const Patch& values) noexcept {
                             patch.get(bendRange) != values.get(bendRange);
   const bool followChanged = patch.get(envelopeKeyFollow) != values.get(envelopeKeyFollow);
   const bool filterFollowChanged = patch.get(vcfKeyFollow) != values.get(vcfKeyFollow);
+  const bool panelSwitchChanged = patch.get(portamento) != values.get(portamento);
+  const bool panelGlideDisabled = panelSwitchChanged && !values.get(portamento);
+  if (panelSwitchChanged)
+    for (auto& channel : channels) channel.portamento = -1;
+  if (patch.get(glide) != values.get(glide))
+    for (auto& channel : channels) channel.glideTime = -1;
   patch = values;
   updateSettings();
-  if (pitchChanged || followChanged || filterFollowChanged) {
+  if (pitchChanged || followChanged || filterFollowChanged || panelGlideDisabled) {
     for (auto& note : notes) {
       if (!note.age) continue;
       if (pitchChanged) updatePitch(note);
       if (followChanged) note.keyRate = envelopeKeyRate(note.key, patch.get(envelopeKeyFollow));
       if (filterFollowChanged) note.filterKeyScale = std::exp2(filterKeyRange * (note.key - 60));
+      if (panelGlideDisabled) {
+        note.glideFrames = 0;
+        note.glideOffset = 0;
+      }
     }
   }
 }
@@ -151,7 +161,7 @@ void Voice::noteOn(int channel, int key, int velocity) noexcept {
   const double envelopeStart = repeat ? slot->envelope.value() : 0;
   const auto& state = channels[channel];
   const int time = state.glideTime < 0 ? patch.get(glide) : state.glideTime;
-  const bool glideEnabled = state.portamento < 0 ? patch.get(glide) > 0 : state.portamento != 0;
+  const bool glideEnabled = state.portamento < 0 ? patch.get(portamento) != 0 : state.portamento != 0;
   const double from = slot->key >= 0 && slot->channel == channel ? slot->key + slot->glideOffset : key;
   *slot = {};
   if (glideEnabled && time > 0 && from != key) {
@@ -398,14 +408,17 @@ StereoSample Voice::tickStereo() noexcept {
     if ((pitchLfoRange || filterLfoRange) && note.lfoElapsed >= lfoDelaySeconds) {
       const double fade = lfoFadeSeconds > 0 ?
         std::min(1.0, (note.lfoElapsed - lfoDelaySeconds) / lfoFadeSeconds) : 1;
-      lfo = triangle * fade * (1 + channels[note.channel].modWheel / 127.0);
+      lfo = triangle * fade;
     }
     note.lfoElapsed += sampleSeconds;
 
     const int pitchMode = patch.get(dcoEnvelopeMode);
     const double pitchEnvelope = envelope * (pitchMode & 1 ? -1 : 1) *
       (pitchMode & 2 ? note.velocity : 1);
-    const double pitch = pitchEnvelopeRange * pitchEnvelope + pitchLfoRange * lfo +
+    const double lever = 4 * (channels[note.channel].modWheel / 127.0) *
+                         (patch.get(modulationSensitivity) / 127.0) * triangle;
+    const double pitch = pitchEnvelopeRange * pitchEnvelope +
+                         std::clamp(pitchLfoRange * lfo + lever, -4.0, 4.0) +
                          pitchPressureRange * pressure + note.glideOffset;
     if (note.glideFrames > 0) {
       --note.glideFrames;

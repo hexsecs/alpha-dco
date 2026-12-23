@@ -346,7 +346,7 @@ evaluate("browseAction('import-sysex')")
 assert.equal(messages.at(-1).preset, 'import-sysex')
 evaluate("browseAction('export-sysex')")
 assert.equal(messages.at(-1).preset, 'export-sysex')
-assert.equal(messages.at(-1).values.length, 41)
+assert.equal(messages.at(-1).values.length, 43)
 evaluate("browseAction('cancel')")
 
 evaluate('window.softFocusPresentation([false, false, 0, false, 4])')
@@ -376,7 +376,7 @@ pointer('pointerup', releaseHandle.x - 10, releaseHandle.y)
 assert.doesNotMatch(surface.innerHTML, /envelope-time-readout/)
 
 for (const wide of [false, true]) {
-  evaluate(`tab = 0; graphExpanded = false; editor = ${wide}; offsets[4] = 0; paint()`)
+  evaluate(`tab = 0; graphExpanded = false; editor = ${wide}; offsets[4] = 0; offsets[6] = 32; paint()`)
   const glide = evaluate("hits.find(h => h.action === 'horizontal' && h.id === -5)")
   assert(glide)
   const y = glide.y + glide.h / 2
@@ -384,8 +384,16 @@ for (const wide of [false, true]) {
   pointer('pointerdown', glide.left + glide.span / 2, y)
   pointer('pointerup', glide.left + glide.span / 2, y)
   assert.deepEqual(messages, [[1,40,0], [2,40,64], [3,40,0]])
+  const toggle = evaluate("hits.find(h => h.action === 'portamento')")
+  click(toggle.x + 4, toggle.y + 8)
+  assert.deepEqual(messages.at(-1), [4,41,1])
+  const sensitivity = evaluate("hits.find(h => h.action === 'horizontal' && h.id === -7)")
+  pointer('pointerdown', sensitivity.left + sensitivity.span, y)
+  pointer('pointerup', sensitivity.left + sensitivity.span, y)
+  assert.deepEqual(messages.slice(-3), [[1,42,0], [2,42,127], [3,42,0]])
   evaluate("operate({action:'reset',id:0})")
-  assert.equal(evaluate('offsets[4]'), 64)
+  assert.deepEqual(Array.from(evaluate('offsets.slice(4)')), [64,1,127])
+  evaluate('offsets[5] = 0')
 }
 
 console.log('Soft Focus native bridge passed navigation, parameter edits, patch updates, multitouch and Hold.')

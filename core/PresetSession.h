@@ -26,7 +26,7 @@ struct PresetSession {
 
   bool restore(const uint8_t* data, size_t size) {
     PresetSession next;
-    if (size == Patch::State{}.size() || size == 4 + legacyParameterCount) {
+    if (size >= 4 && supportedParameterCount(size - 4)) {
       // Version 0 was a complete patch without a source-preset label.
       if (!next.patch.restore(data, size)) return false;
     } else {

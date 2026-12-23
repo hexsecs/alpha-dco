@@ -38,11 +38,15 @@ void AlphaJuno::OnIdle() {
   if (!count) return;
   // Bank IO, host notifications and editor updates stay on iPlug's idle timer.
   const juno::PresetBank bank;
-  const auto loadedId = CurrentPresetSession().id;
+  std::string memoryTone;
+  {
+    std::lock_guard<std::mutex> lock(presetMutex);
+    memoryTone = lastMemoryToneId;
+  }
   std::optional<juno::PresetSession> selection;
   int number;
   for (int i = 0; i < count && programChanges.Pop(number); ++i) {
-    if (auto next = bank.program(loadedId, number)) selection = std::move(next);
+    if (auto next = bank.program(memoryTone, number)) selection = std::move(next);
   }
   if (selection) SelectPreset(selection->id, selection->name, selection->patch);
 }

@@ -1,11 +1,13 @@
 // The study draws the editor. The Audio Unit supplies the patch and plays MIDI.
+const toneValueCount = 40
+const defaultPerformance = [0, 0, 32]
 const factory = sounds.map(tone => ({
  ...tone,
  id: 'factory.' + tone.name.toLowerCase().replaceAll(' ', '-'),
- mods: [0, 0, 0, 0, 0]
+ mods: [0, 0, 0, 0, ...defaultPerformance]
 }))
 const presetMessage = (preset, data = {}) => IPlugSendMsg({preset, ...data})
-let session = {id: factory[0].id, name: factory[0].name, baseline: [...original, 0, 0, 0, 0, 0]}
+let session = {id: factory[0].id, name: factory[0].name, baseline: [...original, ...factory[0].mods]}
 let library = {user: [], banks: [], favorites: [], recent: []}
 let standaloneAvailable = false
 let compact = false, auditionTimer = null, dialogAction = ''
@@ -56,7 +58,7 @@ function rememberBrowserFilters() {
 function duplicatePresetGroups(rows) {
  const matches = new Map()
  for (const row of rows) {
-  const key = JSON.stringify([row.bank, row.name, row.values])
+  const key = JSON.stringify([row.bank, row.name, row.values.slice(0, toneValueCount)])
   if (!matches.has(key)) matches.set(key, [])
   matches.get(key).push(row)
  }
@@ -64,7 +66,7 @@ function duplicatePresetGroups(rows) {
 }
 factory.forEach((tone, index) => { sounds[index] = tone })
 nameSize = text => text === 'Soft Focus' ? 20 : Math.min(19, 180 / Math.max(1, text.length))
-dirty = () => [...p, ...offsets].some((value, index) => value !== (session.baseline[index] ?? 0))
+dirty = () => [...p, ...offsets.slice(0, 4)].some((value, index) => value !== (session.baseline[index] ?? 0))
 results = (group = collection) => {
  const list = group === 2 ? recent : sounds.map((_, i) => i)
  return list.filter(i => {
@@ -94,7 +96,8 @@ function refreshLibrary() {
  library.user.forEach((row, i) => sounds.push({
   id: row.id, bank: row.bank, name: row.name, code: 'U' + String(i + 1).padStart(2, '0'),
   type: 'User', desc: userBanks.find(bank => bank.id === row.bank)?.name || '', patch: row.values.slice(0, 36),
-  mods: [...row.values.slice(36, 40), row.values[40] ?? 0]
+  mods: [...row.values.slice(36, toneValueCount),
+         ...defaultPerformance.map((value, i) => row.values[toneValueCount + i] ?? value)]
  }))
  loaded = sounds.findIndex(tone => tone.id === session.id)
  if (loaded < 0) {
@@ -459,7 +462,7 @@ const sounding = new Set()
 
 editor = false
 browsing = false
-offsets = [0, 0, 0, 0, 0]
+offsets = [0, 0, 0, 0, ...defaultPerformance]
 keysDown.clear()
 const send = (type, id = 0, value = 0) => IPlugSendMsg({event: [type, id, value]})
 const parameterId = hit => hit.id >= 0 ? hit.id : 35 - hit.id
@@ -550,12 +553,23 @@ let graphExpanded = false
 
 function softFocusGlide(x, y) {
  if (monitorMode === null) return
- const left = x + 42, span = 73, value = offsets[4] ?? 0
- txt(x, y + 4, 'Glide', 12, 1, C)
- line(left, y, left + span, y, fine, 2)
- box(left + span * value / 127 - 3, y - 8, 6, 16, value ? accent : ink, 2)
- num(left + span + 12, y + 4, value || 'Off', 12, C, 'start')
- hit(x, y - 17, 155, 34, 'horizontal', -5, {left, span, min:0, max:127})
+ const enabled = !!offsets[5]
+ box(x, y - 11, 48, 22, enabled ? accent : paper, 3, fine)
+ mid(x + 24, y + 4, 'Porta', 11, 1, enabled ? paper : C)
+ hit(x, y - 17, 48, 34, 'portamento', 41)
+ const spacing = editor ? 81 : 108
+ for (const [i, label, labelWidth] of [[0, 'Time', 33], [1, 'Mod Sens', 56]]) {
+  const start = x + 56 + i * spacing, left = start + labelWidth
+  const span = editor ? (i === 0 ? 24 : 27) : 48
+  const value = offsets[i === 0 ? 4 : 6] ?? defaultPerformance[i === 0 ? 0 : 2]
+  txt(start, y + 4, label, 11, 1, C)
+  line(left, y, left + span, y, fine, 2)
+  box(left + span * value / 127 - 3, y - 7, 6, 14, value ? accent : ink, 2)
+  num(left + span + 6, y + 4, value, 11, C, 'start')
+  hit(start, y - 17, i === 0 ? spacing : labelWidth + span + 20, 34, 'horizontal', i === 0 ? -5 : -7,
+      {left, span, min:0, max:127})
+ }
+ return true
 }
 
 function graphSizeButton(x, y) {
@@ -781,6 +795,12 @@ function operate(hit) {
   paint()
   return
  }
+ if (hit.action === 'portamento') {
+  offsets[5] = Number(!offsets[5])
+  send(4, 41, offsets[5])
+  paint()
+  return
+ }
  if (browsing || hit.action === 'browse') {
   if (hit.action === 'browse') releaseKeys()
   browseAction(hit.action === 'browse' ? 'open' : hit.action, hit.id)
@@ -790,7 +810,7 @@ function operate(hit) {
  if (['oct', 'keyboard', 'expand'].includes(hit.action) || (hit.action === 'hold' && held))
   releaseKeys()
  act(hit)
- if (hit.action === 'reset') offsets[4] = old[40] ?? 0
+ if (hit.action === 'reset') offsets.push(...defaultPerformance.map((value, i) => old[toneValueCount + i] ?? value))
  if (hit.action === 'tab') send(8, tab)
  for (let id = 0; id < old.length; ++id) {
   const value = parameterValue(id)

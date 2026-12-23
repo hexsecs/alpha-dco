@@ -12,7 +12,8 @@ struct Parameter {
 };
 
 inline constexpr size_t legacyParameterCount = 40;
-inline constexpr std::array<Parameter, 41> parameters{{
+inline constexpr size_t glideOnlyParameterCount = 41;
+inline constexpr std::array<Parameter, 43> parameters{{
   {"DCO Envelope Mode", 0, 3}, {"VCF Envelope Mode", 0, 3},
   {"VCA Envelope Mode", 0, 3}, {"Pulse Wave", 3, 3},
   {"Saw Wave", 1, 5}, {"Sub Wave", 0, 5}, {"DCO Range", 1, 3},
@@ -30,7 +31,8 @@ inline constexpr std::array<Parameter, 41> parameters{{
   {"T4", 79, 127}, {"Envelope Key Follow", 57, 127},
   {"Chorus Rate", 88, 127}, {"Bend Range", 2, 12},
   {"Brilliance", 0, 32, -32}, {"Envelope Time", 0, 32, -32},
-  {"Modulation Rate", 0, 32, -32}, {"Modulation Depth", 0, 32, -32}, {"Glide", 0, 127}
+  {"Modulation Rate", 0, 32, -32}, {"Modulation Depth", 0, 32, -32}, {"Glide Time", 0, 127},
+  {"Portamento", 0, 1}, {"Modulation Sensitivity", 32, 127}
 }};
 enum ParameterId {
   dcoEnvelopeMode = 0, vcfEnvelopeMode, vcaEnvelopeMode,
@@ -38,8 +40,14 @@ enum ParameterId {
   dcoLfoDepth, dcoEnvelopeDepth, dcoAftertouch, pulseWidth, pwmRate, cutoff, resonance,
   vcfLfoDepth, vcfEnvelopeDepth, vcfKeyFollow, vcfAftertouch, vcaLevel, vcaAftertouch,
   lfoRate, lfoDelay, t1, l1, t2, l2, t3, l3, t4, envelopeKeyFollow, chorusRate,
-  bendRange, brilliance, envelopeTime, modulationRate, modulationDepth, glide
+  bendRange, brilliance, envelopeTime, modulationRate, modulationDepth, glide,
+  portamento, modulationSensitivity
 };
+
+constexpr bool supportedParameterCount(size_t count) noexcept {
+  return count == legacyParameterCount || count == glideOnlyParameterCount ||
+         count == parameters.size();
+}
 
 class Patch {
   std::array<int, parameters.size()> values{};
@@ -59,6 +67,10 @@ public:
   int effectiveLfoRate() const noexcept { return effective(lfoRate, modulationRate); }
   int effectiveLfoDepth(ParameterId depth) const noexcept { return effective(depth, modulationDepth); }
 
+  void retainPerformanceFrom(const Patch& current) noexcept {
+    for (size_t id = glide; id < values.size(); ++id) values[id] = current.values[id];
+  }
+
   bool operator==(const Patch& other) const noexcept { return values == other.values; }
 
   // 'A','J', schema version, field count, then one byte per field above minimum.
@@ -70,11 +82,12 @@ public:
     return bytes;
   }
   bool restore(const uint8_t* data, size_t size) noexcept {
-    if (!data || (size != State{}.size() && size != 4 + legacyParameterCount) ||
+    if (!data || size < 4 || !supportedParameterCount(size - 4) ||
         data[0] != 'A' || data[1] != 'J' || data[2] != 1 || data[3] != size - 4) return false;
     Patch next;
     for (size_t i = 0; i < data[3]; ++i)
       if (!next.set(i, parameters[i].minimum + data[4+i])) return false;
+    if (data[3] == glideOnlyParameterCount) next.set(portamento, next.get(glide) > 0);
     *this = next;
     return true;
   }

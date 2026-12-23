@@ -26,6 +26,7 @@ AlphaJuno::AlphaJuno(const InstanceInfo& info)
   initChoices(juno::vcaEnvelopeMode, {"Envelope", "Gate", "Envelope + Dynamics", "Gate + Dynamics"});
   initChoices(juno::hpf, {"0", "1", "2", "3"});
   initChoices(juno::chorus, {"Off", "On"});
+  initChoices(juno::portamento, {"Off", "On"});
   initChoices(juno::bendRange, {"0 st", "1 st", "2 st", "3 st", "4 st", "5 st", "6 st",
                               "7 st", "8 st", "9 st", "10 st", "11 st", "12 st"});
   MakeDefaultPreset("A01 Soft Focus");
@@ -71,12 +72,15 @@ void AlphaJuno::LabelPreset(const std::string& id, const std::string& name, cons
   preset.id = id;
   preset.name = name;
   preset.baseline = baseline;
+  if (id.rfind("user.", 0) == 0) lastMemoryToneId = id;
 }
 
 void AlphaJuno::SelectPreset(const std::string& id, const std::string& name, const juno::Patch& patch) {
   StopPresetPreview();
-  LabelPreset(id, name, patch);
-  ApplyPatch(patch, true);
+  auto next = patch;
+  next.retainPerformanceFrom(CurrentPatch());
+  LabelPreset(id, name, next);
+  ApplyPatch(next, true);
 }
 
 void AlphaJuno::ApplyPatch(const juno::Patch& patch, bool notifyHost) {

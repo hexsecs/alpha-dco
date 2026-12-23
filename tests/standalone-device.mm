@@ -108,7 +108,7 @@ void VerifyStandaloneMidiOnDevice(AVAudioEngine* engine, AUAudioUnit* instrument
     std::fprintf(stderr, "AlphaJuno device check %s: MIDI playback after resume, peak %.6f\n",
                  check->peak.load() > .001 ? "PASS" : "FAIL", check->peak.load());
     [engine.mainMixerNode removeTapOnBus:0];
-    if (check->source) check->send({MIDI1UPProgramChange(0, 0, 1)});
+    if (check->source) check->send({MIDI1UPProgramChange(0, 0, 65)});
   });
   AUParameter* cutoff = [instrument.parameterTree parameterWithAddress:juno::cutoff];
   After(3.5, ^{
