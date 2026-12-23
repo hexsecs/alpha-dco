@@ -7,10 +7,10 @@ function selectLarge(i,right,w,t){
  chev(right-6,84,'down',4.4,M,1.5)
  hit(right-w,58,w,48,'open',i)
 }
-function tallSlider(x,width,i,caption,focus=-1){
+function tallSlider(x,width,i,caption){
  let relative=i<0, val=relative?offsets[-i-1]:p[i],max=relative?32:[7,8,9].includes(i)?3:127,off=[14,15].includes(i)&&!enabled()
  const t=relative?162:161,length=166,at=t+(relative?.5-val/64:1-val/max)*length
- const selected=!relative&&!off&&(active<0?focus:active)===i
+ const selected=!relative&&!off&&active===i
  const cap=relative?23:width>=110?22:width>=57?17:15
  const half=relative||width>=110?13:10.5
  if(off)add('<g opacity=".42">')
@@ -34,9 +34,9 @@ function tallSlider(x,width,i,caption,focus=-1){
  if(off)end()
  else hit(x-width/2,109,width,265,'slide',i,{top:t,span:length,max,min:relative?-32:0})
 }
-function tallBank(x,w,ids,names=[],focus=-1){
+function tallBank(x,w,ids,names=[]){
  let step=w/ids.length
- ids.forEach((id,j)=>tallSlider(x+step*(j+.5),step,id,names[j],focus))
+ ids.forEach((id,j)=>tallSlider(x+step*(j+.5),step,id,names[j]))
 }
 function fullEditor(i){
  if(i===0){
@@ -66,7 +66,7 @@ function fullEditor(i){
  icon(j+3,p[j+3],77,y+37,102,23,true)
  hit(65,y,127,74,'open',j+3)
  })
- tallBank(201,444,[7,8,14,15,11,12,13],['Sub level','Noise',p[15]?'Depth':'Width','Rate','LFO','Env','Touch'],14)
+ tallBank(201,444,[7,8,14,15,11,12,13],['Sub level','Noise',p[15]?'Depth':'Width','Rate','LFO','Env','Touch'])
  for(let x of [328,455])line(x,122,x,365,light,.8)
  end()
  group('lfo');titleLine(665,144,'LFO')
@@ -75,7 +75,7 @@ function fullEditor(i){
  }else if(i===2){
  group('filter');titleLine(65,744,'Filter')
  selectLarge(1,809,197,'Env  '+shortMode[1][p[1]])
- response();tallBank(372,441,[9,16,17,19,18,20,21],['HPF','Cutoff','Res','Env','LFO','Key','Touch'],16);end()
+ response();tallBank(372,441,[9,16,17,19,18,20,21],['HPF','Cutoff','Res','Env','LFO','Key','Touch']);end()
  }else if(i===3){
  group('amp');titleLine(65,322,'Amplifier')
  selectLarge(2,387,184,'Mode  '+shortMode[2][p[2]])
@@ -86,7 +86,7 @@ function fullEditor(i){
  hit(723,57,88,48,'toggle',10)
  if(!p[10])add('<g opacity=".4">')
  pos(-37,0);chorusGraphic();end()
- tallBank(693,116,[34],['Rate'],34)
+ tallBank(693,116,[34],['Rate'])
  if(!p[10])end()
  end()
  }else{

@@ -188,7 +188,7 @@ function macro(x,y,label,v,absolute=false){
  box(at-13,-14,26,31,'#c7c8bf',2.8)
  box(at-13,-15.5,26,31,ink,2.8)
  for(let k of [-9,-6,6,9])line(at+k,-9,at+k,9,'#42443f',.8)
- line(at,-13,at,13,v?'#ff6034':paper,2.2)
+ line(at,-13,at,13,!absolute&&v?'#ff6034':paper,2.2)
  end()
 }
 function response(cutoff=p[16], x=66, y=editor?135:95, w=289, h=editor?202:93){

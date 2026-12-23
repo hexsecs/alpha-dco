@@ -406,7 +406,7 @@ public:
 
   void DrawHandle(IGraphics& g, const IRECT& bounds) override {
     if (IsPerformanceFader()) {
-      g.FillRoundRect(GetValue() > 0 ? accent : ink, bounds.GetCentredInside(6, 16), 2, &mBlend);
+      g.FillRoundRect(ink, bounds.GetCentredInside(6, 16), 2, &mBlend);
       return;
     }
     if (mDirection == EDirection::Horizontal) {
@@ -421,10 +421,8 @@ public:
       return;
     }
     const auto cap = bounds.GetCentredInside(macro ? 42.f : 28.f, macro ? 25.f : 15.f);
-    const int id = GetParamIdx();
-    const bool primary = !macro && (id == juno::cutoff || id == juno::pulseWidth || id == juno::chorusRate);
     g.FillRoundRect(line, cap.GetTranslated(0, 1.5f), 2.f, &mBlend);
-    g.FillRoundRect(primary ? accent : blackKey, cap, 2.f, &mBlend);
+    g.FillRoundRect(blackKey, cap, 2.f, &mBlend);
     for (int y : {-5, 5})
       g.DrawLine(quiet, cap.L + 5, cap.MH() + y, cap.R - 5, cap.MH() + y, &mBlend, .6f);
     g.DrawLine(macro && GetValue() != .5 ? accent : paper, cap.L + 4, cap.MH(), cap.R - 4, cap.MH(), &mBlend, 1.5f);

@@ -81,13 +81,13 @@ function chooser(k){
  })
  end()
 }
-function bank(x,w,items,focus=-1){
+function bank(x,w,items){
  const u=w/items.length
  items.forEach((i,j)=>{
  let px=x+(j+.5)*u, max=[7,8,9].includes(i)?3:127, off=(i===14||i===15)&&!enabled()
  if(off)add('<g opacity=".44">')
  mid(px,103,i===14?(p[15]?'Depth':'Width'):i===15?'Rate':labels[i],12.5,1,C,-.35)
- slider(px,122,62,p[i],false,max,!off&&(active<0?focus:active)===i)
+ slider(px,122,62,p[i],false,max,!off&&active===i)
  num(px,209,p[i],15)
  if(off)end()
  else hit(x+u*j,96,u,124,'slide',i,{max,top:122,span:62})
@@ -124,14 +124,14 @@ function controls(i){
  chev(185,cy,'down',3.5,M,1.5)
  hit(65,cy-22,134,44,'open',j+3)
  })
- mid(395,77,'PW/PWM',13,1,enabled()?C:M,-.2);for(let edge of [334,457])line(edge,89,edge,210,fine,.8);bank(211,431,[7,8,14,15,11,12,13],14)
+ mid(395,77,'PW/PWM',13,1,enabled()?C:M,-.2);for(let edge of [334,457])line(edge,89,edge,210,fine,.8);bank(211,431,[7,8,14,15,11,12,13])
  end()
  rule(660);group('lfo');heading(680,'LFO')
  pos(789,71);path('M-19 0c6 -15 13 -15 19 0s13 15 19 0',C,1.7);end()
  bank(674,135,[24,25]);end()
  }else if(i===2){
  group('filter');heading(65,'Filter');selector(1,808,'Env  '+shortMode[1][p[1]],178)
- response();bank(370,442,[9,16,17,19,18,20,21],16);end()
+ response();bank(370,442,[9,16,17,19,18,20,21]);end()
  }else if(i===3){
  group('amplifier');heading(65,'Amplifier');selector(2,414,'Mode  '+shortMode[2][p[2]],171)
  horiz(65,105,22,'Level');horiz(65,168,23,'Aftertouch');end()

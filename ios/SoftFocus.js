@@ -565,7 +565,7 @@ function softFocusGlide(x, y) {
   const value = offsets[i === 0 ? 4 : 6] ?? defaultPerformance[i === 0 ? 0 : 2]
   txt(start, y + 4, label, 11, 1, C)
   line(left, y, left + span, y, fine, 2)
-  box(left + span * value / 127 - 3, y - 7, 6, 14, value ? accent : ink, 2)
+  box(left + span * value / 127 - 3, y - 7, 6, 14, ink, 2)
   num(left + span + 6, y + 4, value, 11, C, 'start')
   hit(start, y - 17, i === 0 ? spacing : labelWidth + span + 20, 34, 'horizontal', i === 0 ? -5 : -7,
       {left, span, min:0, max:127})
