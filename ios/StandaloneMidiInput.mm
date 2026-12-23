@@ -13,6 +13,9 @@
 #include <vector>
 
 namespace {
+constexpr juno::StandaloneMidi::Source portraitKeys = 1, landscapeKeys = 2;
+NSString* const chordKey = @"StandaloneChordMemory";
+
 using juno::MidiMessage;
 using Source = juno::StandaloneMidi::Source;
 NSString* const mappingKey = @"MidiLearnMappingsV1";
@@ -100,6 +103,7 @@ void Visit(void* context, MIDITimeStamp, MIDIUniversalMessage message) {
   std::unordered_map<MIDIEndpointRef, Source> connections;
   juno::StandaloneMidi router;
   juno::MidiLearn mappings;
+  juno::ChordMemory::Chord storedChord;
 }
 
 - (instancetype)initWithAudioUnit:(AUAudioUnit*)unit {
@@ -115,7 +119,17 @@ void Visit(void* context, MIDITimeStamp, MIDIUniversalMessage message) {
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(openSettings:)
       name:JunoOpenStandaloneSettings object:nil];
   inbox = std::make_shared<Inbox>();
-  nextSource = 1;
+  nextSource = landscapeKeys + 1;
+  router.connect(portraitKeys);
+  router.connect(landscapeKeys);
+  NSArray* savedChord = [NSUserDefaults.standardUserDefaults arrayForKey:chordKey];
+  if (savedChord.count && savedChord.count <= juno::ChordMemory::maxNotes) {
+    juno::ChordMemory::Chord chord;
+    for (id value in savedChord)
+      chord.notes[chord.count++] = static_cast<uint8_t>(StoredIndex(value, 128));
+    if (router.chord.restore(chord)) storedChord = chord;
+  }
+  SetStandaloneKeyboard(self);
 
   wake = dispatch_source_create(DISPATCH_SOURCE_TYPE_DATA_ADD, 0, 0, dispatch_get_main_queue());
   __weak StandaloneMidiInput* weakSelf = self;
@@ -220,6 +234,29 @@ void Visit(void* context, MIDITimeStamp, MIDIUniversalMessage message) {
   schedule(AUEventSampleTimeImmediate, 0, message.size(), bytes);
 }
 
+- (void)playKey:(int)key velocity:(int)velocity octaveShift:(int)shift landscape:(bool)landscape {
+  if (!(inbox->epoch.load() & 1)) return;
+  router.receive(landscape ? landscapeKeys : portraitKeys,
+                 {static_cast<uint8_t>(velocity ? 0x90 : 0x80),
+                  static_cast<uint8_t>(key), static_cast<uint8_t>(velocity)},
+                 [self](MidiMessage bytes) { [self send:bytes]; }, shift);
+  [self saveChordIfChanged];
+}
+
+- (juno::ChordMemory::State)chordMemoryState { return router.chord.state(); }
+- (void)recordChord { router.chord.arm(); }
+- (void)cancelChordRecording { router.chord.cancel(); }
+- (void)enableChord:(bool)enabled { router.chord.setEnabled(enabled); }
+
+- (void)saveChordIfChanged {
+  const auto& chord = router.chord.saved();
+  if (storedChord == chord) return;
+  storedChord = chord;
+  NSMutableArray* notes = [NSMutableArray arrayWithCapacity:chord.count];
+  for (unsigned i = 0; i < chord.count; ++i) [notes addObject:@(chord.notes[i])];
+  [NSUserDefaults.standardUserDefaults setObject:notes forKey:chordKey];
+}
+
 - (void)suspend {
   if (!(inbox->epoch.load() & 1)) return;
   ++inbox->epoch;
@@ -265,6 +302,7 @@ void Visit(void* context, MIDITimeStamp, MIDIUniversalMessage message) {
       router.receive(event.source, bytes, send);
     }
   }
+  [self saveChordIfChanged];
   inbox->outgoing->count = 0;
 }
 

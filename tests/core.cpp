@@ -808,6 +808,93 @@ void standaloneMidiTest() {
   CHECK(voice.tick() != 0);
 }
 
+void chordMemoryTest() {
+  StandaloneMidi router;
+  constexpr StandaloneMidi::Source keys = 1, midiInput = 2;
+  router.connect(keys);
+  router.connect(midiInput);
+  std::vector<MidiMessage> events;
+  const auto send = [&](MidiMessage message) { events.push_back(message); };
+  const auto expect = [&](uint8_t status, std::initializer_list<int> notes) {
+    CHECK(events.size() == notes.size());
+    size_t i = 0;
+    for (int note : notes) {
+      CHECK(events[i].status == status && events[i].first == note);
+      ++i;
+    }
+    events.clear();
+  };
+  const auto play = [&](int note, int velocity, StandaloneMidi::Source source = midiInput) {
+    router.receive(source, {0x91, static_cast<uint8_t>(note), static_cast<uint8_t>(velocity)}, send);
+  };
+
+  CHECK(router.chord.state() == ChordMemory::Empty);
+  router.chord.arm();
+  for (uint8_t note : {72, 76, 79}) router.receive(keys, {0x90, note, 103}, send, 12);
+  expect(0x90, {72, 76, 79});
+  for (uint8_t note : {76, 79}) router.receive(keys, {0x80, note, 0}, send);
+  CHECK(router.chord.state() == ChordMemory::Recording);
+  router.receive(keys, {0x80, 72, 0}, send);
+  expect(0x80, {76, 79, 72});
+  CHECK(router.chord.state() == ChordMemory::On);
+  CHECK((router.chord.saved().notes == std::array<uint8_t, 6>{60, 64, 67, 0, 0, 0}));
+
+  play(60, 91);
+  expect(0x91, {60, 64, 67});
+  play(64, 98, keys);
+  expect(0x91, {64, 68, 71});
+  router.receive(midiInput, {0xa1, 60, 83}, send);
+  expect(0xa1, {60, 64, 67});
+  router.chord.setEnabled(false);
+  play(60, 0);
+  expect(0x81, {60, 67});
+  play(64, 0, keys);
+  expect(0x81, {64, 68, 71});
+  play(60, 98);
+  expect(0x91, {60});
+  play(60, 0);
+  expect(0x81, {60});
+
+  router.chord.setEnabled(true);
+  play(124, 90);
+  expect(0x91, {124}); // Out-of-range voices are omitted.
+  router.receive(midiInput, {0xb1, 64, 127}, send);
+  play(124, 0);
+  CHECK(events.empty());
+  router.disconnect(midiInput, send);
+  expect(0x81, {124});
+  router.connect(midiInput);
+
+  router.chord.arm();
+  router.receive(midiInput, {0xb1, 64, 127}, send);
+  play(55, 100);
+  play(58, 100);
+  expect(0x91, {55, 58});
+  play(55, 0);
+  play(58, 0);
+  CHECK(events.empty() && router.chord.state() == ChordMemory::On);
+  CHECK(router.chord.saved().count == 2);
+  router.receive(midiInput, {0xb1, 64, 0}, send);
+  expect(0x81, {55, 58});
+  // Middle C recalls the original pitches, even with an inversion below C4.
+  play(60, 100);
+  expect(0x91, {55, 58});
+  play(60, 0);
+  expect(0x81, {55, 58});
+
+  const auto previous = router.chord.saved();
+  router.chord.arm();
+  play(78, 100);
+  expect(0x91, {78});
+  router.disconnect(midiInput, send);
+  expect(0x81, {78});
+  CHECK(router.chord.state() == ChordMemory::On && router.chord.saved() == previous);
+
+  ChordMemory restored;
+  CHECK(restored.restore(previous) && restored.state() == ChordMemory::Off);
+  CHECK(!restored.restore({{60, 60}, 2}));
+}
+
 void playMonitorTest() {
   // Same reference values as the Soft Focus web view, including the fixed Hold.
   CHECK((PlayMonitor::envelopeWidths(24, 41, 52, 76) == std::array<int, 5>{24, 41, 52, 52, 76}));
@@ -968,5 +1055,6 @@ int main(int argc, char** argv) {
   else if (test == "signal-controls") signalControlsTest();
   else if (test == "tone-modify") toneModifyTest();
   else if (test == "standalone-midi") standaloneMidiTest();
+  else if (test == "chord-memory") chordMemoryTest();
   else return 2;
 }

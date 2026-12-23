@@ -111,7 +111,26 @@ end()
 
 group('keyboard-controls')
 const d=nav===edges?0:-39
-if(editor&&!expanded){
+if(d){
+ const recording=chordState===3,on=chordState===2
+ if(editor&&!expanded){
+  txt(691,31,'Show keys',12.5,1,C,'end',-.4)
+  hit(613,0,113,52,'keyboard',0)
+ }else{
+  plus(518,26,false,4);mid(551,30.5,'Oct '+(octave>0?'+'+octave:octave),11.5,1,C,-.2);plus(583,26,true,4)
+  dot(606,26,3.2,held?accent:bg,held?accent:M,1.4);txt(614,30.5,'Hold',11.5,1,recording?M:C,'start',-.4)
+  hit(505,0,29,52,'oct',-1);hit(570,0,28,52,'oct',1)
+  if(!recording)hit(599,0,43,52,'hold',0)
+  hit(684,0,42,52,'keyboard',0)
+ }
+ const x=editor&&!expanded?559:662
+ if(recording)mid(x,30.5,'Rec',11.5,1,accent,-.2)
+ else{
+  dot(x-16,26,3.2,on?accent:bg,on?accent:M,1.4)
+  txt(x-8,30.5,'Chord',11.5,1,C,'start',-.35)
+ }
+ hit(x-20,0,42,52,'chord',0)
+}else if(editor&&!expanded){
  txt(709+d,31,'Show keys',14,1,C,'end',-.4)
  hit(618+d,0,146,52,'keyboard',0)
 }else{

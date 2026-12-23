@@ -66,6 +66,12 @@ The app uses a constant-time ramp in semitones, lasting `4 × (value / 127)²` s
 
 MIDI Program Change follows the JU-1/JU-2 split. Wire values 0–63 address Memory and 64–127 address Preset. In Alpha DCO, Memory uses My Presets until a user tone is loaded, then uses that tone's bank. Preset values 64–79 address the 16 included tones in A/B order. Empty slots are ignored. Selection runs on the UI timer, so send a Program Change ahead of the notes that use it. MIDI selection replaces working tone edits. [Roland Alpha Juno-2 MIDI implementation](https://cdn.roland.com/assets/media/pdf/JUNO-2_OM.pdf#page=48)
 
+## Chord Memory
+
+Tap **Chord** beside the standalone keyboard controls, then choose **Record Chord**. Play up to six notes together on the touch keyboard or one MIDI channel and release them to save. The app keeps the largest voicing held at once. The button shows **Recording** while armed, and tapping it cancels capture. Hold is disabled while recording.
+
+Recording turns Chord Memory on. Play **C4** to hear the original pitches or another key to transpose the voicing. The keyboard octave buttons affect playback while recording uses the original key positions. **Chord → Turn Off** returns to single notes. The app remembers one chord across presets and launches, and starts with Chord Memory off. [Roland Alpha Juno-2 owner's manual](https://cdn.roland.com/assets/media/pdf/JUNO-2_OM.pdf#page=9)
+
 ## Standalone MIDI settings
 
 Tap the gear at the right of the editor header in portrait or landscape. **Bluetooth MIDI** opens the device picker. Connected USB and virtual Core MIDI sources are available automatically.

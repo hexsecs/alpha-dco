@@ -10,6 +10,7 @@ const presetMessage = (preset, data = {}) => IPlugSendMsg({preset, ...data})
 let session = {id: factory[0].id, name: factory[0].name, baseline: [...original, ...factory[0].mods]}
 let library = {user: [], banks: [], favorites: [], recent: []}
 let standaloneAvailable = false
+let chordState = 0
 let compact = false, auditionTimer = null, dialogAction = ''
 const byId = id => document.getElementById(id)
 const wideList = byId('wide-list'), wideCollections = byId('wide-collections')
@@ -746,7 +747,8 @@ function note(key, on) {
  if (on === sounding.has(key)) return
  if (on) sounding.add(key)
  else sounding.delete(key)
- send(5, midiNote(key), on ? 103 : 0)
+ // Carry the keyboard octave so capture stores the untransposed voicing.
+ send(5, midiNote(key), on ? 103 + (standaloneAvailable ? (octave + 4) * 128 : 0) : 0)
  keysDown = new Set(sounding)
  paint()
 }
@@ -778,6 +780,14 @@ function setFader(hit, x, y) {
 function operate(hit) {
  for (const [pointer, gesture] of gestures)
   if (gesture.handle || envelopeTimes[gesture.id]) finishGesture(pointer)
+ if (hit.action === 'chord') {
+  if (chordState === 3) send(9)
+  releaseKeys()
+  held = false
+  if (chordState !== 3) send(9)
+  paint()
+  return
+ }
  if (hit.action === 'settings') {
   releaseAll()
   send(7)
@@ -925,6 +935,14 @@ window.softFocusSaved = ([id]) => {
 window.softFocusSession = data => {
  session = data
  refreshLibrary()
+ paint()
+}
+window.softFocusChord = ([state]) => {
+ chordState = state
+ if (state === 3 && held) {
+  releaseKeys()
+  held = false
+ }
  paint()
 }
 window.softFocusPresentation = ([narrow, open, mode = 0, standalone = false, page = -1]) => {

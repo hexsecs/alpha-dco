@@ -1,4 +1,5 @@
 #pragma once
+#include "ChordMemory.h"
 #include <string>
 
 namespace iplug::igraphics { class IGraphics; }
@@ -15,3 +16,7 @@ bool TickSoftFocusMonitor(iplug::igraphics::IGraphics* graphics, unsigned ticks)
 
 bool IsStandaloneApp();
 void OpenStandaloneSettings(iplug::igraphics::IGraphics* graphics);
+
+bool PlayStandaloneKey(int key, int velocity, int octaveShift, bool landscape);
+juno::ChordMemory::State StandaloneChordState();
+void OpenStandaloneChordMemory(iplug::igraphics::IGraphics* graphics);

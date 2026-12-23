@@ -563,6 +563,7 @@ private:
   }
 
   void Send(int note, int velocity) {
+    if (PlayStandaloneKey(Transpose(note), velocity, 12 * octave, false)) return;
     IMidiMsg message;
     if (velocity) message.MakeNoteOnMsg(Transpose(note), velocity, 0);
     else message.MakeNoteOffMsg(Transpose(note), 0);
@@ -590,7 +591,7 @@ private:
     Release(touch);
     if (key < 0) return;
     if (!Held(key)) {
-      if (hold) {
+      if (hold && StandaloneChordState() != juno::ChordMemory::Recording) {
         latched[key] = !latched[key];
         Send(key, latched[key] ? 103 : 0);
       } else if (!latched[key]) Send(key, 103);
@@ -1233,10 +1234,20 @@ public:
     octaveDown->SetAccessibleLabel("Octave down");
     octaveUp->SetAccessibleLabel("Octave up");
     holdButton = Add(new IVButtonControl(IRECT(), [this](IControl*) {
+      if (StandaloneChordState() == juno::ChordMemory::Recording) return;
       keys->SetHold(!keys->IsHold());
       UpdateKeyboardLabels();
     }, "○  Hold", trim.WithLabelText(IText(12.f, ink, "Inter-Bold"))));
     holdButton->SetAccessibleLabel("Hold off");
+    if (IsStandaloneApp()) {
+      chordButton = Add(new IVButtonControl(IRECT(), [this](IControl*) {
+        OpenStandaloneChordMemory(&ui);
+        keys->SetHold(false);
+        UpdateKeyboardLabels();
+        UpdateChordLabel();
+      }, "○  Chord", trim.WithLabelText(IText(12.f, ink, "Inter-Bold"))));
+      UpdateChordLabel();
+    }
     graphSize = Add(new GraphSizeButton([this](IControl*) {
       graphExpanded = !graphExpanded;
       if (graphExpanded) keys->ReleaseTouches();
@@ -1325,6 +1336,7 @@ public:
   }
 
   void OnGUIIdle() override {
+    UpdateChordLabel();
     const auto preset = static_cast<AlphaJuno*>(GetDelegate())->CurrentPresetSession();
     presetName->SetName(preset.name);
     const auto code = preset.id == presetCodeId ? presetCode :
@@ -1376,6 +1388,7 @@ public:
            envelope, filter, chorus, octaveTitle, octaveDown, octaveUp, octaveValue, holdButton,
            graphSize, monitorTabs}) item->Hide(true);
     if (settingsButton) settingsButton->Hide(true);
+    if (chordButton) chordButton->Hide(true);
     envelope->EnableEditing(portrait);
     filter->EnableEditing(portrait);
     if (!portrait) graphExpanded = false;
@@ -1486,6 +1499,19 @@ private:
   void ShiftOctave(int delta) {
     keys->SetOctave(keys->Octave() + delta);
     UpdateKeyboardLabels();
+  }
+
+  void UpdateChordLabel() {
+    if (!chordButton) return;
+    const auto state = StandaloneChordState();
+    if (state == shownChord) return;
+    shownChord = state;
+    const bool recording = state == juno::ChordMemory::Recording;
+    const bool enabled = state == juno::ChordMemory::On;
+    chordButton->SetLabelStr(recording ? "Recording" : enabled ? "●  Chord" : "○  Chord");
+    chordButton->SetAccessibleLabel(recording ? "Recording chord, tap to cancel" :
+                                   enabled ? "Chord Memory on" : "Chord Memory off");
+    holdButton->SetDisabled(recording);
   }
 
   void UpdateKeyboardLabels() {
@@ -1659,11 +1685,13 @@ private:
       Position(*keys, keyBounds);
       const auto octaveRow = canvas.GetReducedFromBottom(height + 7).GetFromBottom(38);
       rules[1] = IRECT(canvas.L, octaveRow.T - 4, canvas.R, octaveRow.T - 4);
-      Position(*octaveTitle, octaveRow.GetFromLeft(60));
-      Position(*octaveDown, octaveRow.GetReducedFromLeft(60).GetFromLeft(40));
-      Position(*octaveValue, octaveRow.GetReducedFromLeft(100).GetFromLeft(38));
-      Position(*octaveUp, octaveRow.GetReducedFromLeft(138).GetFromLeft(40));
-      Position(*holdButton, octaveRow.GetFromRight(80));
+      const float spacing = chordButton ? std::min(1.f, (octaveRow.W() - 158) / 178) : 1.f;
+      Position(*octaveTitle, octaveRow.GetFromLeft(60 * spacing));
+      Position(*octaveDown, octaveRow.GetReducedFromLeft(60 * spacing).GetFromLeft(40 * spacing));
+      Position(*octaveValue, octaveRow.GetReducedFromLeft(100 * spacing).GetFromLeft(38 * spacing));
+      Position(*octaveUp, octaveRow.GetReducedFromLeft(138 * spacing).GetFromLeft(40 * spacing));
+      Position(*holdButton, octaveRow.GetFromRight(chordButton ? 70 : 80));
+      if (chordButton) Position(*chordButton, octaveRow.GetReducedFromRight(70).GetFromRight(88));
       body.B = octaveRow.T - 11;
     } else {
       keys->ReleaseAll();
@@ -1823,6 +1851,8 @@ private:
   IVButtonControl* octaveDown = nullptr;
   IVButtonControl* octaveUp = nullptr;
   IVButtonControl* holdButton = nullptr;
+  IVButtonControl* chordButton = nullptr;
+  int shownChord = -1;
   GraphSizeButton* graphSize = nullptr;
   bool graphExpanded = false;
   PageTabs* monitorTabs = nullptr;
