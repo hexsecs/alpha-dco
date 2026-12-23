@@ -8,6 +8,7 @@ void Voice::panic() noexcept {
   notes = {};
   channels = {};
   age = 0;
+  programChange = -1;
   stereoChorus.clear();
 }
 
@@ -39,7 +40,8 @@ bool Voice::midi(int frame, int status, int key, int velocity) noexcept {
       velocity < 0 || velocity > 127) return false;
   const int type = status & 0xf0;
   if (type != 0x80 && type != 0x90 && type != 0xe0 && type != 0xa0 && type != 0xd0 &&
-      !(type == 0xb0 && (key == 64 || key == 120 || key == 123))) return false;
+      type != 0xc0 && !(type == 0xb0 && (key == 1 || key == 5 || key == 64 || key == 65 ||
+                                        key == 120 || key == 121 || key == 123))) return false;
   // Recover safely if a flood would otherwise drop a note-off.
   if (count == queue.size()) {
     count = first = 0;
@@ -147,7 +149,17 @@ void Voice::noteOn(int channel, int key, int velocity) noexcept {
   const double tail = slot->output + slot->tail;
   const bool repeat = slot->age && slot->channel == channel && slot->key == key;
   const double envelopeStart = repeat ? slot->envelope.value() : 0;
+  const auto& state = channels[channel];
+  const int time = state.glideTime < 0 ? patch.get(glide) : state.glideTime;
+  const bool glideEnabled = state.portamento < 0 ? patch.get(glide) > 0 : state.portamento != 0;
+  const double from = slot->key >= 0 && slot->channel == channel ? slot->key + slot->glideOffset : key;
   *slot = {};
+  if (glideEnabled && time > 0 && from != key) {
+    const double scale = time / 127.0;
+    slot->glideFrames = std::max(1, int(std::lround(4 * rate * scale * scale)));
+    slot->glideOffset = from - key;
+    slot->glideStep = -slot->glideOffset / slot->glideFrames;
+  }
   slot->tail = tail;
   slot->channel = channel;
   slot->key = key;
@@ -166,6 +178,10 @@ void Voice::apply(Event e) noexcept {
   const int type = e.status & 0xf0;
   auto& state = channels[channel];
 
+  if (type == 0xc0) {
+    programChange = e.key;
+    return;
+  }
   if (type == 0x90 && e.velocity) {
     noteOn(channel, e.key, e.velocity);
     return;
@@ -174,17 +190,33 @@ void Voice::apply(Event e) noexcept {
   if (type == 0xe0) state.bend = e.key | (e.velocity << 7);
   if (type == 0xb0 && e.key == 64) state.sustain = e.velocity >= 64;
 
+  if (type == 0xb0 && e.key == 1) { state.modWheel = e.velocity; return; }
+  if (type == 0xb0 && e.key == 5) { state.glideTime = e.velocity; return; }
+  if (type == 0xb0 && e.key == 65) {
+    state.portamento = e.velocity >= 64;
+    if (state.portamento) return;
+  }
+  if (type == 0xb0 && e.key == 121) state = {};
+
   for (auto& note : notes) {
-    if (!note.age || note.channel != channel) continue;
-    if (type == 0xe0) {
+    if (note.channel != channel) continue;
+    if (type == 0xb0 && e.key == 120) { note = {}; continue; }
+    if (!note.age) continue;
+    if (type == 0xb0 && (e.key == 65 || e.key == 121)) {
+      note.glideFrames = 0;
+      note.glideOffset = 0;
+      if (e.key == 121) {
+        updatePitch(note);
+        note.sustained = false;
+        note.pressure = 0;
+      }
+    } else if (type == 0xe0) {
       updatePitch(note);
     } else if (type == 0xa0 || type == 0xd0) {
       if (type == 0xd0) note.pressure = 0;
       else if (note.key == e.key) note.pressure = e.velocity;
     } else if (type == 0xb0 && e.key == 64) {
       if (!state.sustain) note.sustained = false;
-    } else if (type == 0xb0 && e.key == 120) {
-      note = {};
     } else if (note.held && (type == 0xb0 || note.key == e.key)) {
       note.held = false;
       note.sustained = state.sustain;
@@ -355,7 +387,10 @@ StereoSample Voice::tickStereo() noexcept {
     note.gain += smoothing * (amplitude * velocity * vca - note.gain);
     if (!sounding && (gateMode || note.envelope.finished()) &&
         note.gain < 1e-9 && std::abs(note.tail) < 1e-9) {
+      const int key = note.key, channel = note.channel;
       note = {};
+      note.key = key;
+      note.channel = channel;
       continue;
     }
 
@@ -363,7 +398,7 @@ StereoSample Voice::tickStereo() noexcept {
     if ((pitchLfoRange || filterLfoRange) && note.lfoElapsed >= lfoDelaySeconds) {
       const double fade = lfoFadeSeconds > 0 ?
         std::min(1.0, (note.lfoElapsed - lfoDelaySeconds) / lfoFadeSeconds) : 1;
-      lfo = triangle * fade;
+      lfo = triangle * fade * (1 + channels[note.channel].modWheel / 127.0);
     }
     note.lfoElapsed += sampleSeconds;
 
@@ -371,7 +406,11 @@ StereoSample Voice::tickStereo() noexcept {
     const double pitchEnvelope = envelope * (pitchMode & 1 ? -1 : 1) *
       (pitchMode & 2 ? note.velocity : 1);
     const double pitch = pitchEnvelopeRange * pitchEnvelope + pitchLfoRange * lfo +
-                         pitchPressureRange * pressure;
+                         pitchPressureRange * pressure + note.glideOffset;
+    if (note.glideFrames > 0) {
+      --note.glideFrames;
+      note.glideOffset = note.glideFrames ? note.glideOffset + note.glideStep : 0;
+    }
     const double pitchStep = note.step * (pitch == 0 ? 1 : std::exp2(pitch / 12));
     const int filterMode = patch.get(vcfEnvelopeMode);
     const double vcfEnvelope = filterMode == 3 ? note.velocity :

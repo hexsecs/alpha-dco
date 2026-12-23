@@ -14,6 +14,7 @@ public:
   static constexpr int editorPageCount = 5;
   int editorPage = 0;
   void OnReset() override;
+  void OnIdle() override;
   void ProcessMidiMsg(const iplug::IMidiMsg& msg) override;
   void ProcessBlock(iplug::sample**, iplug::sample** outputs, int frames) override;
   bool SerializeState(iplug::IByteChunk& chunk) const override;
@@ -30,6 +31,7 @@ private:
   void ApplyPatch(const juno::Patch& patch, bool notifyHost);
   juno::Voice voice, preview;
   iplug::IPlugQueue<PreviewCommand> previewCommands{16};
+  iplug::IPlugQueue<int> programChanges{128};
   std::atomic<bool> previewOverflow{false};
   int previewFrames = 0;
   mutable std::mutex presetMutex;

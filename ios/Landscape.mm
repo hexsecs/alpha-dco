@@ -33,6 +33,20 @@
 using namespace iplug;
 using namespace igraphics;
 
+void AlphaJuno::OnIdle() {
+  const int count = programChanges.ElementsAvailable();
+  if (!count) return;
+  // Bank IO, host notifications and editor updates stay on iPlug's idle timer.
+  const juno::PresetBank bank;
+  const auto loadedId = CurrentPresetSession().id;
+  std::optional<juno::PresetSession> selection;
+  int number;
+  for (int i = 0; i < count && programChanges.Pop(number); ++i) {
+    if (auto next = bank.program(loadedId, number)) selection = std::move(next);
+  }
+  if (selection) SelectPreset(selection->id, selection->name, selection->patch);
+}
+
 namespace {
 constexpr int landscapeTag = 541;
 
@@ -134,6 +148,7 @@ public:
     if (!wide || !ready || !visible) return;
     // Live monitor animation can prevent iPlug's idle callback.
     SendPatch(false);
+    if (ticks % 12 == 0) SendSession(false);
     if (!monitorVisible) return;
     auto& monitor = Plugin().monitor;
     const auto source = monitorSource;

@@ -346,7 +346,7 @@ evaluate("browseAction('import-sysex')")
 assert.equal(messages.at(-1).preset, 'import-sysex')
 evaluate("browseAction('export-sysex')")
 assert.equal(messages.at(-1).preset, 'export-sysex')
-assert.equal(messages.at(-1).values.length, 40)
+assert.equal(messages.at(-1).values.length, 41)
 evaluate("browseAction('cancel')")
 
 evaluate('window.softFocusPresentation([false, false, 0, false, 4])')
@@ -374,6 +374,19 @@ pointer('pointermove', releaseHandle.x - 10, releaseHandle.y)
 assert.match(surface.innerHTML, new RegExp('T4  ' + evaluate('p[32]') + ' · 4[.]54 s'))
 pointer('pointerup', releaseHandle.x - 10, releaseHandle.y)
 assert.doesNotMatch(surface.innerHTML, /envelope-time-readout/)
+
+for (const wide of [false, true]) {
+  evaluate(`tab = 0; graphExpanded = false; editor = ${wide}; offsets[4] = 0; paint()`)
+  const glide = evaluate("hits.find(h => h.action === 'horizontal' && h.id === -5)")
+  assert(glide)
+  const y = glide.y + glide.h / 2
+  messages.length = 0
+  pointer('pointerdown', glide.left + glide.span / 2, y)
+  pointer('pointerup', glide.left + glide.span / 2, y)
+  assert.deepEqual(messages, [[1,40,0], [2,40,64], [3,40,0]])
+  evaluate("operate({action:'reset',id:0})")
+  assert.equal(evaluate('offsets[4]'), 64)
+}
 
 console.log('Soft Focus native bridge passed navigation, parameter edits, patch updates, multitouch and Hold.')
 console.log('All 15 Soft Focus landscape editor artboards matched the reference SVG markup.')

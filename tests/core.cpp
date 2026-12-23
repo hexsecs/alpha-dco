@@ -15,8 +15,8 @@ using namespace juno;
 
 void patchTest() {
   Patch a, b;
-  const Patch::State golden{'A','J',1,40,0,0,0,3,1,0,1,2,1,1,1,16,10,0,58,43,
-    80,34,24,72,69,12,102,32,47,38,24,113,41,81,52,58,79,57,88,2,32,32,32,32};
+  const Patch::State golden{'A','J',1,41,0,0,0,3,1,0,1,2,1,1,1,16,10,0,58,43,
+    80,34,24,72,69,12,102,32,47,38,24,113,41,81,52,58,79,57,88,2,32,32,32,32,0};
   CHECK(a.save() == golden);
   for (size_t i = 0; i < parameters.size(); ++i) {
     const auto p = parameters[i];
@@ -25,7 +25,7 @@ void patchTest() {
     CHECK(a.set(i, p.maximum) && !a.set(i, p.maximum+1));
     CHECK(a.get(i) == p.maximum);
   }
-  CHECK(!a.set(40, 0));
+  CHECK(!a.set(41, 0));
   CHECK(a.effectiveCutoff() == 127);
   CHECK(a.set(cutoff, 120) && a.effectiveCutoff() == 127);
   CHECK(a.set(brilliance, 0) && a.effectiveCutoff() == 120);
@@ -40,6 +40,8 @@ void patchTest() {
   CHECK(!b.restore(nullptr, bytes.size()));
   CHECK(!b.restore(bytes.data(), bytes.size()+1));
   CHECK(!b.restore(bytes.data(), bytes.size()-1));
+  bytes[3] = legacyParameterCount;
+  CHECK(b.restore(bytes.data(), bytes.size()-1) && b.get(glide) == 0);
 }
 
 void presetSessionTest() {
@@ -47,6 +49,7 @@ void presetSessionTest() {
   state.id = "user.5";
   state.name = "Daylight";
   CHECK(state.patch.set(cutoff, 86) && state.baseline.set(cutoff, 32));
+  CHECK(state.patch.set(glide, 99) && state.baseline.set(glide, 40));
   const auto encoded = state.save();
   PresetSession restored;
   CHECK(restored.restore(encoded.data(), encoded.size()));
@@ -57,6 +60,14 @@ void presetSessionTest() {
   invalid[4] = 2;
   CHECK(!restored.restore(invalid.data(), invalid.size()));
   CHECK(restored.name == state.name && restored.patch == state.patch);
+  auto previous = encoded;
+  previous.erase(previous.begin() + 7 + 2 * Patch::State{}.size() - 1);
+  previous.erase(previous.begin() + 7 + Patch::State{}.size() - 1);
+  previous[7 + 3] = legacyParameterCount;
+  previous[7 + 4 + legacyParameterCount + 3] = legacyParameterCount;
+  CHECK(restored.restore(previous.data(), previous.size()));
+  CHECK(restored.name == state.name && restored.patch.get(cutoff) == 86);
+  CHECK(restored.patch.get(glide) == 0 && restored.baseline.get(glide) == 0);
   invalid = encoded;
   invalid.back() = 0;
   CHECK(!restored.restore(invalid.data(), invalid.size()));
@@ -88,6 +99,11 @@ void midiTest() {
   for (int i=0; i<256; ++i) CHECK(v.midi(i, 0x90, i%128, 90));
   CHECK(!v.midi(256, 0x80, 12, 0));
   for (int i=0; i<300; ++i) CHECK(v.tick() == 0);
+  CHECK(v.midi(2, 0xc2, 5, 0));
+  CHECK(v.tick() == 0 && v.takeProgramChange() == -1);
+  CHECK(v.tick() == 0 && v.takeProgramChange() == -1);
+  CHECK(v.tick() == 0 && v.takeProgramChange() == 5 && v.takeProgramChange() == -1);
+  CHECK(!v.midi(0, 0xc2, 128, 0));
 }
 
 void isolate(Voice& voice, int rate, ParameterId wave, int mode, int cutoffValue = 127) {
@@ -143,6 +159,32 @@ std::vector<double> capture(Voice& voice, int frames) {
     CHECK(std::isfinite(sample) && std::abs(sample) <= 0.35);
   }
   return samples;
+}
+
+void portamentoTest() {
+  constexpr int rate = 48000;
+  const auto crossings = [](const auto& samples) {
+    int count = 0;
+    for (size_t i = 1; i < samples.size(); ++i) count += samples[i-1] > 0 && samples[i] <= 0;
+    return count;
+  };
+  Voice fresh, gliding;
+  isolate(fresh, rate, sawWave, 1);
+  gliding = fresh;
+  gliding.setParameter(glide, 127);
+  CHECK(fresh.midi(0, 0x90, 57, 127) && gliding.midi(0, 0x90, 57, 127));
+  CHECK(capture(fresh, rate / 10) == capture(gliding, rate / 10));
+  CHECK(gliding.midi(0, 0x80, 57, 0));
+  advance(gliding, rate / 4);
+  auto disabled = gliding;
+  CHECK(disabled.midi(0, 0xb0, 65, 0) && disabled.midi(0, 0x90, 69, 127));
+  CHECK(gliding.midi(0, 0xb0, 5, 64) && gliding.midi(0, 0xb0, 65, 127) &&
+        gliding.midi(0, 0x90, 69, 127));
+  const int early = crossings(capture(gliding, rate / 20));
+  const int off = crossings(capture(disabled, rate / 20));
+  CHECK(early >= 10 && early <= 13 && off >= 20 && off <= 23);
+  advance(gliding, rate);
+  CHECK(tonePower(capture(gliding, rate / 5), rate, 440) > .00005);
 }
 
 void polyphonyTest() {
@@ -394,11 +436,12 @@ void modulationTest() {
   const auto modulated = capture(delayed, rate / 3);
   CHECK(modulated != capture(dry, rate / 3) && modulated != capture(faster, rate / 3));
 
-  const auto vibratoRange = [&](int depth) {
+  const auto vibratoRange = [&](int depth, int wheel = 0) {
     auto voice = voiceAtA();
     voice.setParameter(lfoDelay, 0);
     voice.setParameter(lfoRate, 64);
     voice.setParameter(dcoLfoDepth, depth);
+    CHECK(voice.midi(0, 0xb0, 1, wheel));
     CHECK(voice.midi(0, 0x90, 84, 127));
     advance(voice, rate / 5);
     const auto samples = capture(voice, rate);
@@ -417,6 +460,20 @@ void modulationTest() {
   };
   CHECK(std::abs(vibratoRange(64) - 122) < 5);
   CHECK(std::abs(vibratoRange(127) - 400) < 6);
+  CHECK(std::abs(vibratoRange(64, 127) - 2 * vibratoRange(64, 0)) < 8);
+  CHECK(vibratoRange(0, 127) < 5);
+  auto filterAtA = [&](int wheelChannel, int wheel) {
+    auto voice = voiceAtA();
+    voice.setCutoff(70);
+    voice.setParameter(vcfLfoDepth, 64);
+    voice.setParameter(lfoDelay, 0);
+    CHECK(voice.midi(0, 0xb0 | wheelChannel, 1, wheel));
+    CHECK(voice.midi(0, 0x90, 69, 127));
+    advance(voice, rate / 5);
+    return capture(voice, rate / 4);
+  };
+  const auto filterBaseline = filterAtA(0, 0);
+  CHECK(filterAtA(0, 127) != filterBaseline && filterAtA(1, 127) == filterBaseline);
 
   auto pressure = voiceAtA();
   pressure.setParameter(dcoAftertouch, 127);
@@ -602,8 +659,8 @@ void signalControlsTest() {
   const int probes[]{3, 3, 3, 1, 1, 5, 2, 3, 2, 3, 0, 64, 64, 127, 110, 0,
                      30, 127, 112, 115, 127, 112, 45, 115, 92, 91,
                      69, 34, 80, 21, 84, 93, 99, 127, 127, 12, 24, 24, 24, 24};
-  static_assert(std::size(probes) == parameters.size());
-  for (size_t id = 0; id < parameters.size(); ++id) {
+  static_assert(std::size(probes) == glide);
+  for (size_t id = 0; id < std::size(probes); ++id) {
     auto variation = initial;
     CHECK(variation.set(id, probes[id]));
     if (baseline == exercisePatch(variation)) {
@@ -717,10 +774,15 @@ void standaloneMidiTest() {
   router.receive(replacement, {0xe2, 127, 127}, send);
   CHECK(events.back().size() == 3);
   router.disconnect(replacement, send);
-  CHECK(events.size() == 11 && events[9].status == 0xe2 && events[9].second == 64);
-  CHECK(events[10].status == 0xd2 && events[10].first == 0);
+  CHECK(events.size() == 10 && events.back().status == 0xb2 && events.back().first == 121);
 
   router.connect(other);
+  for (uint8_t controller : {1, 5, 65}) {
+    router.receive(other, {0xb0, controller, 127}, send);
+    CHECK(events.back().status == 0xb0 && events.back().first == controller);
+  }
+  router.receive(other, {0xc0, 3, 0}, send);
+  CHECK(events.back().status == 0xc0 && events.back().first == 3 && events.back().size() == 2);
   router.receive(other, {0x90, 60, 127}, send);
   advance(voice, 1000);
   router.panic(send);
@@ -881,6 +943,7 @@ int main(int argc, char** argv) {
   else if (test == "midi") midiTest();
   else if (test == "render") renderTest();
   else if (test == "polyphony") polyphonyTest();
+  else if (test == "portamento") portamentoTest();
   else if (test == "waveforms") waveformTest();
   else if (test == "envelope") envelopeTest();
   else if (test == "modulation") modulationTest();

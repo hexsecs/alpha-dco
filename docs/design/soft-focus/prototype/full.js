@@ -42,6 +42,7 @@ function fullEditor(i){
  if(i===0){
  group('tone-modify')
  titleLine(65,419,'Tone Modify')
+ if(typeof softFocusGlide==='function')softFocusGlide(205,84)
  txt(430,88,'0 = preset',13,0,M,'end',-.25);reset(462,83)
  hit(440,57,44,48,'reset',0)
  tallBank(65,419,[-1,-2,-3,-4],['Brilliance','Envelope|Time','Modulation|Rate','Modulation|Depth'])

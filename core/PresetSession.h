@@ -26,16 +26,16 @@ struct PresetSession {
 
   bool restore(const uint8_t* data, size_t size) {
     PresetSession next;
-    constexpr auto patchSize = Patch::State{}.size();
-    if (size == patchSize) {
+    if (size == Patch::State{}.size() || size == 4 + legacyParameterCount) {
       // Version 0 was a complete patch without a source-preset label.
       if (!next.patch.restore(data, size)) return false;
     } else {
       constexpr size_t header = 7;
-      constexpr size_t textOffset = header + 2 * patchSize;
-      if (!data || size < textOffset || data[0] != 'A' || data[1] != 'J' ||
-          data[2] != 'P' || data[3] != 'S' || data[4] != 1 ||
-          size != textOffset + data[5] + data[6]) return false;
+      if (!data || size < header + 4 || data[0] != 'A' || data[1] != 'J' ||
+          data[2] != 'P' || data[3] != 'S' || data[4] != 1) return false;
+      const size_t patchSize = 4 + data[header + 3];
+      const size_t textOffset = header + 2 * patchSize;
+      if (size != textOffset + data[5] + data[6]) return false;
       if (!next.patch.restore(data + header, patchSize) ||
           !next.baseline.restore(data + header + patchSize, patchSize)) return false;
       next.id.assign(reinterpret_cast<const char*>(data + textOffset), data[5]);

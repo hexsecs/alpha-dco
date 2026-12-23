@@ -70,6 +70,9 @@ void Visit(void* context, MIDITimeStamp, MIDIUniversalMessage message) {
       bytes.first = voice.controlChange.index;
       bytes.second = voice.controlChange.data;
       break;
+    case kMIDICVStatusProgramChange:
+      bytes.first = voice.program;
+      break;
     case kMIDICVStatusChannelPressure:
       bytes.first = voice.channelPressure;
       break;

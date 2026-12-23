@@ -296,6 +296,15 @@ public:
   }
 
   void Draw(IGraphics& g) override {
+    if (GetParamIdx() == juno::glide) {
+      g.DrawText(PanelText(12.f, ink), "Glide", mRECT.GetFromLeft(48), &mBlend);
+      DrawWidget(g);
+      WDL_String value;
+      GetParam()->GetDisplay(GetValue(), true, value);
+      g.DrawText(PanelText(12.f, ink, EAlign::Far, "DM-Mono"),
+                 GetValue() > 0 ? value.Get() : "Off", mValueBounds, &mBlend);
+      return;
+    }
     if (portraitLabel) {
       g.DrawText(PanelText(12.5f, ink, EAlign::Center), portraitLabel, mRECT.GetFromTop(28), &mBlend);
       DrawWidget(g);
@@ -323,7 +332,11 @@ public:
 
   void OnResize() override {
     IVSliderControl::OnResize();
-    if (portraitLabel) {
+    if (GetParamIdx() == juno::glide) {
+      mTrackBounds = mRECT.GetReducedFromLeft(54).GetReducedFromRight(52).GetMidVPadded(1.f);
+      mValueBounds = mRECT.GetFromRight(42);
+      SetTargetRECT(mRECT);
+    } else if (portraitLabel) {
       const float inset = IsEnvelope() ? std::min(32.f, mRECT.H() * .26f)
                                        : std::min(41.f, mRECT.H() * .32f);
       mTrackBounds = mRECT.GetVPadded(-inset).GetMidHPadded(1.f);
@@ -337,6 +350,10 @@ public:
   }
 
   void DrawTrack(IGraphics& g, const IRECT& filled) override {
+    if (GetParamIdx() == juno::glide) {
+      g.FillRect(line, mTrackBounds, &mBlend);
+      return;
+    }
     if (mDirection == EDirection::Horizontal) {
       IVSliderControl::DrawTrack(g, filled);
       return;
@@ -370,6 +387,10 @@ public:
   }
 
   void DrawHandle(IGraphics& g, const IRECT& bounds) override {
+    if (GetParamIdx() == juno::glide) {
+      g.FillRoundRect(GetValue() > 0 ? accent : ink, bounds.GetCentredInside(6, 16), 2, &mBlend);
+      return;
+    }
     if (mDirection == EDirection::Horizontal) {
       IVSliderControl::DrawHandle(g, bounds);
       return;
@@ -991,6 +1012,7 @@ constexpr bool CompleteFieldMap() {
     for (const auto& field : fields) ++counts[field.id];
   };
   add(playFaders);
+  ++counts[juno::glide];
   add(oscMenus);
   add(oscFaders);
   add(filterMenus);
@@ -1233,6 +1255,7 @@ public:
     }));
 
     AddFields(playFaders, false); AddFields(oscMenus, true); AddFields(oscFaders, false);
+    controls[juno::glide] = Add(new Fader(juno::glide, "Glide"));
     AddFields(filterMenus, true); AddFields(filterFaders, false); AddFields(ampMenus, true);
     AddFields(ampFaders, false); AddFields(envFaders, false);
     for (const auto& field : envFaders) {
@@ -1380,6 +1403,8 @@ public:
     if (page == 0) {
       const auto row = area.GetFromTop(25);
       Position(*reset, (wide ? row.GetFromLeft(row.W() * .66f) : row).GetFromRight(64));
+      static_cast<Fader*>(controls[juno::glide])->Place(row.GetFromRight(150)
+        .GetTranslated(wide ? 0 : -68, 0), false);
     }
     area = area.GetReducedFromTop(27);
 
@@ -1627,6 +1652,8 @@ private:
       case 0: {
         Position(*portraitReset, headingRow.GetFromRight(38));
         Position(*zeroHint, headingRow.GetReducedFromRight(41).GetFromRight(76));
+        static_cast<Fader*>(controls[juno::glide])->Place(area.GetFromTop(38), false);
+        area = area.GetReducedFromTop(38);
         const float previewHeight = std::clamp(area.H() * .39f, 92.f, 208.f);
         const auto peek = area.GetFromBottom(previewHeight);
         LayoutMonitorHeader(peek.GetFromTop(44));

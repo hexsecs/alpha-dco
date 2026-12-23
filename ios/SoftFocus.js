@@ -2,10 +2,10 @@
 const factory = sounds.map(tone => ({
  ...tone,
  id: 'factory.' + tone.name.toLowerCase().replaceAll(' ', '-'),
- mods: [0, 0, 0, 0]
+ mods: [0, 0, 0, 0, 0]
 }))
 const presetMessage = (preset, data = {}) => IPlugSendMsg({preset, ...data})
-let session = {id: factory[0].id, name: factory[0].name, baseline: [...original, 0, 0, 0, 0]}
+let session = {id: factory[0].id, name: factory[0].name, baseline: [...original, 0, 0, 0, 0, 0]}
 let library = {user: [], banks: [], favorites: [], recent: []}
 let standaloneAvailable = false
 let compact = false, auditionTimer = null, dialogAction = ''
@@ -64,7 +64,7 @@ function duplicatePresetGroups(rows) {
 }
 factory.forEach((tone, index) => { sounds[index] = tone })
 nameSize = text => text === 'Soft Focus' ? 20 : Math.min(19, 180 / Math.max(1, text.length))
-dirty = () => [...p, ...offsets].some((value, index) => value !== session.baseline[index])
+dirty = () => [...p, ...offsets].some((value, index) => value !== (session.baseline[index] ?? 0))
 results = (group = collection) => {
  const list = group === 2 ? recent : sounds.map((_, i) => i)
  return list.filter(i => {
@@ -93,7 +93,8 @@ function refreshLibrary() {
  sounds.splice(0, sounds.length, ...factory)
  library.user.forEach((row, i) => sounds.push({
   id: row.id, bank: row.bank, name: row.name, code: 'U' + String(i + 1).padStart(2, '0'),
-  type: 'User', desc: userBanks.find(bank => bank.id === row.bank)?.name || '', patch: row.values.slice(0, 36), mods: row.values.slice(36)
+  type: 'User', desc: userBanks.find(bank => bank.id === row.bank)?.name || '', patch: row.values.slice(0, 36),
+  mods: [...row.values.slice(36, 40), row.values[40] ?? 0]
  }))
  loaded = sounds.findIndex(tone => tone.id === session.id)
  if (loaded < 0) {
@@ -458,7 +459,7 @@ const sounding = new Set()
 
 editor = false
 browsing = false
-offsets = [0, 0, 0, 0]
+offsets = [0, 0, 0, 0, 0]
 keysDown.clear()
 const send = (type, id = 0, value = 0) => IPlugSendMsg({event: [type, id, value]})
 const parameterId = hit => hit.id >= 0 ? hit.id : 35 - hit.id
@@ -546,6 +547,16 @@ function followEnvelope(left, top, x, y, small) {
  return true
 }
 let graphExpanded = false
+
+function softFocusGlide(x, y) {
+ if (monitorMode === null) return
+ const left = x + 42, span = 73, value = offsets[4] ?? 0
+ txt(x, y + 4, 'Glide', 12, 1, C)
+ line(left, y, left + span, y, fine, 2)
+ box(left + span * value / 127 - 3, y - 8, 6, 16, value ? accent : ink, 2)
+ num(left + span + 12, y + 4, value || 'Off', 12, C, 'start')
+ hit(x, y - 17, 155, 34, 'horizontal', -5, {left, span, min:0, max:127})
+}
 
 function graphSizeButton(x, y) {
  pos(x, y)
@@ -779,6 +790,7 @@ function operate(hit) {
  if (['oct', 'keyboard', 'expand'].includes(hit.action) || (hit.action === 'hold' && held))
   releaseKeys()
  act(hit)
+ if (hit.action === 'reset') offsets[4] = old[40] ?? 0
  if (hit.action === 'tab') send(8, tab)
  for (let id = 0; id < old.length; ++id) {
   const value = parameterValue(id)

@@ -106,6 +106,7 @@ function controls(i){
  if(i===0){
  group('tone-modify')
  heading(65,'Tone Modify')
+  if(typeof softFocusGlide==='function')softFocusGlide(260,74)
  txt(757,77,'0 = preset',13,0,M,'end',-.2);reset(789,72)
  hit(767,52,44,44,'reset',0)
  horiz(65,105,-1,'Brilliance');horiz(460,105,-2,'Envelope Time')

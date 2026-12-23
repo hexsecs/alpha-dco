@@ -46,7 +46,9 @@ void AlphaJuno::OnReset() {
 }
 
 void AlphaJuno::ProcessMidiMsg(const IMidiMsg& msg) {
-  voice.midi(msg.mOffset, msg.mStatus, msg.mData1, msg.mData2);
+  const int type = msg.mStatus & 0xf0;
+  voice.midi(msg.mOffset, msg.mStatus, msg.mData1,
+             type == 0xc0 || type == 0xd0 ? 0 : msg.mData2);
 }
 
 juno::Patch AlphaJuno::CurrentPatch() const {
@@ -133,6 +135,8 @@ void AlphaJuno::ProcessBlock(sample**, sample** outputs, int frames) {
   const int channels = NOutChansConnected();
   for (int i = 0; i < frames; ++i) {
     auto stereo = voice.tickStereo();
+    const int program = voice.takeProgramChange();
+    if (program >= 0) programChanges.Push(program);
     if (previewFrames > 0) {
       const auto audition = preview.tickStereo();
       const double gain = .55 * std::min(1.0, previewFrames / (GetSampleRate() * .025));

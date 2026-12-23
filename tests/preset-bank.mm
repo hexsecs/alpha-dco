@@ -12,9 +12,18 @@ int main() {
     auto* root = [[NSURL fileURLWithPath:NSTemporaryDirectory() isDirectory:YES]
       URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
     PresetBank bank(root);
+    const auto factoryA = bank.program("factory.soft-focus", 1);
+    const auto factoryB = bank.program("factory.air-choir", 0);
+    assert(factoryA && factoryA->id == "factory.sub-transit" && factoryA->patch.get(cutoff) == 44);
+    assert(factoryB && factoryB->id == "factory.night-bus" && factoryB->patch.get(cutoff) == 73);
+    assert(!bank.program("factory.soft-focus", 8) && !bank.program("factory.night-bus", 128));
     auto* primary = [root URLByAppendingPathComponent:@"bank.json"];
     Patch patch;
-    assert(patch.set(cutoff, 44) && patch.set(brilliance, 12));
+    assert(patch.set(cutoff, 44) && patch.set(brilliance, 12) && patch.set(glide, 61));
+    Patch legacyPatch;
+    assert(ReadPresetValues([PresetValues(patch) subarrayWithRange:NSMakeRange(0, legacyParameterCount)],
+                            legacyPatch));
+    assert(legacyPatch.get(glide) == 0 && legacyPatch.get(cutoff) == 44);
     assert(!bank.edit(@"rename", @"factory.soft-focus", @"Another name", nullptr));
     assert(!bank.edit(@"overwrite", @"factory.soft-focus", nil, &patch));
     assert(!bank.edit(@"delete", @"factory.soft-focus", nil, nullptr));
@@ -94,6 +103,9 @@ int main() {
     std::vector<sysex::Tone> tones{{"One", patch}, {"Two", patch}};
     result = bank.importTones(tones, @"Factory A");
     NSString* importedId = result[@"saved"];
+    const auto program = reopened.program(importedId.UTF8String, 1);
+    assert(program && program->name == "Two" && program->patch.get(cutoff) == 73);
+    assert(!reopened.program(importedId.UTF8String, 2));
     NSArray* folders = result[@"bank"][@"banks"];
     NSString* folder = folders[0][@"id"];
     assert([folders[0][@"name"] isEqual:@"Factory A"]);
