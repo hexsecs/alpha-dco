@@ -135,7 +135,7 @@ int main(int argc, char** argv) {
     const auto* factory = static_cast<const clap_plugin_factory*>(entry->get_factory(CLAP_PLUGIN_FACTORY_ID));
     const auto* descriptor = factory && factory->get_plugin_count(factory) ? factory->get_plugin_descriptor(factory, 0) : nullptr;
     const clap_host host{CLAP_VERSION, nullptr, "AlphaJuno Factory Reference", "AlphaJuno",
-                         "https://github.com/hexsecs/alpha-juno-vst", "1", extension, ignore, ignore, ignore};
+                         "https://github.com/hexsecs/alpha-dco", "1", extension, ignore, ignore, ignore};
     const auto* plugin = descriptor ? factory->create_plugin(factory, &host, descriptor->id) : nullptr;
     const bool success = plugin && plugin->init(plugin) && render(plugin, argv[2], argv[3]);
     if (plugin) plugin->destroy(plugin);
