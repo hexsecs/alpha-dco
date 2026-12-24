@@ -1,29 +1,21 @@
 # Alpha DCO
 
-Alpha DCO is an independent six-voice DCO synthesizer for iPhone inspired by the Roland Alpha Juno-1, Alpha Juno-2, and MKS-50. It features a resonant filter, a multi-stage envelope, and stereo chorus. Play it standalone or load it as an AUv3 instrument.
+Alpha DCO is a six-voice synthesizer for iPhone inspired by the Roland Alpha Juno-1, Alpha Juno-2, and MKS-50. Play it as a standalone app or as an AUv3 instrument in an iOS host such as Loopy Pro.
 
-The standalone preset browser imports tone SysEx files from the Alpha Juno-1, Alpha Juno-2, MKS-50, and compatible Roland HS-series instruments. It also exports individual tones and imported banks as SysEx files.
+![Alpha DCO’s landscape oscillator editor with waveform selectors, faders, and an on-screen keyboard](docs/design/alpha-dco-landscape.png)
 
-[Build and test](docs/first-build.md) · [Release tracker](https://github.com/hexsecs/alpha-juno-vst/issues/18) · [Milestones](https://github.com/hexsecs/alpha-juno-vst/milestones)
+*The standalone development build in landscape.*
 
-## Build targets
+## Play and shape sounds
 
-- **iPhone first:** standalone iOS app and AUv3 instrument.
-- **iPad follow-up:** adapt the same app and AUv3 extension for iPadOS and test in Loopy Pro.
-- **Mac standalone:** native macOS app playable without a DAW.
-- **Desktop plug-in:** VST3 instrument for macOS and Windows x64.
-- **Maschine+ standalone:** a separate Linux x86-64 VST3 build for firmware 2.4.0 or later. No computer required for playback once installed.
+- **Six-voice DCO synthesis** with pulse and saw PWM, a resonant low-pass filter, a multi-stage envelope, and stereo chorus.
+- **Touch editing in portrait and landscape** with a playable keyboard, direct graph editing, and live envelope, filter spectrum, and oscilloscope views.
+- **Standalone MIDI** with USB and Bluetooth MIDI input and MIDI Learn. The [development branch](https://github.com/hexsecs/alpha-dco/tree/codex/glide-and-midi-performance) adds Chord Memory, portamento, and modulation sensitivity.
+- **Preset management** with search, favorites, and user banks. Import Roland tone SysEx from the Alpha Juno-1, Alpha Juno-2, MKS-50, and compatible HS-series instruments. Export individual tones or imported tone banks.
 
-See the [platform build and validation plan](docs/platform-targets.md).
+## Build and follow development
 
-Explore the [Soft Focus interface prototype](docs/design/soft-focus/README.md) or the [original mockups and design research](docs/design/README.md).
-
-## Initial scope
-
-- Start with the JU-1's six-voice architecture, distinctive DCO waveforms (including pulse-width-modulated saw), and envelopes.
-- Build a playable signal path through the filter, amplifier, and chorus.
-- Compare the same MIDI notes and control settings against recordings from a real JU-1.
-- Import Roland tone SysEx into the standalone preset library and export individual tones.
+[Build and test on iPhone](docs/first-build.md#build-the-app-and-auv3) · [Explore the Soft Focus design](docs/design/soft-focus/README.md) · [Platform roadmap](docs/platform-targets.md) · [GitHub issues](https://github.com/hexsecs/alpha-dco/issues)
 
 Alpha DCO is independently developed. Roland and its model names identify the reference hardware and supported file formats.
 

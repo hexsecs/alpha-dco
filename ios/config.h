@@ -6,7 +6,7 @@
 #define PLUG_VERSION_STR "0.1.0"
 #define PLUG_UNIQUE_ID 'Aj01'
 #define PLUG_MFR_ID 'HxSc'
-#define PLUG_URL_STR "https://github.com/hexsecs/alpha-juno-vst"
+#define PLUG_URL_STR "https://github.com/hexsecs/alpha-dco"
 #define PLUG_EMAIL_STR ""
 #define PLUG_COPYRIGHT_STR "Alpha DCO contributors"
 #define BUNDLE_NAME "AlphaJuno"

@@ -1,6 +1,6 @@
 # Build Alpha DCO for iPhone
 
-The first milestone tests the audio path, parameter automation and host recall. A01 Soft Focus supplies the initial control settings. The engine uses a six-voice DCO bank with a four-stage envelope, per-note LFO, HPF, resonant VCF, VCA and stereo chorus. Hardware comparison and calibration are later [milestones](https://github.com/hexsecs/alpha-juno-vst/issues/18).
+The first milestone tests the audio path, parameter automation and host recall. A01 Soft Focus supplies the initial control settings. The engine uses a six-voice DCO bank with a four-stage envelope, per-note LFO, HPF, resonant VCF, VCA and stereo chorus. Hardware comparison and calibration are later [milestones](https://github.com/hexsecs/alpha-dco/issues/18).
 
 ## Run the engine locally
 
@@ -45,7 +45,7 @@ Envelope time uses separate measured curves for T1–T4. At 64, the model reache
 - The instrument receives notes from its touch keyboard, standalone Core MIDI sources and the AUv3 host. The standalone app connects available Core MIDI sources automatically. It tracks held and sustained notes per source and releases them on disconnect. Route and interruption handling live in the standalone host. In AUv3, all external routing remains with the host.
 - The host has 40 stable parameter addresses. Pulse, saw, sub, footage, sub level, noise level, pulse width, PWM rate and bend range are connected to the DCO and MIDI paths. Cutoff (16) and Brilliance (36) control the filter. Moving the slider changes the base cutoff. Brilliance adds a signed offset without changing that base. Only the effective result clips at 0 or 127.
 - The audio thread reads the patch controls once per block and smooths filter changes over approximately 4 ms. MIDI uses sample offsets. The six voices are shared across MIDI channels. A repeated channel/key retriggers its slot. A new key first uses an empty slot, then steals the oldest releasing voice, then the oldest pedal-held voice, then the oldest held voice. Note-off releases the key or holds it until CC64 is lifted. Pitch bend and sustain are channel-specific. A full event queue silences all voices to prevent stuck notes.
-- The DCO shapes follow the editor's waveform drawings. PolyBLEP smooths waveform discontinuities and unresolved high-frequency content is attenuated. JU-1 hardware matching is tracked separately in [issue 13](https://github.com/hexsecs/alpha-juno-vst/issues/13).
+- The DCO shapes follow the editor's waveform drawings. PolyBLEP smooths waveform discontinuities and unresolved high-frequency content is attenuated. JU-1 hardware matching is tracked separately in [issue 13](https://github.com/hexsecs/alpha-dco/issues/13).
 - The 44-byte v1 patch starts with ASCII AJ, version 1 and count 40, followed by one byte per [programmer and performance control](design/soft-focus/README.md). Each byte is the value minus the minimum in [Patch.h](../core/Patch.h). Offset zero encodes as 32. All four offsets have separate fields, and zeroing them restores the unmodified tone even after an effective setting clipped. Invalid chunks leave the current patch unchanged. This is an internal format. JU-1 SysEx is separate.
 
 ## Standalone MIDI settings
@@ -152,7 +152,7 @@ The portable routing test is `ctest --test-dir build -R standalone-midi --output
 
 ## Physical acceptance test
 
-Record results on [issue 5](https://github.com/hexsecs/alpha-juno-vst/issues/5) with the commit, phone, iOS and Loopy Pro versions, audio route, sample rate and buffer size. Leave untested items open.
+Record results on [issue 5](https://github.com/hexsecs/alpha-dco/issues/5) with the commit, phone, iOS and Loopy Pro versions, audio route, sample rate and buffer size. Leave untested items open.
 
 1. Launch standalone. Play overlapping notes and release in both orders. Sweep cutoff while playing. Rotate the phone, interrupt audio, resume and check for stuck notes and clipped controls.
 2. Test a connected MIDI keyboard in standalone when routing is available. Disconnect with a note held and verify silence.
