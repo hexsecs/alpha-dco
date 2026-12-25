@@ -184,7 +184,7 @@ std::vector<double> capture(Voice& voice, int frames) {
   std::vector<double> samples(frames);
   for (auto& sample : samples) {
     sample = voice.tick();
-    CHECK(std::isfinite(sample) && std::abs(sample) <= 0.35);
+    CHECK(std::isfinite(sample) && std::abs(sample) <= 1);
   }
   return samples;
 }
@@ -231,6 +231,8 @@ void polyphonyTest() {
   for (int i = 0; i < 6; ++i) CHECK(voice.midi(0, 0x90, keys[i], 127));
   advance(voice, rate / 10);
   auto chord = capture(voice, rate / 2);
+  // Six plain saws at full level stay below the output limiter.
+  for (double sample : chord) CHECK(std::abs(sample) < .75);
   for (int i = 0; i < 6; ++i) CHECK(tonePower(chord, rate, hz(keys[i])) > 0.00005);
 
   CHECK(voice.midi(0, 0x91, keys[6], 127));
@@ -546,6 +548,17 @@ void modulationTest() {
   const double quietPower = totalPower(capture(quiet, rate / 10));
   const double loudPower = totalPower(capture(loud, rate / 10));
   CHECK(std::abs(quietPower / loudPower - std::pow(64.0 / 127, 2)) < 1e-9);
+}
+
+void outputLevelTest() {
+  // The factory tone calibration puts a dry C4 saw at -25.8 dBFS RMS.
+  constexpr int rate = 48000;
+  Voice voice;
+  isolate(voice, rate, sawWave, 1);
+  voice.setParameter(hpf, 1);
+  CHECK(voice.midi(0, 0x90, 60, 127));
+  advance(voice, rate / 4);
+  CHECK(std::abs(10 * std::log10(totalPower(capture(voice, rate / 2))) + 25.8) < .3);
 }
 
 void filterTest() {
@@ -1217,6 +1230,7 @@ int main(int argc, char** argv) {
   else if (test == "envelope") envelopeTest();
   else if (test == "modulation") modulationTest();
   else if (test == "filter") filterTest();
+  else if (test == "output-level") outputLevelTest();
   else if (test == "chorus") chorusTest();
   else if (test == "signal-controls") signalControlsTest();
   else if (test == "tone-modify") toneModifyTest();

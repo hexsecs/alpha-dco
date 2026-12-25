@@ -20,7 +20,7 @@ python3 tools/compare_factory.py \
 
 Use `FACTORYB.SYX` and `Factory Bank B` for bank B. Repeat `--slot` for each desired tone. Omitting it checks every numbered entry and stops at the first unresolved match. Keep the archive, TAL presets, and generated recordings local.
 
-Each run produces a shared MIDI file, stereo WAV pairs, and a CSV. The nine-second phrase plays three notes at different pitches and velocities, then a four-note chord. The CSV uses the middle note to measure held level, spectral centroid, release energy relative to the held note, and stereo side relative to mid. It also reports peak amplitude over the whole phrase. The WAVs retain their output levels for gain checks. Use level-matched playback when comparing timbre.
+Each run produces a shared MIDI file, stereo WAV pairs, and a CSV. The nine-second phrase plays three notes at different pitches and velocities, then a four-note chord. The CSV uses the middle note to measure held level, spectral centroid, release energy relative to the held note (both above 20 Hz), and stereo side relative to mid. It also reports peak amplitude over the whole phrase. The WAVs retain their output levels for gain checks. Use level-matched playback when comparing timbre.
 
 ## First pass
 
@@ -37,11 +37,50 @@ Eight factory tones were compared with TAL-Pha 1.4.3 at 48 kHz. These are measur
 | B / 003 | FatBrass 1 | −7.9 dB | −38.9 dB |
 | B / 006 | PolySynth2 | −5.7 dB | −42.0 dB |
 
-The large negative release values show differences in the measured window. They may include effect tails and the noise floor. For those tones, compare the early release and late tail separately before tuning any envelope parameter.
+The large negative release values came from the measurement. See the calibration below.
+
+## Output level calibration
+
+The first pass recordings and the isolated TAL-Pha renders were measured again at 48 kHz. Both sets stay outside the repository.
+
+**Level.** With VCA level 127 and full envelope levels, Alpha DCO was 12.2 to 13.1 dB quieter than TAL-Pha for the matched saw, pulse, sub and noise renders, and for the plain saw across all four HPF settings and cutoffs from 32 to 127. A dry C4 saw measured −35.6 dBFS against −22.9 dBFS. The offset is a fixed gain. The engine's `mixGain` was 0.35 / 6, which kept six plain saws under 0.35 of full scale.
+
+The factory tones differ by less, 9.8 dB on average, so `mixGain` is now 0.18 (+9.8 dB). Matching the isolated renders exactly would take +12.7 dB and leave PolySynth2 7 dB too loud.
+
+| Bank / slot | Tone | Held level before | Held level after | Peak after | TAL-Pha peak |
+| --- | --- | ---: | ---: | ---: | ---: |
+| A / 000 | PolySynth1 | −10.0 dB | −0.2 dB | 0.47 | 0.46 |
+| A / 001 | JazzGuitar | −10.4 dB | −0.6 dB | 0.53 | 0.70 |
+| A / 003 | Low String | −12.3 dB | −2.5 dB | 0.29 | 0.36 |
+| A / 006 | SynthBass1 | −12.5 dB | −2.7 dB | 0.53 | 0.65 |
+| B / 000 | Brass 2 | −9.2 dB | +0.6 dB | 0.53 | 0.61 |
+| B / 001 | Brass 3 | −10.2 dB | −0.4 dB | 0.51 | 0.42 |
+| B / 003 | FatBrass 1 | −7.9 dB | +1.9 dB | 0.54 | 0.42 |
+| B / 006 | PolySynth2 | −5.7 dB | +4.0 dB | 0.58 | 0.32 |
+| | Mean absolute difference | 9.8 dB | 1.6 dB | | |
+
+Levels are Alpha DCO minus TAL-Pha. The after columns are calculated by scaling the first pass Alpha DCO recordings, because the Roland SysEx archive was not available for a new render. The gain is linear below the 0.75 limiter threshold, and every scaled peak is below it. The isolated renders were repeated with the new engine and moved by the expected 9.8 dB.
+
+**Release.** SynthBass1, Brass 2, FatBrass 1 and PolySynth2 stop within about 25 ms of note-off in both synths. TAL-Pha then leaves a DC offset that drifts at about 2 Hz, near −65 dBFS in the release window. Above 20 Hz its output is at the PCM16 noise floor, −101 dBFS. Alpha DCO is digitally silent there. The envelope is unchanged, and `compare_factory.py` now measures release above 20 Hz. For these four tones, treat any release level near −100 dBFS as silence.
+
+| Tone | Alpha DCO release relative to held, above 20 Hz | TAL-Pha |
+| --- | ---: | ---: |
+| PolySynth1 | −24.4 dB | −30.9 dB |
+| JazzGuitar | −27.8 dB | −31.0 dB |
+| Low String | −2.6 dB | −5.4 dB |
+| Brass 3 | −14.7 dB | −16.7 dB |
+
+**Remaining differences**
+
+- PolySynth2 is 4.0 dB loud, FatBrass 1 is 1.9 dB loud, and Low String and SynthBass1 are about 2.6 dB quiet. The spread is not a fixed gain. TAL-Pha's VCA level, envelope level and velocity curves were never measured separately and are the first things to check.
+- The four audible tails above run 2 to 6.5 dB hotter than TAL-Pha relative to the held note. PolySynth1 is the largest.
+- Isolated sources at VCA level 127 are still about 3 dB quieter than TAL-Pha.
+- Dense patches reach the output limiter sooner. Six notes of a full-level pulse, saw and sub patch with the bass shelf now spend 60% of samples above the 0.75 threshold, up from 2%. For six notes of the default patch it is 0.09%, up from 0%.
+- No JU-1 hardware recording exists yet. All of these targets are TAL-Pha.
 
 ## Standalone Audio Unit verification
 
-The standalone iPhone app's actual Audio Unit was tested in iOS Simulator using a temporary AVAudioEngine offline capture. The check loaded the eight Roland tones through the Audio Unit parameter tree, read back all 40 parameter values, scheduled the same MIDI phrase, and recorded the stereo app mixer at 48 kHz. All 32 note and chord windows were audible. The captured PCM16 samples matched the portable renders to within one quantization step, so the held level and release results above also apply to the app under these conditions.
+The standalone iPhone app's actual Audio Unit was tested in iOS Simulator using a temporary AVAudioEngine offline capture. The check loaded the eight Roland tones through the Audio Unit parameter tree, read back all 40 parameter values, scheduled the same MIDI phrase, and recorded the stereo app mixer at 48 kHz. All 32 note and chord windows were audible. The captured PCM16 samples matched the portable renders to within one quantization step, so the first pass results above also apply to the app under these conditions. This check predates the output level calibration.
 
 This pass used the Audio Unit's MIDI scheduler and the simulator mixer. Measurements of physical iPhone output, live controller timing, and the Roland hardware remain separate tests.
 
