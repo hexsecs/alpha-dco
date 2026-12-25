@@ -810,7 +810,7 @@ void standaloneMidiTest() {
 
 void chordMemoryTest() {
   StandaloneMidi router;
-  constexpr StandaloneMidi::Source keys = 1, midiInput = 2;
+  enum : StandaloneMidi::Source { keys = 1, midiInput = 2 };
   router.connect(keys);
   router.connect(midiInput);
   std::vector<MidiMessage> events;
