@@ -88,6 +88,15 @@ function pageEdges(){
  return typeof standaloneAvailable !== 'undefined' && standaloneAvailable
   ? [245,295,343,397,464,505] : edges
 }
+// The header has room for about eight characters under Chord.
+function chordCaption(notes,limit=8){
+ const names=notes.map(note=>note.replace(/-?\d+$/,''))
+ for(let shown=names.length;shown>0;shown--){
+  const text=names.slice(0,shown).join(' ')+(shown<names.length?' +'+(names.length-shown):'')
+  if(text.length<=limit)return text
+ }
+ return ''
+}
 function header(i){
 start(874,402,3,productName()+' · iPhone 16 Pro · '+pages[i]+' · '+sounds[loaded].code+' '+sounds[loaded].name)
 group('ios-landscape')
@@ -111,24 +120,31 @@ end()
 
 group('keyboard-controls')
 const d=nav===edges?0:-39
-if(d){
- const recording=chordState===3,on=chordState===2
+if(typeof chordAvailable!=='undefined'&&chordAvailable){
+ // The app gives 39 px at the right to Settings. The plug-in uses that space.
+ const e=d?0:39
+ const learning=chordState===3,on=chordState===2
  if(editor&&!expanded){
-  txt(691,31,'Show keys',12.5,1,C,'end',-.4)
-  hit(613,0,113,52,'keyboard',0)
+  txt(682+e,31,'Show keys',12.5,1,C,'end',-.4)
+  hit(613+e,0,113,52,'keyboard',0)
  }else{
-  plus(518,26,false,4);mid(551,30.5,'Oct '+(octave>0?'+'+octave:octave),11.5,1,C,-.2);plus(583,26,true,4)
-  dot(606,26,3.2,held?accent:bg,held?accent:M,1.4);txt(614,30.5,'Hold',11.5,1,recording?M:C,'start',-.4)
-  hit(505,0,29,52,'oct',-1);hit(570,0,28,52,'oct',1)
-  if(!recording)hit(599,0,43,52,'hold',0)
-  hit(684,0,42,52,'keyboard',0)
+  plus(518+e,26,false,4);mid(551+e,30.5,'Oct '+(octave>0?'+'+octave:octave),11.5,1,C,-.2);plus(583+e,26,true,4)
+  dot(602+e,26,3.2,held?accent:bg,held?accent:M,1.4);txt(610+e,30.5,'Hold',11.5,1,learning?M:C,'start',-.4)
+  hit(505+e,0,29,52,'oct',-1);hit(570+e,0,25,52,'oct',1)
+  if(!learning)hit(595+e,0,43,52,'hold',0)
+  hit(684+e,0,42,52,'keyboard',0)
  }
- const x=editor&&!expanded?559:662
- if(recording)mid(x,30.5,'Rec',11.5,1,accent,-.2)
+ const x=(editor&&!expanded?559:658)+e
+ const notes=chordNotes.length?', '+chordNotes.join(' '):''
+ const status=['empty, tap to learn','off','on','learning, tap to cancel'][chordState]
+ add(`<g id="chord" role="button" aria-label="${xmlText('Chord Memory '+status+notes)}">`)
+ if(learning)mid(x,30.5,'Learn',11.5,1,accent,-.2)
  else{
   dot(x-16,26,3.2,on?accent:bg,on?accent:M,1.4)
   txt(x-8,30.5,'Chord',11.5,1,C,'start',-.35)
+  if(notes)mid(x+1,43,chordCaption(chordNotes),8.5,0,M)
  }
+ end()
  hit(x-20,0,42,52,'chord',0)
 }else if(editor&&!expanded){
  txt(709+d,31,'Show keys',14,1,C,'end',-.4)

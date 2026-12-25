@@ -8,9 +8,13 @@ const prototype = 'docs/design/soft-focus/prototype'
 const load = file => fs.readFileSync(path.join(root, file), 'utf8')
 const messages = []
 const handlers = new Map()
+const timers = []
 const surface = {
   innerHTML: '',
-  addEventListener: (event, listener) => handlers.set(event, listener),
+  addEventListener: (event, listener) => {
+    const earlier = handlers.get(event)
+    handlers.set(event, earlier ? e => { earlier(e); listener(e) } : listener)
+  },
   getBoundingClientRect: () => ({left: 0, top: 0, width: 874, height: 402}),
   querySelector: () => null,
   setPointerCapture() {}
@@ -19,7 +23,7 @@ const run = vm.createContext({
   document: {getElementById: id => id === 'surface' ? surface : null},
   requestAnimationFrame: callback => callback(),
   window: {addEventListener() {}},
-  setTimeout: () => 1, clearTimeout() {},
+  setTimeout: callback => timers.push(callback), clearTimeout: id => { timers[id - 1] = null },
   IPlugSendMsg: message => messages.push(message.event ? Array.from(message.event) : JSON.parse(JSON.stringify(message)))
 })
 vm.runInContext([
@@ -61,14 +65,14 @@ pointer('pointerdown', 85, 340, 1)
 pointer('pointerdown', 185, 340, 2)
 pointer('pointerup', 85, 340, 1)
 pointer('pointercancel', 185, 340, 2)
-assert.deepEqual(messages, [[5, 48, 103], [5, 52, 103], [5, 48, 0], [5, 52, 0]])
+assert.deepEqual(messages, [[5, 48, 615], [5, 52, 615], [5, 48, 0], [5, 52, 0]])
 messages.length = 0
 click(680, 25)
 pointer('pointerdown', 85, 340)
 pointer('pointerup', 85, 340)
-assert.deepEqual(messages, [[5, 48, 103]])
+assert.deepEqual(messages, [[5, 48, 615]])
 evaluate('window.softFocusRelease()')
-assert.deepEqual(messages, [[5, 48, 103], [5, 48, 0]])
+assert.deepEqual(messages, [[5, 48, 615], [5, 48, 0]])
 
 messages.length = 0
 evaluate("window.softFocusFilters({collection:'Bank A', type:'Bass', query:'transit'}); browseAction('open')")
@@ -337,20 +341,70 @@ click(789, 25)
 assert.deepEqual(messages, [[7, 0, 0]])
 click(430, 25)
 assert.equal(evaluate('tab'), 3)
-const chord = evaluate("hits.find(h => h.action === 'chord')")
-assert(chord, 'Chord Memory is reachable with the keyboard hidden')
-messages.length = 0
-click(chord.x + 10, chord.y + 15)
-assert.deepEqual(messages, [[9, 0, 0]])
-evaluate("editor = false; octave = 1; window.softFocusChord([3])")
-assert.match(surface.innerHTML, />Rec</)
-assert(!evaluate("hits.some(h => h.action === 'hold')"))
+assert(!evaluate("hits.some(h => h.action === 'chord')"), 'Chord waits for native state')
+
+// The plug-in and the app share one Chord control in every layout.
+for (const standalone of [true, false]) {
+  evaluate(`window.softFocusPresentation([false, false, 1, ${standalone}]); octave = 1`)
+  for (const [editing, wideKeys] of [[true, false], [false, false], [false, true]]) {
+    evaluate(`editor = ${editing}; expanded = ${wideKeys}; window.softFocusChord([0, []])`)
+    const chords = evaluate("hits.filter(h => h.action === 'chord')")
+    assert.equal(chords.length, 1)
+    const x = chords[0].x + 10, y = 15
+    const settings = evaluate("hits.find(h => h.action === 'settings')")
+    assert.equal(Boolean(settings), standalone)
+    const others = evaluate("hits.filter(h => ['oct','hold','keyboard','expand','settings'].includes(h.action))")
+    for (const other of others)
+      assert(other.x >= chords[0].x + chords[0].w || other.x + other.w <= chords[0].x, `Chord does not overlap ${other.action}`)
+    assert.match(surface.innerHTML, /aria-label="Chord Memory empty, tap to learn"/)
+
+    messages.length = 0
+    pointer('pointerdown', x, y)
+    assert.deepEqual(messages, [], 'A press waits to become a tap or a hold')
+    pointer('pointerup', x, y)
+    assert.deepEqual(messages, [[9, 0, 0]])
+    assert.equal(timers.at(-1), null, 'A tap cancels the hold')
+
+    messages.length = 0
+    pointer('pointerdown', x, y)
+    timers.at(-1)()
+    pointer('pointerup', x, y)
+    assert.deepEqual(messages, [[9, 1, 0]], 'A hold learns once and its release is not a tap')
+
+    messages.length = 0
+    pointer('pointerdown', x, y)
+    pointer('pointercancel', x, y)
+    pointer('pointerdown', x, y)
+    pointer('pointerup', x, 300)
+    assert.deepEqual(messages, [], 'Cancelled and slid-off presses do nothing')
+
+    evaluate("window.softFocusChord([3, ['E4','G4','C5']])")
+    assert.match(surface.innerHTML, />Learn</)
+    assert.match(surface.innerHTML, /aria-label="Chord Memory learning, tap to cancel, E4 G4 C5"/)
+    assert(!evaluate("hits.some(h => h.action === 'hold')"))
+    const pending = timers.length
+    pointer('pointerdown', x, y)
+    assert.equal(timers.length, pending, 'Holding while learning cannot restart it')
+    pointer('pointerup', x, y)
+    assert.deepEqual(messages, [[9, 0, 0]])
+
+    evaluate("window.softFocusChord([2, ['E4','G4','C5']])")
+    assert.match(surface.innerHTML, />E G C</)
+    assert.match(surface.innerHTML, /aria-label="Chord Memory on, E4 G4 C5"/)
+    assert.equal(evaluate("hits.some(h => h.action === 'hold')"), !editing)
+    evaluate("window.softFocusChord([1, ['C#4','D#4','F#4','G#4','A#4','C#5']])")
+    assert.match(surface.innerHTML, />C# D# [+]4</)
+    assert.match(surface.innerHTML, /aria-label="Chord Memory off, /)
+  }
+}
+evaluate("editor = false; expanded = false; window.softFocusChord([3, []])")
 messages.length = 0
 pointer('pointerdown', 85, 340)
 pointer('pointerup', 85, 340)
 assert.deepEqual(messages, [[5, 60, 743], [5, 60, 0]], 'The native bridge receives the played pitch and its keyboard octave')
-evaluate('window.softFocusChord([2])')
-assert(evaluate("hits.some(h => h.action === 'hold')"))
+evaluate("held = true; sounding.add(0); window.softFocusChord([2, []]); window.softFocusChord([3, []])")
+assert.equal(evaluate('held || sounding.size > 0'), false, 'Learning releases held keys')
+evaluate('window.softFocusChord([2, []])')
 evaluate('window.softFocusPresentation([false, false, 1, false])')
 assert.doesNotMatch(surface.innerHTML, /id="settings"/)
 

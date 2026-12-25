@@ -34,7 +34,33 @@
 using namespace iplug;
 using namespace igraphics;
 
+// A host saves the chord with its session. The standalone app has no session, so it uses defaults.
+void AlphaJuno::SyncStandaloneChord() {
+  if (!IsStandaloneApp()) return;
+  NSString* const key = @"ChordMemory";
+  auto* defaults = NSUserDefaults.standardUserDefaults;
+  if (!chordLoaded) {
+    chordLoaded = true;
+    id saved = [defaults objectForKey:key];
+    if ([saved isKindOfClass:NSNumber.class]) {
+      auto chord = juno::ChordMemory::unpack([saved unsignedLongLongValue]);
+      chord.learning = false;
+      if (chord.valid()) {
+        SetChord(chord);
+        storedChord = chord.pack();
+      }
+    }
+    return;
+  }
+  auto chord = CurrentChord();
+  chord.learning = false;
+  if (chord.pack() == storedChord) return;
+  storedChord = chord.pack();
+  [defaults setObject:@(storedChord) forKey:key];
+}
+
 void AlphaJuno::OnIdle() {
+  SyncStandaloneChord();
   const int count = programChanges.ElementsAvailable();
   if (!count) return;
   // Bank IO, host notifications and editor updates stay on iPlug's idle timer.
@@ -113,13 +139,12 @@ public:
   void OnWebContentLoaded() override {
     // iPlug2 ignores JavaScript evaluations while navigation is still loading.
     ready = true;
-    sentChord = -1;
     SendWaveforms();
     SendEnvelopeTimes();
     SendPatch(true);
     SendSession(true);
     SendBank();
-    SendChordState();
+    SendChord(true);
     Call("softFocusFilters", [NSUserDefaults.standardUserDefaults dictionaryForKey:@"PresetBrowserFilters"] ?: @{});
     Hide(!visible);
     Present(browser, true);
@@ -158,7 +183,7 @@ public:
     SendPatch(false);
     if (ticks % 12 == 0) {
       SendSession(false);
-      SendChordState();
+      SendChord(false);
     }
     if (!monitorVisible) return;
     auto& monitor = Plugin().monitor;
@@ -181,7 +206,7 @@ public:
     if (ready && visible) {
       SendPatch(false);
       SendSession(false);
-      SendChordState();
+      SendChord(false);
     }
   }
 
@@ -197,8 +222,9 @@ public:
     if (!visible || !ready) return;
     if (event == 9) {
       if (wide && !browser) {
-        OpenStandaloneChordMemory(GetUI());
-        SendChordState();
+        if (id == 1) Plugin().LearnChord();
+        else Plugin().TapChord();
+        SendChord(false);
       }
       return;
     }
@@ -220,8 +246,7 @@ public:
     if (event == 5) {
       if (id >= 0 && id < 128 && value >= 0 && value < 128 * 8) {
         const int encodedOctave = value / 128;
-        if (!encodedOctave || IsStandaloneApp())
-          Note(id, value % 128, encodedOctave ? 12 * (encodedOctave - 4) : 0);
+        Note(id, value % 128, encodedOctave ? 12 * (encodedOctave - 4) : 0);
       }
       return;
     }
@@ -557,27 +582,32 @@ private:
     EvaluateJavaScript(call.c_str());
   }
 
-  void SendChordState() {
-    if (!IsStandaloneApp()) return;
-    const int state = StandaloneChordState();
-    if (state == sentChord) return;
-    sentChord = state;
-    Call("softFocusChord", @[@(state)]);
+  void SendChord(bool force) {
+    const auto chord = Plugin().CurrentChord();
+    if (!force && chord.pack() == sentChord) return;
+    sentChord = chord.pack();
+    NSMutableArray* names = [NSMutableArray array];
+    for (unsigned i = 0; i < chord.count; ++i)
+      [names addObject:[NSString stringWithUTF8String:juno::noteName(chord.notes[i]).c_str()]];
+    Call("softFocusChord", @[@(int(chord.state())), names]);
   }
 
+  // Learning plays and records keyboard pitches without the octave buttons, so C4 stays C4.
   void Note(int key, int velocity, int octaveShift = 0) {
-    if (notes[key] == (velocity > 0)) return;
-    notes[key] = velocity > 0;
-    if (PlayStandaloneKey(key, velocity, octaveShift, true)) return;
+    if ((sounding[key] >= 0) == (velocity > 0)) return;
+    const int pitch = velocity ? key - (Plugin().CurrentChord().learning ? octaveShift : 0) : sounding[key];
+    if (pitch < 0 || pitch > 127) return;
+    sounding[key] = velocity ? pitch : -1;
+    if (PlayStandaloneKey(pitch, velocity, true)) return;
     IMidiMsg msg;
-    if (velocity) msg.MakeNoteOnMsg(key, velocity, 0);
-    else msg.MakeNoteOffMsg(key, 0);
+    if (velocity) msg.MakeNoteOnMsg(pitch, velocity, 0);
+    else msg.MakeNoteOffMsg(pitch, 0);
     GetDelegate()->SendMidiMsgFromUI(msg);
   }
 
   void Release() {
-    for (int key = 0; key < int(notes.size()); ++key)
-      if (notes[key]) Note(key, 0);
+    for (int key = 0; key < int(sounding.size()); ++key)
+      if (sounding[key] >= 0) Note(key, 0);
     for (int id = 0; id < int(gestures.size()); ++id) {
       if (gestures[id]) GetDelegate()->EndInformHostOfParamChangeFromUI(id);
       gestures[id] = false;
@@ -591,11 +621,15 @@ private:
   std::string sentId, sentName;
   bool monitorVisible = false;
   juno::PlayMonitor::Mode monitorSource = juno::PlayMonitor::Env;
-  int sentChord = -1;
+  uint64_t sentChord = 0;
   bool ready = false, visible = false, wide = false, browser = false;
   std::array<int, juno::parameters.size()> sent{};
   std::array<bool, juno::parameters.size()> gestures{};
-  std::array<bool, 128> notes{};
+  std::array<int, 128> sounding = [] {
+    std::array<int, 128> silent;
+    silent.fill(-1);
+    return silent;
+  }();
 };
 } // namespace
 
@@ -640,37 +674,9 @@ void SetStandaloneKeyboard(id<AlphaDCOStandaloneKeyboard> keyboard) {
   standaloneKeyboard = keyboard;
 }
 
-bool PlayStandaloneKey(int key, int velocity, int octaveShift, bool landscape) {
+bool PlayStandaloneKey(int key, int velocity, bool landscape) {
   auto keyboard = standaloneKeyboard;
   if (!keyboard) return false;
-  [keyboard playKey:key velocity:velocity octaveShift:octaveShift landscape:landscape];
+  [keyboard playKey:key velocity:velocity landscape:landscape];
   return true;
-}
-
-juno::ChordMemory::State StandaloneChordState() {
-  return [standaloneKeyboard chordMemoryState];
-}
-
-void OpenStandaloneChordMemory(IGraphics* ui) {
-  auto keyboard = standaloneKeyboard;
-  if (!keyboard) return;
-  const auto state = [keyboard chordMemoryState];
-  if (state == juno::ChordMemory::Recording) {
-    [keyboard cancelChordRecording];
-    return;
-  }
-  auto* presenter = PickerPresenter(ui);
-  if (!presenter) return;
-  auto* alert = [UIAlertController alertControllerWithTitle:@"Chord Memory"
-      message:@"Play up to six notes together and release to save. C4 recalls the original pitches."
-      preferredStyle:UIAlertControllerStyleAlert];
-  if (state != juno::ChordMemory::Empty) {
-    const bool enabled = state == juno::ChordMemory::On;
-    [alert addAction:[UIAlertAction actionWithTitle:enabled ? @"Turn Off" : @"Turn On"
-        style:UIAlertActionStyleDefault handler:^(UIAlertAction*) { [keyboard enableChord:!enabled]; }]];
-  }
-  [alert addAction:[UIAlertAction actionWithTitle:@"Record Chord"
-      style:UIAlertActionStyleDefault handler:^(UIAlertAction*) { [keyboard recordChord]; }]];
-  [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-  [presenter presentViewController:alert animated:YES completion:nil];
 }
