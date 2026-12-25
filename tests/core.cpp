@@ -56,14 +56,17 @@ void presetSessionTest() {
   state.name = "Daylight";
   CHECK(state.patch.set(cutoff, 86) && state.baseline.set(cutoff, 32));
   CHECK(state.patch.set(glide, 99) && state.baseline.set(glide, 40));
+  for (int note : {64, 67, 72}) state.chord.add(note);
+  state.chord.enabled = true;
   const auto encoded = state.save();
   PresetSession restored;
   CHECK(restored.restore(encoded.data(), encoded.size()));
   CHECK(restored.id == state.id && restored.name == state.name);
   CHECK(restored.patch == state.patch && restored.baseline == state.baseline);
+  CHECK(restored.chord.pack() == state.chord.pack());
   CHECK(!restored.restore(encoded.data(), encoded.size() - 1));
   auto invalid = encoded;
-  invalid[4] = 2;
+  invalid[4] = 3;
   CHECK(!restored.restore(invalid.data(), invalid.size()));
   CHECK(restored.name == state.name && restored.patch == state.patch);
   auto previous = encoded;
@@ -75,11 +78,29 @@ void presetSessionTest() {
   CHECK(restored.restore(previous.data(), previous.size()));
   CHECK(restored.name == state.name && restored.patch.get(cutoff) == 86);
   CHECK(restored.patch.get(glide) == 0 && restored.baseline.get(glide) == 0);
+  // Version 1 is the same session without a chord.
+  auto beforeChord = encoded;
+  beforeChord[4] = 1;
+  CHECK(!restored.restore(beforeChord.data(), beforeChord.size()));
+  beforeChord.resize(beforeChord.size() - 4);
+  restored.chord = state.chord;
+  CHECK(restored.restore(beforeChord.data(), beforeChord.size()));
+  CHECK(restored.chord.pack() == 0 && restored.name == state.name && restored.patch == state.patch);
   invalid = encoded;
-  invalid.back() = 0;
+  invalid[invalid.size() - 4] = 128 | 7; // Too many notes.
+  CHECK(!restored.restore(invalid.data(), invalid.size()));
+  invalid = encoded;
+  std::swap(invalid[invalid.size() - 1], invalid[invalid.size() - 2]); // Out of order.
+  CHECK(!restored.restore(invalid.data(), invalid.size()));
+  auto learning = state;
+  learning.chord.learning = true;
+  CHECK(learning.save() == encoded); // An unfinished recording is not part of the session.
+  invalid = encoded;
+  invalid[invalid.size() - 5] = 0;
   CHECK(!restored.restore(invalid.data(), invalid.size()));
   const auto legacy = state.patch.save();
   CHECK(restored.restore(legacy.data(), legacy.size()) && restored.patch == state.patch);
+  CHECK(restored.chord.pack() == 0);
   CHECK(restored.id == "factory.soft-focus" && restored.name == "Soft Focus");
 }
 
@@ -808,91 +829,236 @@ void standaloneMidiTest() {
   CHECK(voice.tick() != 0);
 }
 
+// Lists the played keys without advancing the caller's voice. Fundamentals share one level on
+// an open saw, so half the strongest rejects its harmonics. Avoid chords containing octaves.
+std::vector<int> soundingKeys(Voice voice, int low = 40, int high = 90) {
+  constexpr int rate = 48000;
+  advance(voice, rate / 5); // Let release tails and gliding voices settle.
+  auto samples = capture(voice, rate / 2);
+  for (size_t i = 0; i < samples.size(); ++i)
+    samples[i] *= 1 - std::cos(2 * pi * i / samples.size());
+  std::vector<double> powers;
+  for (int key = low; key <= high; ++key)
+    powers.push_back(tonePower(samples, rate, 440 * std::exp2((key - 69) / 12.0)));
+  const double strongest = *std::max_element(powers.begin(), powers.end());
+  std::vector<int> keys;
+  for (size_t i = 0; i < powers.size(); ++i)
+    if (strongest > .00002 && powers[i] > .5 * strongest) keys.push_back(low + int(i));
+  return keys;
+}
+
 void chordMemoryTest() {
-  StandaloneMidi router;
-  enum : StandaloneMidi::Source { keys = 1, midiInput = 2 };
-  router.connect(keys);
-  router.connect(midiInput);
-  std::vector<MidiMessage> events;
-  const auto send = [&](MidiMessage message) { events.push_back(message); };
-  const auto expect = [&](uint8_t status, std::initializer_list<int> notes) {
-    CHECK(events.size() == notes.size());
-    size_t i = 0;
-    for (int note : notes) {
-      CHECK(events[i].status == status && events[i].first == note);
-      ++i;
-    }
-    events.clear();
+  using Keys = std::vector<int>;
+  constexpr int rate = 48000;
+  const auto chordOf = [](std::initializer_list<int> notes, bool enabled = true) {
+    ChordMemory chord;
+    for (int note : notes) chord.add(note);
+    chord.enabled = enabled;
+    return chord;
   };
-  const auto play = [&](int note, int velocity, StandaloneMidi::Source source = midiInput) {
-    router.receive(source, {0x91, static_cast<uint8_t>(note), static_cast<uint8_t>(velocity)}, send);
+  const auto fresh = [&](std::initializer_list<int> notes) {
+    Voice voice;
+    isolate(voice, rate, sawWave, 1);
+    voice.setChord(chordOf(notes));
+    return voice;
   };
+  const auto on = [](Voice& voice, int key, int channel = 0) { CHECK(voice.midi(0, 0x90 | channel, key, 127)); voice.tick(); };
+  const auto off = [](Voice& voice, int key, int channel = 0) { CHECK(voice.midi(0, 0x80 | channel, key, 0)); voice.tick(); };
+  const auto cc = [](Voice& voice, int id, int value) { CHECK(voice.midi(0, 0xb0, id, value)); voice.tick(); };
 
-  CHECK(router.chord.state() == ChordMemory::Empty);
-  router.chord.arm();
-  for (uint8_t note : {72, 76, 79}) router.receive(keys, {0x90, note, 103}, send, 12);
-  expect(0x90, {72, 76, 79});
-  for (uint8_t note : {76, 79}) router.receive(keys, {0x80, note, 0}, send);
-  CHECK(router.chord.state() == ChordMemory::Recording);
-  router.receive(keys, {0x80, 72, 0}, send);
-  expect(0x80, {76, 79, 72});
-  CHECK(router.chord.state() == ChordMemory::On);
-  CHECK((router.chord.saved().notes == std::array<uint8_t, 6>{60, 64, 67, 0, 0, 0}));
+  // Shape editing, the control and the packed state.
+  ChordMemory shape;
+  CHECK(shape.state() == ChordMemory::Empty);
+  shape.tap();
+  CHECK(shape.state() == ChordMemory::Learning); // An empty chord cannot be switched on.
+  shape.tap();
+  CHECK(shape.state() == ChordMemory::Empty);
+  for (int note : {72, 64, 67, 64}) shape.add(note);
+  CHECK(shape.count == 3 && chordNames(shape, true) == "E4 G4 C5" && chordNames(shape, false) == "E G C");
+  shape.tap();
+  CHECK(shape.state() == ChordMemory::On);
+  shape.learning = true;
+  shape.tap();
+  CHECK(shape.state() == ChordMemory::On); // Cancelling restores the previous state.
+  CHECK(ChordMemory::unpack(shape.pack()).pack() == shape.pack() && ChordMemory::unpack(shape.pack()).sameShape(shape));
+  shape.tap();
+  CHECK(shape.state() == ChordMemory::Off && shape.valid());
+  auto broken = shape;
+  broken.notes[1] = broken.notes[0];
+  CHECK(!broken.valid());
 
-  play(60, 91);
-  expect(0x91, {60, 64, 67});
-  play(64, 98, keys);
-  expect(0x91, {64, 68, 71});
-  router.receive(midiInput, {0xa1, 60, 83}, send);
-  expect(0xa1, {60, 64, 67});
-  router.chord.setEnabled(false);
-  play(60, 0);
-  expect(0x81, {60, 67});
-  play(64, 0, keys);
-  expect(0x81, {64, 68, 71});
-  play(60, 98);
-  expect(0x91, {60});
-  play(60, 0);
-  expect(0x81, {60});
+  // Learning joins pitches until every key is up, and plays them as single notes.
+  auto voice = fresh({60, 64});
+  on(voice, 50); // Down before learning, so neither its pitch nor its release counts.
+  auto arm = voice.chordMemory();
+  arm.learning = true;
+  voice.setChord(arm);
+  on(voice, 64);
+  on(voice, 72, 3);
+  off(voice, 64);
+  off(voice, 50);
+  on(voice, 67);
+  CHECK((soundingKeys(voice) == Keys{67, 72}));
+  off(voice, 72, 3);
+  CHECK(voice.chordMemory().learning);
+  off(voice, 67);
+  CHECK(voice.chordMemory().state() == ChordMemory::On && chordNames(voice.chordMemory(), true) == "E4 G4 C5");
+  advance(voice, rate / 5);
+  on(voice, 60);
+  CHECK((soundingKeys(voice) == Keys{64, 67, 72})); // C4 recalls the inversion exactly.
+  off(voice, 60);
+  on(voice, 62);
+  CHECK((soundingKeys(voice) == Keys{66, 69, 74}));
+  off(voice, 62);
+  CHECK(soundingKeys(voice).empty());
 
-  router.chord.setEnabled(true);
-  play(124, 90);
-  expect(0x91, {124}); // Out-of-range voices are omitted.
-  router.receive(midiInput, {0xb1, 64, 127}, send);
-  play(124, 0);
-  CHECK(events.empty());
-  router.disconnect(midiInput, send);
-  expect(0x81, {124});
-  router.connect(midiInput);
+  // Six distinct pitches at most. Cancelling, panic and reset keep the stored chord.
+  arm.learning = true;
+  voice.setChord(arm);
+  for (int key : {80, 78, 76, 74, 72, 70, 50, 52}) on(voice, key);
+  for (int key : {80, 78, 76, 74, 72, 70, 50, 52}) off(voice, key);
+  CHECK((voice.chordMemory().notes == std::array<uint8_t, 6>{70, 72, 74, 76, 78, 80}));
+  arm = voice.chordMemory();
+  arm.learning = true;
+  voice.setChord(arm);
+  on(voice, 61);
+  cc(voice, 123, 0);
+  off(voice, 61);
+  CHECK(voice.chordMemory().learning && voice.chordMemory().sameShape(arm));
+  on(voice, 61);
+  arm.learning = false;
+  voice.setChord(arm);
+  off(voice, 61);
+  CHECK(voice.chordMemory().state() == ChordMemory::On && voice.chordMemory().sameShape(arm));
+  voice.reset(rate);
+  CHECK(voice.chordMemory().state() == ChordMemory::On && voice.chordMemory().sameShape(arm));
 
-  router.chord.arm();
-  router.receive(midiInput, {0xb1, 64, 127}, send);
-  play(55, 100);
-  play(58, 100);
-  expect(0x91, {55, 58});
-  play(55, 0);
-  play(58, 0);
-  CHECK(events.empty() && router.chord.state() == ChordMemory::On);
-  CHECK(router.chord.saved().count == 2);
-  router.receive(midiInput, {0xb1, 64, 0}, send);
-  expect(0x81, {55, 58});
-  // Middle C recalls the original pitches, even with an inversion below C4.
-  play(60, 100);
-  expect(0x91, {55, 58});
-  play(60, 0);
-  expect(0x81, {55, 58});
+  // A six-note chord replaces the previous one, and the stolen trigger's release does nothing.
+  voice = fresh({60, 62, 64, 66, 68, 70});
+  on(voice, 60);
+  CHECK((soundingKeys(voice) == Keys{60, 62, 64, 66, 68, 70}));
+  on(voice, 61);
+  CHECK((soundingKeys(voice) == Keys{61, 63, 65, 67, 69, 71}));
+  off(voice, 60);
+  CHECK((soundingKeys(voice) == Keys{61, 63, 65, 67, 69, 71}));
+  on(voice, 63); // Overlaps by five pitches.
+  off(voice, 61);
+  CHECK((soundingKeys(voice) == Keys{63, 65, 67, 69, 71, 73}));
+  off(voice, 63);
+  CHECK(soundingKeys(voice).empty());
 
-  const auto previous = router.chord.saved();
-  router.chord.arm();
-  play(78, 100);
-  expect(0x91, {78});
-  router.disconnect(midiInput, send);
-  expect(0x81, {78});
-  CHECK(router.chord.state() == ChordMemory::On && router.chord.saved() == previous);
+  // Three-note chords overlap twice before the oldest is replaced.
+  voice = fresh({60, 61, 62});
+  on(voice, 60);
+  on(voice, 65);
+  CHECK((soundingKeys(voice) == Keys{60, 61, 62, 65, 66, 67}));
+  on(voice, 70);
+  CHECK((soundingKeys(voice) == Keys{65, 66, 67, 70, 71, 72}));
+  off(voice, 60);
+  off(voice, 70);
+  CHECK((soundingKeys(voice) == Keys{65, 66, 67}));
 
-  ChordMemory restored;
-  CHECK(restored.restore(previous) && restored.state() == ChordMemory::Off);
-  CHECK(!restored.restore({{60, 60}, 2}));
+  // Older chord voices go before a plain key held since before Chord Memory was on.
+  voice = fresh({60, 61, 62});
+  voice.setChord(chordOf({60, 61, 62}, false));
+  on(voice, 45);
+  voice.setChord(chordOf({60, 61, 62}));
+  CHECK((soundingKeys(voice) == Keys{45})); // Turning on does not expand a held key.
+  on(voice, 60);
+  on(voice, 65);
+  CHECK((soundingKeys(voice) == Keys{45, 61, 62, 65, 66, 67}));
+
+  // A shared pitch sounds until both triggers release it.
+  voice = fresh({60, 64});
+  on(voice, 60);
+  on(voice, 64);
+  CHECK((soundingKeys(voice) == Keys{60, 64, 68}));
+  off(voice, 60);
+  CHECK((soundingKeys(voice) == Keys{64, 68}));
+  off(voice, 64);
+  CHECK(soundingKeys(voice).empty());
+
+  // Turning off mid-hold leaves the chord under its trigger. New keys play normally.
+  on(voice, 60);
+  voice.setChord(chordOf({60, 64}, false));
+  on(voice, 70);
+  CHECK((soundingKeys(voice) == Keys{60, 64, 70}));
+  off(voice, 60);
+  CHECK((soundingKeys(voice) == Keys{70}));
+  off(voice, 70);
+  voice.setChord(chordOf({60, 64}));
+
+  // Sustain, all-notes-off and all-sound-off leave nothing stuck.
+  cc(voice, 64, 127);
+  on(voice, 60);
+  off(voice, 60);
+  CHECK((soundingKeys(voice) == Keys{60, 64}));
+  cc(voice, 64, 0);
+  CHECK(soundingKeys(voice).empty());
+  for (int message : {123, 120}) {
+    on(voice, 60);
+    on(voice, 64);
+    cc(voice, message, 0);
+    CHECK(soundingKeys(voice).empty());
+    off(voice, 60);
+    on(voice, 60);
+    off(voice, 60);
+    CHECK(soundingKeys(voice).empty());
+  }
+
+  // Pitches outside MIDI are dropped, not folded.
+  voice = fresh({60, 72});
+  on(voice, 120);
+  CHECK((soundingKeys(voice, 0, 127) == Keys{120}));
+  off(voice, 120);
+  voice = fresh({48, 60});
+  on(voice, 5);
+  off(voice, 5);
+  CHECK(soundingKeys(voice, 0, 127).empty());
+
+  // Velocity and polyphonic aftertouch reach every note of the trigger.
+  auto pressed = fresh({60, 64});
+  auto soft = pressed;
+  on(pressed, 60);
+  CHECK(soft.midi(0, 0x90, 60, 64));
+  auto loud = pressed;
+  advance(soft, rate / 5);
+  advance(loud, rate / 5);
+  const auto quiet = capture(soft, rate / 2), full = capture(loud, rate / 2);
+  for (int key : {60, 64}) {
+    const double hz = 440 * std::exp2((key - 69) / 12.0);
+    CHECK(std::abs(tonePower(quiet, rate, hz) / tonePower(full, rate, hz) - .254) < .02);
+  }
+  pressed.setParameter(dcoAftertouch, 127);
+  CHECK(pressed.midi(0, 0xa0, 60, 127));
+  CHECK((soundingKeys(pressed) == Keys{62, 66})); // Full depth is two semitones.
+
+  // A one-note chord is monophonic: the last trigger wins and older releases do nothing.
+  voice = fresh({60});
+  on(voice, 60);
+  on(voice, 65);
+  CHECK((soundingKeys(voice) == Keys{65}));
+  off(voice, 60);
+  CHECK((soundingKeys(voice) == Keys{65}));
+  off(voice, 65);
+  CHECK(soundingKeys(voice).empty());
+
+  // Portamento pairs voices by chord position, whichever slots they use.
+  voice = fresh({60, 67});
+  voice.setParameter(portamento, 1);
+  voice.setParameter(glide, 127);
+  on(voice, 60);
+  CHECK((soundingKeys(voice) == Keys{60, 67})); // The first chord has nowhere to glide from.
+  advance(voice, rate / 5);
+  off(voice, 60);
+  on(voice, 72);
+  auto middle = voice;
+  advance(middle, 2 * rate - rate / 100); // Halfway through a four-second glide.
+  auto window = capture(middle, rate / 50);
+  const auto near = [&](int key) { return tonePower(window, rate, 440 * std::exp2((key - 69) / 12.0)); };
+  CHECK(near(66) > 10 * near(60) && near(73) > 10 * near(79));
+  advance(voice, 4 * rate);
+  CHECK((soundingKeys(voice) == Keys{72, 79}));
 }
 
 void playMonitorTest() {

@@ -1,6 +1,8 @@
 #pragma once
+#include "ChordMemory.h"
 #include "Envelope.h"
 #include "SignalPath.h"
+#include <bitset>
 
 namespace juno {
 class Voice {
@@ -16,6 +18,9 @@ public:
     programChange = -1;
     return next;
   }
+  // Chord Memory survives resets. Learning ends inside the voice when every key is up.
+  void setChord(const ChordMemory& next) noexcept;
+  const ChordMemory& chordMemory() const noexcept { return chord; }
   double tick() noexcept;
   StereoSample tickStereo() noexcept;
   using Cursors = std::array<Envelope::Cursor, 6>;
@@ -26,10 +31,12 @@ public:
     return result;
   }
 private:
+  using KeySet = std::bitset<128>;
   struct Event { int frame, status, key, velocity; };
   struct Note {
     int channel = 0, key = -1;
-    bool held = false, sustained = false;
+    bool held = false, sustained = false, expanded = false;
+    KeySet owners; // Trigger keys still holding this pitch.
     uint64_t age = 0;
     double phase = 0, step = 0, gain = 0, velocity = 0;
     double output = 0, tail = 0, oscillatorLow = 0;
@@ -49,6 +56,9 @@ private:
   size_t first = 0, count = 0;
   std::array<Note, 6> notes{};
   std::array<Channel, 16> channels{};
+  ChordMemory chord, captured;
+  std::array<KeySet, 16> capturedKeys{};
+  std::array<int, 16> chordRoots{}; // Previous chord trigger, or -1. Sets glide origins.
   uint64_t age = 0;
   uint32_t noiseState = 1;
   int cursor = 0, programChange = -1;
@@ -66,7 +76,12 @@ private:
   double filterKeyRange = 0, filterPressureRange = 0, ampPressureRange = 0;
   double baseCutoff = 0, ampLevel = 0;
   void apply(Event event) noexcept;
-  void noteOn(int channel, int key, int velocity) noexcept;
+  struct Expansion { KeySet pitches; double glideFrom; bool mono; };
+  void noteOn(int channel, int key, int velocity, int trigger, const Expansion* expansion) noexcept;
+  void playKey(int channel, int key, int velocity) noexcept;
+  void releaseKey(int channel, int key) noexcept;
+  void captureKey(int channel, int key, bool down) noexcept;
+  void restartCapture() noexcept;
   void updatePitch(Note& note) noexcept;
   void updateSettings() noexcept;
   void panic() noexcept;

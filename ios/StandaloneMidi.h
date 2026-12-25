@@ -1,28 +1,33 @@
 #pragma once
 
-#include "ChordMemory.h"
 #include <array>
 #include <bitset>
 #include <cstdint>
 #include <unordered_map>
 
 namespace juno {
+struct MidiMessage {
+  uint8_t status, first, second;
+
+  int size() const noexcept {
+    const int type = status & 0xf0;
+    return type == 0xc0 || type == 0xd0 ? 2 : 3;
+  }
+};
+
 // The standalone host owns each input source's keys and pedal. The Audio Unit
 // sees an ordinary MIDI stream and remains unaware of device connections.
 class StandaloneMidi {
 public:
   using Source = uintptr_t;
 
-  ChordMemory chord;
-
   void connect(Source source) { sources.try_emplace(source); }
   bool connected(Source source) const { return sources.count(source) != 0; }
 
   template<class Send>
-  void receive(Source source, MidiMessage message, const Send& output, int octaveShift = 0) {
+  void receive(Source source, MidiMessage message, const Send& send) {
     auto found = sources.find(source);
     if (found == sources.end() || message.first >= 128 || message.second >= 128) return;
-    const auto send = [&](MidiMessage bytes) { chord.route(bytes, output); };
     const int index = message.status & 15;
     auto& channel = found->second[index];
     const auto key = message.first;
@@ -71,15 +76,12 @@ public:
         }
         break;
     }
-    chord.observe(source, message, octaveShift);
   }
 
   template<class Send>
-  void disconnect(Source source, const Send& output) {
+  void disconnect(Source source, const Send& send) {
     auto found = sources.find(source);
     if (found == sources.end()) return;
-    chord.cancelSource(source);
-    const auto send = [&](MidiMessage bytes) { chord.route(bytes, output); };
     for (int index = 0; index < 16; ++index) {
       auto& channel = found->second[index];
       channel.held.reset();
@@ -96,7 +98,6 @@ public:
 
   template<class Send>
   void panic(const Send& send) {
-    chord.panic();
     owners = {};
     for (auto& source : sources) source.second = {};
     for (int channel = 0; channel < 16; ++channel) {

@@ -6,6 +6,7 @@
 #include "IControls.h"
 
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -532,6 +533,7 @@ public:
 private:
   std::unordered_map<ITouchID, int> touches;
   std::array<bool, 128> hostNotes{}, latched{};
+  std::array<int, 128> sounding{};
   int octaves = 2, octave = 0;
   bool hold = false;
 
@@ -560,11 +562,16 @@ private:
     return std::any_of(touches.begin(), touches.end(), [note](const auto& touch) { return touch.second == note; });
   }
 
+  bool Learning() { return static_cast<AlphaJuno*>(GetDelegate())->CurrentChord().learning; }
+
   void Send(int note, int velocity) {
-    if (PlayStandaloneKey(Transpose(note), velocity, 12 * octave, false)) return;
+    // Learning plays and records pitches without the octave buttons, so C4 stays C4.
+    if (velocity) sounding[note] = Learning() ? note : Transpose(note);
+    const int pitch = sounding[note];
+    if (PlayStandaloneKey(pitch, velocity, false)) return;
     IMidiMsg message;
-    if (velocity) message.MakeNoteOnMsg(Transpose(note), velocity, 0);
-    else message.MakeNoteOffMsg(Transpose(note), 0);
+    if (velocity) message.MakeNoteOnMsg(pitch, velocity, 0);
+    else message.MakeNoteOffMsg(pitch, 0);
     GetDelegate()->SendMidiMsgFromUI(message);
   }
 
@@ -589,7 +596,7 @@ private:
     Release(touch);
     if (key < 0) return;
     if (!Held(key)) {
-      if (hold && StandaloneChordState() != juno::ChordMemory::Recording) {
+      if (hold && !Learning()) {
         latched[key] = !latched[key];
         Send(key, latched[key] ? 103 : 0);
       } else if (!latched[key]) Send(key, 103);
@@ -1213,6 +1220,67 @@ private:
   float titleSize = 34.f;
 };
 
+// Tap toggles Chord Memory or cancels learning. Press and hold learns a new chord.
+class ChordButton final : public IControl {
+public:
+  using Clock = std::chrono::steady_clock;
+
+  ChordButton(std::function<void()> tap, std::function<void()> hold)
+  : IControl(IRECT()), onTap(std::move(tap)), onHold(std::move(hold)) {
+    SetAccessibleRole(EAccessibleRole::Button);
+  }
+
+  void OnMouseDown(float, float, const IMouseMod&) override {
+    pressed = true;
+    pressedAt = Clock::now();
+  }
+
+  void OnMouseUp(float x, float y, const IMouseMod&) override {
+    if (pressed && mRECT.Contains(x, y)) onTap();
+    pressed = false;
+  }
+
+  void OnTouchCancelled(float, float, const IMouseMod&) override { pressed = false; }
+
+  // Called on display ticks. While learning, any press remains a tap that cancels.
+  void Tick() {
+    if (!pressed || chord.learning || Clock::now() - pressedAt < std::chrono::milliseconds(500)) return;
+    pressed = false;
+    onHold();
+  }
+
+  void SetChord(const juno::ChordMemory& next) {
+    chord = next;
+    names = juno::chordNames(chord, false);
+    constexpr const char* states[]{"empty, tap to learn", "off", "on", "learning, tap to cancel"};
+    auto label = std::string("Chord Memory ") + states[chord.state()];
+    if (chord.count) label += ", " + juno::chordNames(chord, true);
+    SetAccessibleLabel(label.c_str());
+    SetDirty(false);
+  }
+
+  void Draw(IGraphics& g) override {
+    const bool named = chord.count && !chord.learning;
+    const char* label = chord.learning ? "Learning" : chord.state() == juno::ChordMemory::On ? "●  Chord" : "○  Chord";
+    g.DrawText(IText(12.f, chord.learning ? accent : ink, "Inter-Bold"), label,
+               named ? mRECT.GetReducedFromBottom(13) : mRECT);
+    if (!named) return;
+    const auto row = mRECT.GetFromBottom(15).GetHPadded(-2);
+    IText text(10.f, quiet, "DM-Mono");
+    auto measured = row;
+    const float width = g.MeasureText(text, names.c_str(), measured);
+    if (width > row.W()) text = text.WithSize(10.f * row.W() / width);
+    g.DrawText(text, names.c_str(), row);
+  }
+
+private:
+  std::function<void()> onTap, onHold;
+  juno::ChordMemory chord;
+  std::string names;
+  Clock::time_point pressedAt{};
+  bool pressed = false;
+};
+
 class Editor final : public IControl {
 public:
   explicit Editor(IGraphics& graphics)
@@ -1232,20 +1300,14 @@ public:
     octaveDown->SetAccessibleLabel("Octave down");
     octaveUp->SetAccessibleLabel("Octave up");
     holdButton = Add(new IVButtonControl(IRECT(), [this](IControl*) {
-      if (StandaloneChordState() == juno::ChordMemory::Recording) return;
+      if (Plugin().CurrentChord().learning) return;
       keys->SetHold(!keys->IsHold());
       UpdateKeyboardLabels();
     }, "○  Hold", trim.WithLabelText(IText(12.f, ink, "Inter-Bold"))));
     holdButton->SetAccessibleLabel("Hold off");
-    if (IsStandaloneApp()) {
-      chordButton = Add(new IVButtonControl(IRECT(), [this](IControl*) {
-        OpenStandaloneChordMemory(&ui);
-        keys->SetHold(false);
-        UpdateKeyboardLabels();
-        UpdateChordLabel();
-      }, "○  Chord", trim.WithLabelText(IText(12.f, ink, "Inter-Bold"))));
-      UpdateChordLabel();
-    }
+    chordButton = Add(new ChordButton([this] { Plugin().TapChord(); ChordEdited(); },
+                                      [this] { Plugin().LearnChord(); ChordEdited(); }));
+    chordButton->SetChord(Plugin().CurrentChord());
     graphSize = Add(new GraphSizeButton([this](IControl*) {
       graphExpanded = !graphExpanded;
       if (graphExpanded) keys->ReleaseTouches();
@@ -1315,6 +1377,7 @@ public:
     ui.SetDisplayTickFunc([this] {
       auto& monitor = static_cast<AlphaJuno*>(GetDelegate())->monitor;
       ++ticks;
+      chordButton->Tick();
       // Check the title even when OSC and AMP/FX have no live monitor.
       if (ticks % 12 == 0) OnGUIIdle();
       if (!portrait && TickSoftFocusMonitor(&ui, ticks)) return;
@@ -1334,7 +1397,7 @@ public:
   }
 
   void OnGUIIdle() override {
-    UpdateChordLabel();
+    UpdateChord();
     const auto preset = static_cast<AlphaJuno*>(GetDelegate())->CurrentPresetSession();
     presetName->SetName(preset.name);
     const auto code = preset.id == presetCodeId ? presetCode :
@@ -1386,7 +1449,7 @@ public:
            envelope, filter, chorus, octaveTitle, octaveDown, octaveUp, octaveValue, holdButton,
            graphSize, monitorTabs}) item->Hide(true);
     if (settingsButton) settingsButton->Hide(true);
-    if (chordButton) chordButton->Hide(true);
+    chordButton->Hide(true);
     envelope->EnableEditing(portrait);
     filter->EnableEditing(portrait);
     if (!portrait) graphExpanded = false;
@@ -1499,17 +1562,22 @@ private:
     UpdateKeyboardLabels();
   }
 
-  void UpdateChordLabel() {
-    if (!chordButton) return;
-    const auto state = StandaloneChordState();
-    if (state == shownChord) return;
-    shownChord = state;
-    const bool recording = state == juno::ChordMemory::Recording;
-    const bool enabled = state == juno::ChordMemory::On;
-    chordButton->SetLabelStr(recording ? "Recording" : enabled ? "●  Chord" : "○  Chord");
-    chordButton->SetAccessibleLabel(recording ? "Recording chord, tap to cancel" :
-                                   enabled ? "Chord Memory on" : "Chord Memory off");
-    holdButton->SetDisabled(recording);
+  AlphaJuno& Plugin() { return *static_cast<AlphaJuno*>(GetDelegate()); }
+
+  void ChordEdited() {
+    if (Plugin().CurrentChord().learning) {
+      keys->SetHold(false);
+      UpdateKeyboardLabels();
+    }
+    UpdateChord();
+  }
+
+  void UpdateChord() {
+    const auto chord = Plugin().CurrentChord();
+    if (chord.pack() == shownChord) return;
+    shownChord = chord.pack();
+    chordButton->SetChord(chord);
+    holdButton->SetDisabled(chord.learning);
   }
 
   void UpdateKeyboardLabels() {
@@ -1683,13 +1751,13 @@ private:
       Position(*keys, keyBounds);
       const auto octaveRow = canvas.GetReducedFromBottom(height + 7).GetFromBottom(38);
       rules[1] = IRECT(canvas.L, octaveRow.T - 4, canvas.R, octaveRow.T - 4);
-      const float spacing = chordButton ? std::min(1.f, (octaveRow.W() - 158) / 178) : 1.f;
+      const float spacing = std::min(1.f, (octaveRow.W() - 158) / 178);
       Position(*octaveTitle, octaveRow.GetFromLeft(60 * spacing));
       Position(*octaveDown, octaveRow.GetReducedFromLeft(60 * spacing).GetFromLeft(40 * spacing));
       Position(*octaveValue, octaveRow.GetReducedFromLeft(100 * spacing).GetFromLeft(38 * spacing));
       Position(*octaveUp, octaveRow.GetReducedFromLeft(138 * spacing).GetFromLeft(40 * spacing));
-      Position(*holdButton, octaveRow.GetFromRight(chordButton ? 70 : 80));
-      if (chordButton) Position(*chordButton, octaveRow.GetReducedFromRight(70).GetFromRight(88));
+      Position(*holdButton, octaveRow.GetFromRight(70));
+      Position(*chordButton, octaveRow.GetReducedFromRight(70).GetFromRight(88));
       body.B = octaveRow.T - 11;
     } else {
       keys->ReleaseAll();
@@ -1849,8 +1917,8 @@ private:
   IVButtonControl* octaveDown = nullptr;
   IVButtonControl* octaveUp = nullptr;
   IVButtonControl* holdButton = nullptr;
-  IVButtonControl* chordButton = nullptr;
-  int shownChord = -1;
+  ChordButton* chordButton = nullptr;
+  uint64_t shownChord = 0;
   GraphSizeButton* graphSize = nullptr;
   bool graphExpanded = false;
   PageTabs* monitorTabs = nullptr;

@@ -68,9 +68,11 @@ MIDI Program Change follows the JU-1/JU-2 split. Wire values 0–63 address Memo
 
 ## Chord Memory
 
-Tap **Chord** beside the standalone keyboard controls, then choose **Record Chord**. Play up to six notes together on the touch keyboard or one MIDI channel and release them to save. The app keeps the largest voicing held at once. The button shows **Recording** while armed, and tapping it cancels capture. Hold is disabled while recording.
+Chord Memory works in the standalone app and the AUv3. Press and hold **Chord** beside the keyboard controls, play a chord on the touch keyboard or a MIDI controller, and release every key. The first six different pitches are stored, in any order and from any channel, and Chord Memory turns on. The control shows **Learning** (**Learn** in landscape) meanwhile, and tapping it cancels and keeps the previous chord. Tapping with no stored chord also starts learning. Hold is off while learning, and the octave buttons are ignored so middle C is always C4.
 
-Recording turns Chord Memory on. Play **C4** to hear the original pitches or another key to transpose the voicing. The keyboard octave buttons affect playback while recording uses the original key positions. **Chord → Turn Off** returns to single notes. The app remembers one chord across presets and launches, and starts with Chord Memory off. [Roland Alpha Juno-2 owner's manual](https://cdn.roland.com/assets/media/pdf/JUNO-2_OM.pdf#page=9)
+Tap **Chord** to turn it on or off. The stored notes appear under the label. Play **C4** to hear the original pitches or another key to transpose them. Pitches outside the MIDI range are left out. Chord notes share the six voices, so a new six-note chord replaces the last one and three-note chords can overlap twice. A one-note chord plays monophonically. With portamento on, each note glides from the note in the same position of the previous chord.
+
+There is one chord per instance, separate from presets. An AUv3 host saves the chord and its on/off setting with the session. The standalone app remembers both between launches. Sessions saved before Chord Memory open with no chord. Older builds cannot open sessions saved by this one. In the standalone app, a sustain pedal held during learning keeps its keys down until the pedal lifts. [Roland Alpha Juno-2 owner's manual](https://cdn.roland.com/assets/media/pdf/JUNO-2_OM.pdf#page=9)
 
 ## Standalone MIDI settings
 

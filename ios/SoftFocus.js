@@ -10,7 +10,8 @@ const presetMessage = (preset, data = {}) => IPlugSendMsg({preset, ...data})
 let session = {id: factory[0].id, name: factory[0].name, baseline: [...original, ...factory[0].mods]}
 let library = {user: [], banks: [], favorites: [], recent: []}
 let standaloneAvailable = false
-let chordState = 0
+let chordAvailable = false, chordState = 0, chordNotes = []
+const chordHoldTime = 500
 let compact = false, auditionTimer = null, dialogAction = ''
 const byId = id => document.getElementById(id)
 const wideList = byId('wide-list'), wideCollections = byId('wide-collections')
@@ -747,8 +748,8 @@ function note(key, on) {
  if (on === sounding.has(key)) return
  if (on) sounding.add(key)
  else sounding.delete(key)
- // Carry the keyboard octave so capture stores the untransposed voicing.
- send(5, midiNote(key), on ? 103 + (standaloneAvailable ? (octave + 4) * 128 : 0) : 0)
+ // Carry the keyboard octave so learning can record the untransposed voicing.
+ send(5, midiNote(key), on ? 103 + (octave + 4) * 128 : 0)
  keysDown = new Set(sounding)
  paint()
 }
@@ -780,14 +781,6 @@ function setFader(hit, x, y) {
 function operate(hit) {
  for (const [pointer, gesture] of gestures)
   if (gesture.handle || envelopeTimes[gesture.id]) finishGesture(pointer)
- if (hit.action === 'chord') {
-  if (chordState === 3) send(9)
-  releaseKeys()
-  held = false
-  if (chordState !== 3) send(9)
-  paint()
-  return
- }
  if (hit.action === 'settings') {
   releaseAll()
   send(7)
@@ -848,6 +841,15 @@ surface.addEventListener('pointerdown', event => {
   gestures.set(event.pointerId, {hit, id})
   send(1, id)
   setFader(hit, x, y)
+ } else if (hit?.action === 'chord') {
+  surface.setPointerCapture(event.pointerId)
+  const press = {chord:true}
+  // While learning, any press remains a tap that cancels.
+  if (chordState !== 3) press.timer = setTimeout(() => {
+   press.learned = true
+   send(9, 1)
+  }, chordHoldTime)
+  gestures.set(event.pointerId, press)
  } else if (hit) operate(hit)
  else if (!graphExpanded) {
   const key = noteAt(x, y)
@@ -867,21 +869,28 @@ surface.addEventListener('pointermove', event => {
  const [x, y] = point(event)
  if (gesture.handle) dragGraph(gesture, x, y)
  else if (gesture.hit) setFader(gesture.hit, x, y)
- else moveKey(event.pointerId, noteAt(x, y))
+ else if ('key' in gesture) moveKey(event.pointerId, noteAt(x, y))
 })
 
 function finishGesture(pointer) {
  const gesture = gestures.get(pointer)
  if (!gesture) return
  gestures.delete(pointer)
- if (gesture.handle) for (const id of gesture.handle.ids) send(3, id)
+ if (gesture.chord) clearTimeout(gesture.timer)
+ else if (gesture.handle) for (const id of gesture.handle.ids) send(3, id)
  else if (gesture.hit) send(3, gesture.id)
  else if (gesture.key >= 0 && !held && ![...gestures.values()].some(g => g.key === gesture.key))
   note(gesture.key, false)
  if (envelopeTimes[timeGestureId(gesture)]) paint()
 }
 
-for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
+surface.addEventListener('pointerup', event => {
+ const gesture = gestures.get(event.pointerId)
+ const tapped = gesture?.chord && !gesture.learned && findHit(...point(event))?.action === 'chord'
+ finishGesture(event.pointerId)
+ if (tapped) send(9)
+})
+for (const event of ['pointercancel', 'lostpointercapture'])
  surface.addEventListener(event, e => finishGesture(e.pointerId))
 
 function releaseAll() {
@@ -937,8 +946,10 @@ window.softFocusSession = data => {
  refreshLibrary()
  paint()
 }
-window.softFocusChord = ([state]) => {
+window.softFocusChord = ([state, notes = []]) => {
+ chordAvailable = true
  chordState = state
+ chordNotes = notes
  if (state === 3 && held) {
   releaseKeys()
   held = false
