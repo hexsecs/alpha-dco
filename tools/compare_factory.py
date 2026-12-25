@@ -37,6 +37,14 @@ def measures(audio):
     def power(signal):
         return max(float(np.mean(signal**2)), 1e-12)
 
+    def audible_power(signal):
+        # Leave out TAL-Pha's DC drift, which settles at about 2 Hz after a note.
+        window = np.hanning(len(signal))
+        energy = np.abs(np.fft.rfft(signal * window[:, None], axis=0))**2
+        band = np.fft.rfftfreq(len(signal), 1 / RATE) >= 20
+        scale = 2 / (len(signal) * np.sum(window**2))
+        return max(float(np.mean(np.sum(energy[band], axis=0)) * scale), 1e-12)
+
     held = audio[round(2.45 * RATE):round(3.15 * RATE)]
     released = audio[round(3.35 * RATE):round(3.70 * RATE)]
     spectrum = np.abs(np.fft.rfft(held * np.hanning(len(held))[:, None], axis=0)).sum(axis=1)
@@ -45,7 +53,7 @@ def measures(audio):
     mid = (held[:, 0] + held[:, 1]) / 2
     side = (held[:, 0] - held[:, 1]) / 2
     return (10 * np.log10(power(held)), centroid,
-            10 * np.log10(power(released) / power(held)),
+            10 * np.log10(audible_power(released) / audible_power(held)),
             10 * np.log10(power(side) / power(mid)), float(np.max(np.abs(audio))))
 
 

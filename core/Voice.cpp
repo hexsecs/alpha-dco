@@ -387,7 +387,8 @@ StereoSample Voice::tickStereo() noexcept {
     mixed += note.output + note.tail;
     note.tail *= tailDecay;
   }
-  constexpr double mixGain = .35 / 6;
+  // Match TAL-Pha's factory tone levels on average. See docs/factory-reference.md.
+  constexpr double mixGain = .18;
   const auto stereo = stereoChorus.tick(mixGain * mixed, patch.get(chorus) != 0);
   // Leave ordinary levels untouched and cap extreme peaks smoothly after the chorus.
   const auto bound = [](double value) {
