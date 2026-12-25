@@ -231,8 +231,6 @@ void polyphonyTest() {
   for (int i = 0; i < 6; ++i) CHECK(voice.midi(0, 0x90, keys[i], 127));
   advance(voice, rate / 10);
   auto chord = capture(voice, rate / 2);
-  // Six plain saws at full level stay below the output limiter.
-  for (double sample : chord) CHECK(std::abs(sample) < .75);
   for (int i = 0; i < 6; ++i) CHECK(tonePower(chord, rate, hz(keys[i])) > 0.00005);
 
   CHECK(voice.midi(0, 0x91, keys[6], 127));
@@ -547,18 +545,38 @@ void modulationTest() {
   advance(loud, rate / 10);
   const double quietPower = totalPower(capture(quiet, rate / 10));
   const double loudPower = totalPower(capture(loud, rate / 10));
-  CHECK(std::abs(quietPower / loudPower - std::pow(64.0 / 127, 2)) < 1e-9);
+  CHECK(std::abs(quietPower / loudPower - std::pow(.1 + .9 * 64 / 127, 2)) < 1e-9);
 }
 
 void outputLevelTest() {
-  // The factory tone calibration puts a dry C4 saw at -25.8 dBFS RMS.
+  // TAL-Pha 1.4.3 levels for a dry C4 saw at 48 kHz.
   constexpr int rate = 48000;
-  Voice voice;
-  isolate(voice, rate, sawWave, 1);
-  voice.setParameter(hpf, 1);
-  CHECK(voice.midi(0, 0x90, 60, 127));
-  advance(voice, rate / 4);
-  CHECK(std::abs(10 * std::log10(totalPower(capture(voice, rate / 2))) + 25.8) < .3);
+  const auto level = [](ParameterId id, int value, int envelopeMode, int velocity) {
+    Voice voice;
+    Patch patch;
+    for (auto off : {pulseWave, subLevel, noiseLevel, chorus, resonance, dcoLfoDepth, dcoEnvelopeDepth,
+                     vcfLfoDepth, vcfEnvelopeDepth, vcfKeyFollow, t1, t2, t3, t4}) patch.set(off, 0);
+    for (auto full : {cutoff, vcaLevel, l1, l2, l3}) patch.set(full, 127);
+    patch.set(hpf, 1);
+    patch.set(vcaEnvelopeMode, envelopeMode);
+    patch.set(id, value);
+    voice.setPatch(patch);
+    voice.reset(rate);
+    CHECK(voice.midi(0, 0x90, 60, velocity));
+    advance(voice, rate / 4);
+    return 10 * std::log10(totalPower(capture(voice, rate / 2)));
+  };
+  const auto near = [](double actual, double expected) { return std::abs(actual - expected) < .2; };
+  CHECK(near(level(vcaLevel, 127, 0, 100), -22.86));
+  CHECK(near(level(vcaLevel, 96, 0, 100), -27.41));
+  CHECK(near(level(vcaLevel, 64, 0, 100), -33.58));
+  CHECK(near(level(vcaLevel, 32, 0, 100), -42.01));
+  CHECK(near(level(vcaLevel, 0, 0, 100), -48.88));
+  CHECK(near(level(l3, 64, 0, 100), -28.82));
+  CHECK(near(level(vcaLevel, 127, 2, 100), -24.71));
+  CHECK(near(level(vcaLevel, 127, 2, 64), -28.00));
+  CHECK(near(level(vcaLevel, 127, 2, 1), -42.27));
+  CHECK(near(level(vcaLevel, 64, 2, 64), -38.72));
 }
 
 void filterTest() {
@@ -610,7 +628,6 @@ void filterTest() {
   CHECK(std::abs(resonanceAt(64) - 8.1) < .5);
   CHECK(std::abs(resonanceAt(127) - 13.3) < 1.0);
   CHECK(std::abs(10 * std::log10(fundamental(hpf, 3, 36, 127) / flat) + 21.8) < .5);
-  CHECK(fundamental(vcaLevel, 0, 69, 127) == 0);
 
   for (int sampleRate : {8000, 44100, 48000, 96000, 384000}) {
     Voice voice;
@@ -1040,7 +1057,7 @@ void chordMemoryTest() {
   const auto quiet = capture(soft, rate / 2), full = capture(loud, rate / 2);
   for (int key : {60, 64}) {
     const double hz = 440 * std::exp2((key - 69) / 12.0);
-    CHECK(std::abs(tonePower(quiet, rate, hz) / tonePower(full, rate, hz) - .254) < .02);
+    CHECK(std::abs(tonePower(quiet, rate, hz) / tonePower(full, rate, hz) - .306) < .02);
   }
   pressed.setParameter(dcoAftertouch, 127);
   CHECK(pressed.midi(0, 0xa0, 60, 127));

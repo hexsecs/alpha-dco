@@ -132,7 +132,9 @@ void Voice::updateSettings() noexcept {
   filterEnvRange = 122.5 * patch.get(vcfEnvelopeDepth) / 127.0;
   filterKeyRange = patch.get(vcfKeyFollow) / (12.0 * 127);
   filterPressureRange = 48 * patch.get(vcfAftertouch) / 127.0;
-  ampLevel = patch.get(vcaLevel) / 127.0;
+  // Measured from TAL-Pha 1.4.3. Level 0 stays 26 dB below full level.
+  const double level = patch.get(vcaLevel) / 127.0;
+  ampLevel = .05 + .95 * level * level;
   ampPressureRange = .5 * patch.get(vcaAftertouch) / 127.0;
 }
 
@@ -491,7 +493,7 @@ StereoSample Voice::tickStereo() noexcept {
     const int ampMode = patch.get(vcaEnvelopeMode);
     const bool gateMode = ampMode & 1;
     const double amplitude = gateMode ? double(sounding) : envelope;
-    const double velocity = ampMode & 2 ? note.velocity : 1;
+    const double velocity = ampMode & 2 ? .1 + .9 * note.velocity : 1;
     const double pressure = std::max(note.pressure, channels[note.channel].pressure) / 127.0;
     const double vca = std::min(1.0, ampLevel + ampPressureRange * pressure);
     note.gain += smoothing * (amplitude * velocity * vca - note.gain);
@@ -539,8 +541,8 @@ StereoSample Voice::tickStereo() noexcept {
     mixed += note.output + note.tail;
     note.tail *= tailDecay;
   }
-  // Match TAL-Pha's factory tone levels on average. See docs/factory-reference.md.
-  constexpr double mixGain = .18;
+  // Match TAL-Pha's level for single sources. See docs/factory-reference.md.
+  constexpr double mixGain = .25;
   const auto stereo = stereoChorus.tick(mixGain * mixed, patch.get(chorus) != 0);
   // Leave ordinary levels untouched and cap extreme peaks smoothly after the chorus.
   const auto bound = [](double value) {

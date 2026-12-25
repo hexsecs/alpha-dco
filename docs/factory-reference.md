@@ -45,21 +45,29 @@ The first pass recordings and the isolated TAL-Pha renders were measured again a
 
 **Level.** With VCA level 127 and full envelope levels, Alpha DCO was 12.2 to 13.1 dB quieter than TAL-Pha for the matched saw, pulse, sub and noise renders, and for the plain saw across all four HPF settings and cutoffs from 32 to 127. A dry C4 saw measured −35.6 dBFS against −22.9 dBFS. The offset is a fixed gain. The engine's `mixGain` was 0.35 / 6, which kept six plain saws under 0.35 of full scale.
 
-The factory tones differ by less, 9.8 dB on average, so `mixGain` is now 0.18 (+9.8 dB). Matching the isolated renders exactly would take +12.7 dB and leave PolySynth2 7 dB too loud.
+The factory tones differ by less because their VCA levels and velocity settings vary. Those curves were then measured with TAL-Pha 1.4.3 over CLAP, using the dry C4 saw and changing one control at a time.
 
-| Bank / slot | Tone | Held level before | Held level after | Peak after | TAL-Pha peak |
-| --- | --- | ---: | ---: | ---: | ---: |
-| A / 000 | PolySynth1 | −10.0 dB | −0.2 dB | 0.47 | 0.46 |
-| A / 001 | JazzGuitar | −10.4 dB | −0.6 dB | 0.53 | 0.70 |
-| A / 003 | Low String | −12.3 dB | −2.5 dB | 0.29 | 0.36 |
-| A / 006 | SynthBass1 | −12.5 dB | −2.7 dB | 0.53 | 0.65 |
-| B / 000 | Brass 2 | −9.2 dB | +0.6 dB | 0.53 | 0.61 |
-| B / 001 | Brass 3 | −10.2 dB | −0.4 dB | 0.51 | 0.42 |
-| B / 003 | FatBrass 1 | −7.9 dB | +1.9 dB | 0.54 | 0.42 |
-| B / 006 | PolySynth2 | −5.7 dB | +4.0 dB | 0.58 | 0.32 |
-| | Mean absolute difference | 9.8 dB | 1.6 dB | | |
+| Control | TAL-Pha amplitude, x = value / 127 | Largest fit error | Alpha DCO before |
+| --- | --- | ---: | --- |
+| VCA level | 0.05 + 0.95 x² | 0.001 dB | x, up to 7 dB too loud at 32 |
+| Velocity in dynamics modes | 0.1 + 0.9 x | 0.001 dB | x, 0.8 dB too quiet at 64 |
+| Envelope level (L3) | x | 0.001 dB | x, unchanged |
 
-Levels are Alpha DCO minus TAL-Pha. The after columns are calculated by scaling the first pass Alpha DCO recordings, because the Roland SysEx archive was not available for a new render. The gain is linear below the 0.75 limiter threshold, and every scaled peak is below it. The isolated renders were repeated with the new engine and moved by the expected 9.8 dB.
+The reductions multiply when controls are combined. At VCA level 0, TAL-Pha still plays 26 dB below full level, and Alpha DCO now does the same. The engine uses these curves and `mixGain` is 0.25, which matches the single source level.
+
+| Bank / slot | Tone | First pass | Gain only (0.18) | With measured curves | Peak | TAL-Pha peak |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| A / 000 | PolySynth1 | −10.0 dB | −0.2 dB | −1.3 dB | 0.42 | 0.46 |
+| A / 001 | JazzGuitar | −10.4 dB | −0.6 dB | +1.0 dB | 0.64 | 0.70 |
+| A / 003 | Low String | −12.3 dB | −2.5 dB | −2.5 dB | 0.29 | 0.36 |
+| A / 006 | SynthBass1 | −12.5 dB | −2.7 dB | −0.3 dB | 0.70 | 0.65 |
+| B / 000 | Brass 2 | −9.2 dB | +0.6 dB | +1.1 dB | 0.56 | 0.61 |
+| B / 001 | Brass 3 | −10.2 dB | −0.4 dB | −0.9 dB | 0.48 | 0.42 |
+| B / 003 | FatBrass 1 | −7.9 dB | +1.9 dB | +0.5 dB | 0.46 | 0.42 |
+| B / 006 | PolySynth2 | −5.7 dB | +4.0 dB | +1.5 dB | 0.43 | 0.32 |
+| | Mean absolute difference | 9.8 dB | 1.6 dB | 1.1 dB | | |
+
+Levels are Alpha DCO minus TAL-Pha for the held note. Both later columns are new renders of the decoded Roland tones, compared with the first pass TAL-Pha recordings.
 
 **Release.** SynthBass1, Brass 2, FatBrass 1 and PolySynth2 stop within about 25 ms of note-off in both synths. TAL-Pha then leaves a DC offset that drifts at about 2 Hz, near −65 dBFS in the release window. Above 20 Hz its output is at the PCM16 noise floor, −101 dBFS. Alpha DCO is digitally silent there. The envelope is unchanged, and `compare_factory.py` now measures release above 20 Hz. For these four tones, treat any release level near −100 dBFS as silence.
 
@@ -72,10 +80,10 @@ Levels are Alpha DCO minus TAL-Pha. The after columns are calculated by scaling 
 
 **Remaining differences**
 
-- PolySynth2 is 4.0 dB loud, FatBrass 1 is 1.9 dB loud, and Low String and SynthBass1 are about 2.6 dB quiet. The spread is not a fixed gain. TAL-Pha's VCA level, envelope level and velocity curves were never measured separately and are the first things to check.
+- Low String is 2.5 dB quiet. The other tones are within 1.5 dB on the held note. Other notes in the phrase differ by up to 3.2 dB (Brass 2 at C5).
 - The four audible tails above run 2 to 6.5 dB hotter than TAL-Pha relative to the held note. PolySynth1 is the largest.
-- Isolated sources at VCA level 127 are still about 3 dB quieter than TAL-Pha.
-- Dense patches reach the output limiter sooner. Six notes of a full-level pulse, saw and sub patch with the bass shelf now spend 60% of samples above the 0.75 threshold, up from 2%. For six notes of the default patch it is 0.09%, up from 0%.
+- Aftertouch to VCA level, and velocity to pitch and filter depth, were not measured and are unchanged.
+- Dense patches reach the output limiter sooner. Six notes of a full-level pulse, saw and sub patch with the bass shelf spend 77% of samples above the 0.75 threshold, and one note spends 35%. For six notes of the default patch it is 0.21%.
 - No JU-1 hardware recording exists yet. All of these targets are TAL-Pha.
 
 ## Standalone Audio Unit verification
