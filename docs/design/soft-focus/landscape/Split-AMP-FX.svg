@@ -156,7 +156,7 @@
 <path d="M256.62992125984255 -9 L256.62992125984255 9" fill="none" stroke="#42443f" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round" />
 <path d="M268.62992125984255 -9 L268.62992125984255 9" fill="none" stroke="#42443f" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round" />
 <path d="M271.62992125984255 -9 L271.62992125984255 9" fill="none" stroke="#42443f" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round" />
-<path d="M262.62992125984255 -13 L262.62992125984255 13" fill="none" stroke="#ff6034" stroke-width="2.2" stroke-linecap="butt" stroke-linejoin="round" />
+<path d="M262.62992125984255 -13 L262.62992125984255 13" fill="none" stroke="#fffef8" stroke-width="2.2" stroke-linecap="butt" stroke-linejoin="round" />
 </g>
 <text x="65" y="168" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-size="14" font-weight="700" fill="#242622" text-anchor="start" letter-spacing="-0.35" style="font-variant-numeric:tabular-nums">Aftertouch</text>
 <text x="414" y="169" font-family="DM Mono, Menlo, monospace" font-size="18" font-weight="400" fill="#242622" text-anchor="end" letter-spacing="-0.35" style="font-variant-numeric:tabular-nums">32</text>
@@ -268,7 +268,7 @@
 <path d="M76.39370078740157 -9 L76.39370078740157 9" fill="none" stroke="#42443f" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round" />
 <path d="M88.39370078740157 -9 L88.39370078740157 9" fill="none" stroke="#42443f" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round" />
 <path d="M91.39370078740157 -9 L91.39370078740157 9" fill="none" stroke="#42443f" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round" />
-<path d="M82.39370078740157 -13 L82.39370078740157 13" fill="none" stroke="#ff6034" stroke-width="2.2" stroke-linecap="butt" stroke-linejoin="round" />
+<path d="M82.39370078740157 -13 L82.39370078740157 13" fill="none" stroke="#fffef8" stroke-width="2.2" stroke-linecap="butt" stroke-linejoin="round" />
 </g>
 </g>
 <path d="M437 64 L437 208" fill="none" stroke="#b8bbb3" stroke-width="0.85" stroke-linecap="butt" stroke-linejoin="round" />
@@ -418,7 +418,7 @@
 <path d="M220.58267716535434 -9 L220.58267716535434 9" fill="none" stroke="#42443f" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round" />
 <path d="M232.58267716535434 -9 L232.58267716535434 9" fill="none" stroke="#42443f" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round" />
 <path d="M235.58267716535434 -9 L235.58267716535434 9" fill="none" stroke="#42443f" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round" />
-<path d="M226.58267716535434 -13 L226.58267716535434 13" fill="none" stroke="#ff6034" stroke-width="2.2" stroke-linecap="butt" stroke-linejoin="round" />
+<path d="M226.58267716535434 -13 L226.58267716535434 13" fill="none" stroke="#fffef8" stroke-width="2.2" stroke-linecap="butt" stroke-linejoin="round" />
 </g>
 </g>
 <g id="keyboard-C3-C5">

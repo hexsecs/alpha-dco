@@ -4,7 +4,7 @@
 #include <cmath>
 #if JUNO_VERIFY_STANDALONE_MIDI
 #include <cstdlib>
-extern void VerifyStandaloneMidiOnDevice(AVAudioEngine*);
+extern void VerifyStandaloneMidiOnDevice(AVAudioEngine*, AUAudioUnit*);
 #endif
 
 @implementation IPlugAUPlayer {
@@ -47,7 +47,7 @@ extern void VerifyStandaloneMidiOnDevice(AVAudioEngine*);
       completion();
 #if JUNO_VERIFY_STANDALONE_MIDI
       if (std::getenv("JUNO_VERIFY_MIDI") && self->engine.isRunning)
-        VerifyStandaloneMidiOnDevice(self->engine);
+        VerifyStandaloneMidiOnDevice(self->engine, unit.AUAudioUnit);
 #endif
     });
   }];

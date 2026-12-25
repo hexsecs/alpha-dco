@@ -28,7 +28,8 @@ UITableViewCell* SettingsCell(UITableView* table, NSString* key) {
 }
 
 using namespace juno;
-constexpr ParameterId play[] {brilliance, envelopeTime, modulationRate, modulationDepth};
+constexpr ParameterId play[] {brilliance, envelopeTime, modulationRate, modulationDepth, glide, portamento,
+  modulationSensitivity};
 constexpr ParameterId oscillator[] {dcoRange, bendRange, pulseWave, sawWave, subWave, subLevel, noiseLevel, pulseWidth,
   pwmRate, dcoLfoDepth, dcoEnvelopeMode, dcoEnvelopeDepth, dcoAftertouch, lfoRate, lfoDelay};
 constexpr ParameterId filter[] {cutoff, resonance, hpf, vcfEnvelopeMode, vcfEnvelopeDepth, vcfLfoDepth, vcfKeyFollow, vcfAftertouch};

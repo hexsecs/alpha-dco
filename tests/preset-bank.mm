@@ -12,9 +12,18 @@ int main() {
     auto* root = [[NSURL fileURLWithPath:NSTemporaryDirectory() isDirectory:YES]
       URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
     PresetBank bank(root);
+    const auto factoryA = bank.program("", 65);
+    const auto factoryB = bank.program("", 72);
+    assert(factoryA && factoryA->id == "factory.sub-transit" && factoryA->patch.get(cutoff) == 44);
+    assert(factoryB && factoryB->id == "factory.night-bus" && factoryB->patch.get(cutoff) == 73);
+    assert(!bank.program("", 0) && !bank.program("", 80) && !bank.program("", 128));
     auto* primary = [root URLByAppendingPathComponent:@"bank.json"];
     Patch patch;
-    assert(patch.set(cutoff, 44) && patch.set(brilliance, 12));
+    assert(patch.set(cutoff, 44) && patch.set(brilliance, 12) && patch.set(glide, 61));
+    Patch legacyPatch;
+    assert(ReadPresetValues([PresetValues(patch) subarrayWithRange:NSMakeRange(0, legacyParameterCount)],
+                            legacyPatch));
+    assert(legacyPatch.get(glide) == 0 && legacyPatch.get(cutoff) == 44);
     assert(!bank.edit(@"rename", @"factory.soft-focus", @"Another name", nullptr));
     assert(!bank.edit(@"overwrite", @"factory.soft-focus", nil, &patch));
     assert(!bank.edit(@"delete", @"factory.soft-focus", nil, nullptr));
@@ -23,6 +32,8 @@ int main() {
     auto* result = bank.edit(@"save", nil, @"  Night <Glass>  ", &patch);
     NSString* stableId = result[@"saved"];
     assert([stableId hasPrefix:@"user."]);
+    const auto personal = bank.program("", 0);
+    assert(personal && personal->id == stableId.UTF8String && !bank.program("", 1));
     PresetBank reopened(root);
     NSDictionary* entry = [reopened.read()[@"user"] firstObject];
     assert([entry[@"name"] isEqual:@"Night <Glass>"] && [entry[@"id"] isEqual:stableId]);
@@ -94,6 +105,11 @@ int main() {
     std::vector<sysex::Tone> tones{{"One", patch}, {"Two", patch}};
     result = bank.importTones(tones, @"Factory A");
     NSString* importedId = result[@"saved"];
+    const auto program = reopened.program(importedId.UTF8String, 1);
+    assert(program && program->name == "Two" && program->patch.get(cutoff) == 73);
+    assert(!reopened.program(importedId.UTF8String, 2));
+    const auto presetFromMemory = reopened.program(importedId.UTF8String, 65);
+    assert(presetFromMemory && presetFromMemory->id == "factory.sub-transit");
     NSArray* folders = result[@"bank"][@"banks"];
     NSString* folder = folders[0][@"id"];
     assert([folders[0][@"name"] isEqual:@"Factory A"]);

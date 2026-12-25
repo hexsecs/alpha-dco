@@ -1,6 +1,7 @@
 # Configured into the staging directory by ios/CMakeLists.txt.
 configure_file("${adapter}/config.h" config.h COPYONLY)
 include_directories("${adapter}")
+include_directories("${CMAKE_CURRENT_SOURCE_DIR}")
 set(editor_resources resources/Inter_400Regular.ttf resources/Inter_700Bold.ttf
                      resources/DMMono_400Regular.ttf resources/Inter-OFL.txt resources/DM-Mono-OFL.txt resources/SoftFocus.html)
 iplug_add_plugin(AlphaJuno

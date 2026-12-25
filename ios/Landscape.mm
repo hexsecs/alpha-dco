@@ -1,4 +1,5 @@
 #include "Editor.h"
+#include "EnvelopeReadout.h"
 #include "Waveform.h"
 #include "AlphaJuno.h"
 #import "PresetBank.h"
@@ -6,6 +7,7 @@
 #include "IPlugWebView.h"
 #import <WebKit/WebKit.h>
 #import "StandaloneSettings.h"
+#import "StandaloneKeyboard.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #include <array>
@@ -32,8 +34,53 @@
 using namespace iplug;
 using namespace igraphics;
 
+// A host saves the chord with its session. The standalone app has no session, so it uses defaults.
+void AlphaJuno::SyncStandaloneChord() {
+  if (!IsStandaloneApp()) return;
+  NSString* const key = @"ChordMemory";
+  auto* defaults = NSUserDefaults.standardUserDefaults;
+  if (!chordLoaded) {
+    chordLoaded = true;
+    id saved = [defaults objectForKey:key];
+    if ([saved isKindOfClass:NSNumber.class]) {
+      auto chord = juno::ChordMemory::unpack([saved unsignedLongLongValue]);
+      chord.learning = false;
+      if (chord.valid()) {
+        SetChord(chord);
+        storedChord = chord.pack();
+      }
+    }
+    return;
+  }
+  auto chord = CurrentChord();
+  chord.learning = false;
+  if (chord.pack() == storedChord) return;
+  storedChord = chord.pack();
+  [defaults setObject:@(storedChord) forKey:key];
+}
+
+void AlphaJuno::OnIdle() {
+  SyncStandaloneChord();
+  const int count = programChanges.ElementsAvailable();
+  if (!count) return;
+  // Bank IO, host notifications and editor updates stay on iPlug's idle timer.
+  const juno::PresetBank bank;
+  std::string memoryTone;
+  {
+    std::lock_guard<std::mutex> lock(presetMutex);
+    memoryTone = lastMemoryToneId;
+  }
+  std::optional<juno::PresetSession> selection;
+  int number;
+  for (int i = 0; i < count && programChanges.Pop(number); ++i) {
+    if (auto next = bank.program(memoryTone, number)) selection = std::move(next);
+  }
+  if (selection) SelectPreset(selection->id, selection->name, selection->patch);
+}
+
 namespace {
 constexpr int landscapeTag = 541;
+__weak id<AlphaDCOStandaloneKeyboard> standaloneKeyboard;
 
 UIViewController* PickerPresenter(IGraphics* ui) {
   UIView* view = (__bridge UIView*)ui->GetWindow();
@@ -93,12 +140,14 @@ public:
     // iPlug2 ignores JavaScript evaluations while navigation is still loading.
     ready = true;
     SendWaveforms();
+    SendEnvelopeTimes();
     SendPatch(true);
     SendSession(true);
     SendBank();
+    SendChord(true);
     Call("softFocusFilters", [NSUserDefaults.standardUserDefaults dictionaryForKey:@"PresetBrowserFilters"] ?: @{});
     Hide(!visible);
-    Present(browser);
+    Present(browser, true);
   }
 
   bool OnCanNavigateToURL(const char* url) override {
@@ -109,12 +158,13 @@ public:
   }
 
   void Show(const IRECT& bounds, bool landscape) {
+    const bool enteringLandscape = landscape && !wide;
     wide = landscape;
     visible = wide || browser;
     if (!visible) Release();
     SetTargetAndDrawRECTs(bounds);
     Hide(!visible || !ready);
-    if (ready) Present(false);
+    if (ready) Present(false, enteringLandscape);
   }
 
   void OpenBrowser() {
@@ -124,13 +174,17 @@ public:
     SendPatch(true);
     SendSession(true);
     Hide(false);
-    Present(true);
+    Present(true, true);
   }
 
   void TickMonitor(unsigned ticks) {
     if (!wide || !ready || !visible) return;
     // Live monitor animation can prevent iPlug's idle callback.
     SendPatch(false);
+    if (ticks % 12 == 0) {
+      SendSession(false);
+      SendChord(false);
+    }
     if (!monitorVisible) return;
     auto& monitor = Plugin().monitor;
     const auto source = monitorSource;
@@ -152,6 +206,7 @@ public:
     if (ready && visible) {
       SendPatch(false);
       SendSession(false);
+      SendChord(false);
     }
   }
 
@@ -165,6 +220,18 @@ public:
     }
 
     if (!visible || !ready) return;
+    if (event == 9) {
+      if (wide && !browser) {
+        if (id == 1) Plugin().LearnChord();
+        else Plugin().TapChord();
+        SendChord(false);
+      }
+      return;
+    }
+    if (event == 8) {
+      if (wide && id >= 0 && id < AlphaJuno::editorPageCount) Plugin().editorPage = id;
+      return;
+    }
     if (event == 7) {
       OpenStandaloneSettings(GetUI());
       return;
@@ -177,7 +244,10 @@ public:
       return;
     }
     if (event == 5) {
-      if (id >= 0 && id < 128 && value >= 0 && value <= 127) Note(id, value);
+      if (id >= 0 && id < 128 && value >= 0 && value < 128 * 8) {
+        const int encodedOctave = value / 128;
+        Note(id, value % 128, encodedOctave ? 12 * (encodedOctave - 4) : 0);
+      }
       return;
     }
     if (id < 0 || id >= int(juno::parameters.size())) return;
@@ -216,8 +286,10 @@ private:
     EvaluateJavaScript(call.c_str());
   }
 
-  void Present(bool open) {
-    Call("softFocusPresentation", @[@(!wide), @(open), @(int(Plugin().monitor.mode)), @(IsStandaloneApp())]);
+  void Present(bool open, bool syncPage) {
+    const auto& plugin = Plugin();
+    Call("softFocusPresentation", @[@(!wide), @(open), @(int(plugin.monitor.mode)),
+                                    @(IsStandaloneApp()), @(syncPage ? plugin.editorPage : -1)]);
     if (!visible) EvaluateJavaScript("window.softFocusRelease()");
   }
 
@@ -352,13 +424,23 @@ private:
 
   void PresetCommand(const char* bytes) {
     const size_t length = std::strlen(bytes);
-    if (!ready || !visible || length > 256 * 1024) return;
+    if (!ready || length > 256 * 1024) return;
     NSData* data = [NSData dataWithBytes:bytes length:length];
     id object = [NSJSONSerialization JSONObjectWithData:data options:0 error:nullptr];
     if (![object isKindOfClass:NSDictionary.class]) return;
     NSDictionary* command = object;
     NSString* action = command[@"preset"];
     if (![action isKindOfClass:NSString.class]) return;
+
+    if ([action isEqualToString:@"code"]) {
+      NSString* presetId = command[@"id"];
+      NSString* code = command[@"code"];
+      if ([presetId isKindOfClass:NSString.class] && [code isKindOfClass:NSString.class] &&
+          presetId.UTF8String && code.UTF8String && code.length <= 5)
+        UpdateAlphaJunoPresetCode(GetUI(), presetId.UTF8String, code.UTF8String);
+      return;
+    }
+    if (!visible) return;
 
     if ([action isEqualToString:@"open"]) {
       browser = true;
@@ -469,6 +551,23 @@ private:
     Call("softFocusWaveforms", diagrams);
   }
 
+  void SendEnvelopeTimes() {
+    NSMutableDictionary* curves = [NSMutableDictionary dictionary];
+    for (size_t stage = 0; stage < juno::envelopeTimeParameters.size(); ++stage) {
+      const auto id = juno::envelopeTimeParameters[stage];
+      const auto& param = juno::parameters[id];
+      NSMutableArray* seconds = [NSMutableArray array];
+      for (int value = 0; value <= param.maximum; ++value)
+        [seconds addObject:@(juno::envelopeTimeReadoutSeconds(stage, value))];
+      curves[@(id).stringValue] = @[[NSString stringWithUTF8String:param.name], seconds];
+    }
+    NSMutableDictionary* scales = [NSMutableDictionary dictionary];
+    const auto& offset = juno::parameters[juno::envelopeTime];
+    for (int value = offset.minimum; value <= offset.maximum; ++value)
+      scales[@(value).stringValue] = @(juno::envelopeTimeScale(value));
+    Call("softFocusEnvelopeTimes", @[curves, scales]);
+  }
+
   void SendPatch(bool force) {
     std::array<int, juno::parameters.size()> patch;
     for (int id = 0; id < int(patch.size()); ++id) patch[id] = GetDelegate()->GetParam(id)->Int();
@@ -483,18 +582,32 @@ private:
     EvaluateJavaScript(call.c_str());
   }
 
-  void Note(int key, int velocity) {
-    if (notes[key] == (velocity > 0)) return;
-    notes[key] = velocity > 0;
+  void SendChord(bool force) {
+    const auto chord = Plugin().CurrentChord();
+    if (!force && chord.pack() == sentChord) return;
+    sentChord = chord.pack();
+    NSMutableArray* names = [NSMutableArray array];
+    for (unsigned i = 0; i < chord.count; ++i)
+      [names addObject:[NSString stringWithUTF8String:juno::noteName(chord.notes[i]).c_str()]];
+    Call("softFocusChord", @[@(int(chord.state())), names]);
+  }
+
+  // Learning plays and records keyboard pitches without the octave buttons, so C4 stays C4.
+  void Note(int key, int velocity, int octaveShift = 0) {
+    if ((sounding[key] >= 0) == (velocity > 0)) return;
+    const int pitch = velocity ? key - (Plugin().CurrentChord().learning ? octaveShift : 0) : sounding[key];
+    if (pitch < 0 || pitch > 127) return;
+    sounding[key] = velocity ? pitch : -1;
+    if (PlayStandaloneKey(pitch, velocity, true)) return;
     IMidiMsg msg;
-    if (velocity) msg.MakeNoteOnMsg(key, velocity, 0);
-    else msg.MakeNoteOffMsg(key, 0);
+    if (velocity) msg.MakeNoteOnMsg(pitch, velocity, 0);
+    else msg.MakeNoteOffMsg(pitch, 0);
     GetDelegate()->SendMidiMsgFromUI(msg);
   }
 
   void Release() {
-    for (int key = 0; key < int(notes.size()); ++key)
-      if (notes[key]) Note(key, 0);
+    for (int key = 0; key < int(sounding.size()); ++key)
+      if (sounding[key] >= 0) Note(key, 0);
     for (int id = 0; id < int(gestures.size()); ++id) {
       if (gestures[id]) GetDelegate()->EndInformHostOfParamChangeFromUI(id);
       gestures[id] = false;
@@ -508,10 +621,15 @@ private:
   std::string sentId, sentName;
   bool monitorVisible = false;
   juno::PlayMonitor::Mode monitorSource = juno::PlayMonitor::Env;
+  uint64_t sentChord = 0;
   bool ready = false, visible = false, wide = false, browser = false;
   std::array<int, juno::parameters.size()> sent{};
   std::array<bool, juno::parameters.size()> gestures{};
-  std::array<bool, 128> notes{};
+  std::array<int, 128> sounding = [] {
+    std::array<int, 128> silent;
+    silent.fill(-1);
+    return silent;
+  }();
 };
 } // namespace
 
@@ -550,4 +668,15 @@ void OpenStandaloneSettings(IGraphics* ui) {
   if (!IsStandaloneApp()) return;
   if (auto* presenter = PickerPresenter(ui))
     [NSNotificationCenter.defaultCenter postNotificationName:JunoOpenStandaloneSettings object:presenter];
+}
+
+void SetStandaloneKeyboard(id<AlphaDCOStandaloneKeyboard> keyboard) {
+  standaloneKeyboard = keyboard;
+}
+
+bool PlayStandaloneKey(int key, int velocity, bool landscape) {
+  auto keyboard = standaloneKeyboard;
+  if (!keyboard) return false;
+  [keyboard playKey:key velocity:velocity landscape:landscape];
+  return true;
 }

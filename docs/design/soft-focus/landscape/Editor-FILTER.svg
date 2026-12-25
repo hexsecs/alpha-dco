@@ -166,9 +166,9 @@
 <path d="M466.5 161 L466.5 327" fill="none" stroke="#c7c9c0" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round" />
 <path d="M466.5 161 L466.5 327" fill="none" stroke="#363832" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round" />
 <rect x="449.5" y="213.53307086614174" width="34" height="21" rx="2.5" fill="#c8c9bf" stroke="none" stroke-width="1"/>
-<rect x="449.5" y="211.93307086614175" width="34" height="21" rx="2.5" fill="#ed4c20" stroke="none" stroke-width="1"/>
-<path d="M455.5 216.43307086614175 L477.5 216.43307086614175" fill="none" stroke="#fb7549" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round" />
-<path d="M455.5 228.43307086614175 L477.5 228.43307086614175" fill="none" stroke="#fb7549" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round" />
+<rect x="449.5" y="211.93307086614175" width="34" height="21" rx="2.5" fill="#212320" stroke="none" stroke-width="1"/>
+<path d="M455.5 216.43307086614175 L477.5 216.43307086614175" fill="none" stroke="#444640" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round" />
+<path d="M455.5 228.43307086614175 L477.5 228.43307086614175" fill="none" stroke="#444640" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round" />
 <path d="M452.5 222.43307086614175 L480.5 222.43307086614175" fill="none" stroke="#fffef8" stroke-width="1.9" stroke-linecap="butt" stroke-linejoin="round" />
 <text x="466.5" y="364" font-family="DM Mono, Menlo, monospace" font-size="17" font-weight="400" fill="#242622" text-anchor="middle" letter-spacing="-0.35" style="font-variant-numeric:tabular-nums">80</text>
 <text x="529.5" y="135" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-size="12.8" font-weight="700" fill="#242622" text-anchor="middle" letter-spacing="-0.35" style="font-variant-numeric:tabular-nums">Res</text>

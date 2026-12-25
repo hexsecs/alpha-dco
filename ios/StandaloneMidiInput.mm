@@ -13,6 +13,8 @@
 #include <vector>
 
 namespace {
+constexpr juno::StandaloneMidi::Source portraitKeys = 1, landscapeKeys = 2;
+
 using juno::MidiMessage;
 using Source = juno::StandaloneMidi::Source;
 NSString* const mappingKey = @"MidiLearnMappingsV1";
@@ -70,6 +72,9 @@ void Visit(void* context, MIDITimeStamp, MIDIUniversalMessage message) {
       bytes.first = voice.controlChange.index;
       bytes.second = voice.controlChange.data;
       break;
+    case kMIDICVStatusProgramChange:
+      bytes.first = voice.program;
+      break;
     case kMIDICVStatusChannelPressure:
       bytes.first = voice.channelPressure;
       break;
@@ -112,7 +117,10 @@ void Visit(void* context, MIDITimeStamp, MIDIUniversalMessage message) {
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(openSettings:)
       name:JunoOpenStandaloneSettings object:nil];
   inbox = std::make_shared<Inbox>();
-  nextSource = 1;
+  nextSource = landscapeKeys + 1;
+  router.connect(portraitKeys);
+  router.connect(landscapeKeys);
+  SetStandaloneKeyboard(self);
 
   wake = dispatch_source_create(DISPATCH_SOURCE_TYPE_DATA_ADD, 0, 0, dispatch_get_main_queue());
   __weak StandaloneMidiInput* weakSelf = self;
@@ -215,6 +223,14 @@ void Visit(void* context, MIDITimeStamp, MIDIUniversalMessage message) {
   if (!schedule) return;
   const uint8_t bytes[]{message.status, message.first, message.second};
   schedule(AUEventSampleTimeImmediate, 0, message.size(), bytes);
+}
+
+- (void)playKey:(int)key velocity:(int)velocity landscape:(bool)landscape {
+  if (!(inbox->epoch.load() & 1)) return;
+  router.receive(landscape ? landscapeKeys : portraitKeys,
+                 {static_cast<uint8_t>(velocity ? 0x90 : 0x80),
+                  static_cast<uint8_t>(key), static_cast<uint8_t>(velocity)},
+                 [self](MidiMessage bytes) { [self send:bytes]; });
 }
 
 - (void)suspend {

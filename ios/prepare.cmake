@@ -61,6 +61,12 @@ foreach(part IN ITEMS base state full act library)
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${script}")
   file(READ "${script}" "soft_focus_${part}")
 endforeach()
+find_program(factory_node node REQUIRED)
+set(factory_generator "${CMAKE_CURRENT_SOURCE_DIR}/factory-programs.cjs")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${factory_generator}")
+execute_process(COMMAND "${factory_node}" "${factory_generator}"
+  "${soft_focus_prototype}/state.js" "${soft_focus_prototype}/library.js"
+  "${apple_project}/FactoryPrograms.h" COMMAND_ERROR_IS_FATAL ANY)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/SoftFocus.js")
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/SoftFocus.js" soft_focus_native)
 configure_file(SoftFocus.html.in "${apple_project}/resources/SoftFocus.html" @ONLY)

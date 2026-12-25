@@ -302,9 +302,9 @@
 <path d="M751 161 L751 327" fill="none" stroke="#c7c9c0" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round" />
 <path d="M751 161 L751 327" fill="none" stroke="#363832" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round" />
 <rect x="729" y="200.5763779527559" width="44" height="26" rx="2.5" fill="#c8c9bf" stroke="none" stroke-width="1"/>
-<rect x="729" y="198.9763779527559" width="44" height="26" rx="2.5" fill="#ed4c20" stroke="none" stroke-width="1"/>
-<path d="M735 205.9763779527559 L767 205.9763779527559" fill="none" stroke="#fb7549" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round" />
-<path d="M735 217.9763779527559 L767 217.9763779527559" fill="none" stroke="#fb7549" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round" />
+<rect x="729" y="198.9763779527559" width="44" height="26" rx="2.5" fill="#212320" stroke="none" stroke-width="1"/>
+<path d="M735 205.9763779527559 L767 205.9763779527559" fill="none" stroke="#444640" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round" />
+<path d="M735 217.9763779527559 L767 217.9763779527559" fill="none" stroke="#444640" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round" />
 <path d="M732 211.9763779527559 L770 211.9763779527559" fill="none" stroke="#fffef8" stroke-width="1.9" stroke-linecap="butt" stroke-linejoin="round" />
 <text x="751" y="364" font-family="DM Mono, Menlo, monospace" font-size="21" font-weight="400" fill="#242622" text-anchor="middle" letter-spacing="-0.35" style="font-variant-numeric:tabular-nums">88</text>
 </g>

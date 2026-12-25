@@ -1,7 +1,8 @@
 #pragma once
 #import <AudioToolbox/AudioToolbox.h>
+#import "StandaloneKeyboard.h"
 
-@interface StandaloneMidiInput : NSObject
+@interface StandaloneMidiInput : NSObject <AlphaDCOStandaloneKeyboard>
 
 - (instancetype)initWithAudioUnit:(AUAudioUnit*)unit;
 - (void)suspend;

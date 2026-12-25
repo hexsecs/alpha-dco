@@ -134,7 +134,7 @@
 <path d="M470.7142857142857 184 L477.7142857142857 184" fill="none" stroke="#555954" stroke-width="1" stroke-linecap="butt" stroke-linejoin="round" />
 <path d="M464.7142857142857 122 L464.7142857142857 184" fill="none" stroke="#363934" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
 <rect x="450.7142857142857" y="138.5448818897638" width="28" height="16" rx="2" fill="#c7c8bf" stroke="none" stroke-width="1"/>
-<rect x="450.7142857142857" y="136.9448818897638" width="28" height="16" rx="2" fill="#ed4c20" stroke="none" stroke-width="1"/>
+<rect x="450.7142857142857" y="136.9448818897638" width="28" height="16" rx="2" fill="#212320" stroke="none" stroke-width="1"/>
 <path d="M452.7142857142857 144.9448818897638 L476.7142857142857 144.9448818897638" fill="none" stroke="#fffef8" stroke-width="1.6" stroke-linecap="butt" stroke-linejoin="round" />
 <text x="464.7142857142857" y="209" font-family="DM Mono, Menlo, monospace" font-size="15" font-weight="400" fill="#242622" text-anchor="middle" letter-spacing="-0.35" style="font-variant-numeric:tabular-nums">80</text>
 <text x="527.8571428571429" y="103" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#242622" text-anchor="middle" letter-spacing="-0.35" style="font-variant-numeric:tabular-nums">Res</text>
