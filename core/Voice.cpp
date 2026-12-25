@@ -7,7 +7,10 @@ namespace { constexpr double hpfMix[]{-1, 0, 1, 1}; }
 void Voice::panic() noexcept {
   notes = {};
   channels = {};
+  chordRoots.fill(-1);
+  restartCapture();
   age = 0;
+  programChange = -1;
   stereoChorus.clear();
 }
 
@@ -39,7 +42,8 @@ bool Voice::midi(int frame, int status, int key, int velocity) noexcept {
       velocity < 0 || velocity > 127) return false;
   const int type = status & 0xf0;
   if (type != 0x80 && type != 0x90 && type != 0xe0 && type != 0xa0 && type != 0xd0 &&
-      !(type == 0xb0 && (key == 64 || key == 120 || key == 123))) return false;
+      type != 0xc0 && !(type == 0xb0 && (key == 1 || key == 5 || key == 64 || key == 65 ||
+                                        key == 120 || key == 121 || key == 123))) return false;
   // Recover safely if a flood would otherwise drop a note-off.
   if (count == queue.size()) {
     count = first = 0;
@@ -76,14 +80,24 @@ void Voice::setPatch(const Patch& values) noexcept {
                             patch.get(bendRange) != values.get(bendRange);
   const bool followChanged = patch.get(envelopeKeyFollow) != values.get(envelopeKeyFollow);
   const bool filterFollowChanged = patch.get(vcfKeyFollow) != values.get(vcfKeyFollow);
+  const bool panelSwitchChanged = patch.get(portamento) != values.get(portamento);
+  const bool panelGlideDisabled = panelSwitchChanged && !values.get(portamento);
+  if (panelSwitchChanged)
+    for (auto& channel : channels) channel.portamento = -1;
+  if (patch.get(glide) != values.get(glide))
+    for (auto& channel : channels) channel.glideTime = -1;
   patch = values;
   updateSettings();
-  if (pitchChanged || followChanged || filterFollowChanged) {
+  if (pitchChanged || followChanged || filterFollowChanged || panelGlideDisabled) {
     for (auto& note : notes) {
       if (!note.age) continue;
       if (pitchChanged) updatePitch(note);
       if (followChanged) note.keyRate = envelopeKeyRate(note.key, patch.get(envelopeKeyFollow));
       if (filterFollowChanged) note.filterKeyScale = std::exp2(filterKeyRange * (note.key - 60));
+      if (panelGlideDisabled) {
+        note.glideFrames = 0;
+        note.glideOffset = 0;
+      }
     }
   }
 }
@@ -129,7 +143,77 @@ void Voice::updatePitch(Note& note) noexcept {
   note.step = 440 * std::exp2((key - 69) / 12) / rate;
 }
 
-void Voice::noteOn(int channel, int key, int velocity) noexcept {
+void Voice::setChord(const ChordMemory& next) noexcept {
+  if (!next.valid()) return;
+  if (!chord.sameShape(next) || chord.enabled != next.enabled) chordRoots.fill(-1);
+  if (chord.learning != next.learning) restartCapture();
+  chord = next;
+}
+
+void Voice::restartCapture() noexcept {
+  captured = {};
+  capturedKeys = {};
+}
+
+void Voice::captureKey(int channel, int key, bool down) noexcept {
+  if (!chord.learning) return;
+  if (down) {
+    capturedKeys[channel].set(key);
+    captured.add(key);
+    return;
+  }
+  // Ignore keys that were already down when learning began.
+  if (!capturedKeys[channel].test(key)) return;
+  capturedKeys[channel].reset(key);
+  if (std::any_of(capturedKeys.begin(), capturedKeys.end(), [](const KeySet& keys) { return keys.any(); })) return;
+  auto learned = captured;
+  learned.enabled = true;
+  setChord(learned);
+}
+
+void Voice::releaseKey(int channel, int key) noexcept {
+  for (auto& note : notes) {
+    if (note.channel != channel || !note.owners.test(key)) continue;
+    note.owners.reset(key);
+    if (note.owners.any()) continue;
+    note.held = false;
+    note.sustained = channels[channel].sustain;
+  }
+}
+
+void Voice::playKey(int channel, int key, int velocity) noexcept {
+  releaseKey(channel, key); // A repeated key drops pitches that its new chord no longer has.
+  if (chord.state() != ChordMemory::On) {
+    noteOn(channel, key, velocity, key, nullptr);
+    return;
+  }
+
+  // Resolve every pitch and glide origin before allocation can replace the previous chord.
+  std::array<Expansion, ChordMemory::maxNotes> voices{};
+  KeySet pitches;
+  const int previousRoot = chordRoots[channel];
+  chordRoots[channel] = key;
+  for (unsigned i = 0; i < chord.count; ++i) {
+    const int offset = chord.notes[i] - ChordMemory::middleC;
+    const int pitch = key + offset, previous = previousRoot + offset;
+    if (pitch < 0 || pitch > 127) continue;
+    pitches.set(pitch);
+    double from = previousRoot >= 0 && previous >= 0 && previous <= 127 ? previous : pitch;
+    for (const auto& note : notes)
+      if (previousRoot >= 0 && note.age && note.channel == channel && note.key == previous)
+        from += note.glideOffset;
+    voices[i].glideFrom = from;
+  }
+  for (unsigned i = 0; i < chord.count; ++i) {
+    const int pitch = key + chord.notes[i] - ChordMemory::middleC;
+    if (pitch < 0 || pitch > 127) continue;
+    voices[i].pitches = pitches;
+    voices[i].mono = chord.count == 1;
+    noteOn(channel, pitch, velocity, key, &voices[i]);
+  }
+}
+
+void Voice::noteOn(int channel, int key, int velocity, int trigger, const Expansion* expansion) noexcept {
   Note* slot = nullptr;
   for (auto& note : notes) {
     if (note.age && note.channel == channel && note.key == key) {
@@ -138,16 +222,44 @@ void Voice::noteOn(int channel, int key, int velocity) noexcept {
       break;
     }
     // Empty slots precede release tails, then pedal-held voices, then held keys.
-    const auto rank = [](const Note& n) {
-      return !n.age ? 0 : n.held ? 3 : n.sustained ? 2 : 1;
+    // A chord replaces older chord voices before other held keys, and never its own pitches.
+    const auto rank = [&](const Note& n) {
+      if (expansion && n.age && n.channel == channel && expansion->pitches.test(n.key)) return 5;
+      if (n.age && n.held) return expansion && n.expanded ? 3 : 4;
+      return !n.age ? 0 : n.sustained ? 2 : 1;
     };
     if (!slot || rank(note) < rank(*slot) ||
         (rank(note) == rank(*slot) && note.age < slot->age)) slot = &note;
   }
+  if (expansion && expansion->mono && !(slot->age && slot->channel == channel && slot->key == key)) {
+    // A one-note chord plays like a mono synth: the newest chord voice moves to the new key.
+    Note* current = nullptr;
+    for (auto& note : notes)
+      if (note.age && note.expanded && note.channel == channel && (!current || note.age > current->age))
+        current = &note;
+    if (current) slot = current;
+  }
   const double tail = slot->output + slot->tail;
   const bool repeat = slot->age && slot->channel == channel && slot->key == key;
   const double envelopeStart = repeat ? slot->envelope.value() : 0;
+  const auto& state = channels[channel];
+  const int time = state.glideTime < 0 ? patch.get(glide) : state.glideTime;
+  const bool glideEnabled = state.portamento < 0 ? patch.get(portamento) != 0 : state.portamento != 0;
+  const double from = expansion ? expansion->glideFrom :
+    slot->key >= 0 && slot->channel == channel ? slot->key + slot->glideOffset : key;
+  // A pitch shared with a key that is still down keeps that key's claim on it.
+  const auto owners = repeat ? slot->owners : KeySet{};
+  const bool expanded = expansion && (owners.none() || slot->expanded);
   *slot = {};
+  slot->owners = owners;
+  slot->owners.set(trigger);
+  slot->expanded = expanded;
+  if (glideEnabled && time > 0 && from != key) {
+    const double scale = time / 127.0;
+    slot->glideFrames = std::max(1, int(std::lround(4 * rate * scale * scale)));
+    slot->glideOffset = from - key;
+    slot->glideStep = -slot->glideOffset / slot->glideFrames;
+  }
   slot->tail = tail;
   slot->channel = channel;
   slot->key = key;
@@ -166,26 +278,56 @@ void Voice::apply(Event e) noexcept {
   const int type = e.status & 0xf0;
   auto& state = channels[channel];
 
+  if (type == 0xc0) {
+    programChange = e.key;
+    return;
+  }
   if (type == 0x90 && e.velocity) {
-    noteOn(channel, e.key, e.velocity);
+    captureKey(channel, e.key, true);
+    playKey(channel, e.key, e.velocity);
+    return;
+  }
+  if (type == 0x80 || type == 0x90) {
+    releaseKey(channel, e.key);
+    captureKey(channel, e.key, false);
     return;
   }
   if (type == 0xd0) state.pressure = e.key;
   if (type == 0xe0) state.bend = e.key | (e.velocity << 7);
   if (type == 0xb0 && e.key == 64) state.sustain = e.velocity >= 64;
 
+  if (type == 0xb0 && e.key == 1) { state.modWheel = e.velocity; return; }
+  if (type == 0xb0 && e.key == 5) { state.glideTime = e.velocity; return; }
+  if (type == 0xb0 && e.key == 65) {
+    state.portamento = e.velocity >= 64;
+    if (state.portamento) return;
+  }
+  if (type == 0xb0 && e.key == 121) state = {};
+  if (type == 0xb0 && (e.key == 120 || e.key == 123)) restartCapture();
+  if (type == 0xb0 && e.key == 120) chordRoots[channel] = -1;
+
   for (auto& note : notes) {
-    if (!note.age || note.channel != channel) continue;
-    if (type == 0xe0) {
+    if (note.channel != channel) continue;
+    if (type == 0xb0 && e.key == 120) { note = {}; continue; }
+    if (!note.age) continue;
+    if (type == 0xb0 && (e.key == 65 || e.key == 121)) {
+      note.glideFrames = 0;
+      note.glideOffset = 0;
+      if (e.key == 121) {
+        updatePitch(note);
+        note.sustained = false;
+        note.pressure = 0;
+      }
+    } else if (type == 0xe0) {
       updatePitch(note);
     } else if (type == 0xa0 || type == 0xd0) {
       if (type == 0xd0) note.pressure = 0;
-      else if (note.key == e.key) note.pressure = e.velocity;
+      else if (note.owners.test(e.key) || (note.owners.none() && !note.expanded && note.key == e.key))
+        note.pressure = e.velocity;
     } else if (type == 0xb0 && e.key == 64) {
       if (!state.sustain) note.sustained = false;
-    } else if (type == 0xb0 && e.key == 120) {
-      note = {};
-    } else if (note.held && (type == 0xb0 || note.key == e.key)) {
+    } else if (note.held) {
+      note.owners.reset();
       note.held = false;
       note.sustained = state.sustain;
     }
@@ -355,7 +497,10 @@ StereoSample Voice::tickStereo() noexcept {
     note.gain += smoothing * (amplitude * velocity * vca - note.gain);
     if (!sounding && (gateMode || note.envelope.finished()) &&
         note.gain < 1e-9 && std::abs(note.tail) < 1e-9) {
+      const int key = note.key, channel = note.channel;
       note = {};
+      note.key = key;
+      note.channel = channel;
       continue;
     }
 
@@ -370,8 +515,15 @@ StereoSample Voice::tickStereo() noexcept {
     const int pitchMode = patch.get(dcoEnvelopeMode);
     const double pitchEnvelope = envelope * (pitchMode & 1 ? -1 : 1) *
       (pitchMode & 2 ? note.velocity : 1);
-    const double pitch = pitchEnvelopeRange * pitchEnvelope + pitchLfoRange * lfo +
-                         pitchPressureRange * pressure;
+    const double lever = 4 * (channels[note.channel].modWheel / 127.0) *
+                         (patch.get(modulationSensitivity) / 127.0) * triangle;
+    const double pitch = pitchEnvelopeRange * pitchEnvelope +
+                         std::clamp(pitchLfoRange * lfo + lever, -4.0, 4.0) +
+                         pitchPressureRange * pressure + note.glideOffset;
+    if (note.glideFrames > 0) {
+      --note.glideFrames;
+      note.glideOffset = note.glideFrames ? note.glideOffset + note.glideStep : 0;
+    }
     const double pitchStep = note.step * (pitch == 0 ? 1 : std::exp2(pitch / 12));
     const int filterMode = patch.get(vcfEnvelopeMode);
     const double vcfEnvelope = filterMode == 3 ? note.velocity :

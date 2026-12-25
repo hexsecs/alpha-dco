@@ -9,7 +9,10 @@ namespace juno {
 struct MidiMessage {
   uint8_t status, first, second;
 
-  int size() const noexcept { return (status & 0xf0) == 0xd0 ? 2 : 3; }
+  int size() const noexcept {
+    const int type = status & 0xf0;
+    return type == 0xc0 || type == 0xd0 ? 2 : 3;
+  }
 };
 
 // The standalone host owns each input source's keys and pedal. The Audio Unit
@@ -37,7 +40,7 @@ public:
             ++owners[index][key];
           }
           send(message);
-          return;
+          break;
         }
         [[fallthrough]];
       case 0x80:
@@ -47,13 +50,19 @@ public:
       case 0xa0:
         if (channel.sounding.test(key)) send(message);
         break;
+      case 0xc0:
+        send(message);
+        break;
       case 0xd0:
       case 0xe0:
         channel.expression = true;
         send(message);
         break;
       case 0xb0:
-        if (key == 64) {
+        if (key == 1 || key == 5 || key == 65) {
+          channel.expression = true;
+          send(message);
+        } else if (key == 64) {
           channel.sustain = message.second >= 64;
           if (!channel.sustain) releaseUnheld(channel, index, send);
         } else if (key == 120 || key == 123) {
@@ -124,8 +133,7 @@ private:
 
   template<class Send>
   static void resetExpression(int channel, const Send& send) {
-    send({static_cast<uint8_t>(0xe0 | channel), 0, 64});
-    send({static_cast<uint8_t>(0xd0 | channel), 0, 0});
+    send({static_cast<uint8_t>(0xb0 | channel), 121, 0});
   }
 };
 } // namespace juno

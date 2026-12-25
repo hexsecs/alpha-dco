@@ -10,7 +10,8 @@ Alpha DCO is a six-voice synthesizer for iPhone inspired by the Roland Alpha Jun
 
 - **Six-voice DCO synthesis** with pulse and saw PWM, a resonant low-pass filter, a multi-stage envelope, and stereo chorus.
 - **Touch editing in portrait and landscape** with a playable keyboard, direct graph editing, and live envelope, filter spectrum, and oscilloscope views.
-- **Standalone MIDI** with USB and Bluetooth MIDI input and MIDI Learn. The [development branch](https://github.com/hexsecs/alpha-dco/tree/codex/glide-and-midi-performance) adds Chord Memory, portamento, and modulation sensitivity.
+- **Standalone MIDI** with USB and Bluetooth MIDI input and MIDI Learn.
+- **Performance controls** in the app and the AUv3: Chord Memory, portamento, and modulation sensitivity.
 - **Preset management** with search, favorites, and user banks. Import Roland tone SysEx from the Alpha Juno-1, Alpha Juno-2, MKS-50, and compatible HS-series instruments. Export individual tones or imported tone banks.
 
 ## Build and follow development

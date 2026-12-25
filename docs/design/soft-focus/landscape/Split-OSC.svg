@@ -138,7 +138,7 @@
 <path d="M370.92857142857144 184 L377.92857142857144 184" fill="none" stroke="#555954" stroke-width="1" stroke-linecap="butt" stroke-linejoin="round" />
 <path d="M364.92857142857144 122 L364.92857142857144 184" fill="none" stroke="#363934" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
 <rect x="350.92857142857144" y="149.28503937007872" width="28" height="16" rx="2" fill="#c7c8bf" stroke="none" stroke-width="1"/>
-<rect x="350.92857142857144" y="147.68503937007873" width="28" height="16" rx="2" fill="#ed4c20" stroke="none" stroke-width="1"/>
+<rect x="350.92857142857144" y="147.68503937007873" width="28" height="16" rx="2" fill="#212320" stroke="none" stroke-width="1"/>
 <path d="M352.92857142857144 155.68503937007873 L376.92857142857144 155.68503937007873" fill="none" stroke="#fffef8" stroke-width="1.6" stroke-linecap="butt" stroke-linejoin="round" />
 <text x="364.92857142857144" y="209" font-family="DM Mono, Menlo, monospace" font-size="15" font-weight="400" fill="#242622" text-anchor="middle" letter-spacing="-0.35" style="font-variant-numeric:tabular-nums">58</text>
 <text x="426.5" y="103" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#242622" text-anchor="middle" letter-spacing="-0.35" style="font-variant-numeric:tabular-nums">Rate</text>

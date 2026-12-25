@@ -1,13 +1,17 @@
 // The study draws the editor. The Audio Unit supplies the patch and plays MIDI.
+const toneValueCount = 40
+const defaultPerformance = [0, 0, 32]
 const factory = sounds.map(tone => ({
  ...tone,
  id: 'factory.' + tone.name.toLowerCase().replaceAll(' ', '-'),
- mods: [0, 0, 0, 0]
+ mods: [0, 0, 0, 0, ...defaultPerformance]
 }))
 const presetMessage = (preset, data = {}) => IPlugSendMsg({preset, ...data})
-let session = {id: factory[0].id, name: factory[0].name, baseline: [...original, 0, 0, 0, 0]}
+let session = {id: factory[0].id, name: factory[0].name, baseline: [...original, ...factory[0].mods]}
 let library = {user: [], banks: [], favorites: [], recent: []}
 let standaloneAvailable = false
+let chordAvailable = false, chordState = 0, chordNotes = []
+const chordHoldTime = 500
 let compact = false, auditionTimer = null, dialogAction = ''
 const byId = id => document.getElementById(id)
 const wideList = byId('wide-list'), wideCollections = byId('wide-collections')
@@ -21,6 +25,7 @@ const userCollection = groups.length
 groups.push('All User Presets')
 let userBanks = [], dialogTarget = '', deleteIds = [], duplicateSets = []
 let browserFilters = {}, pendingPreset = ''
+let reportedPresetId = '', reportedPresetCode = ''
 const collectionBank = () => userBanks[collection - userCollection - 1]
 const bankIndex = id => {
  const index = userBanks.findIndex(bank => bank.id === id)
@@ -55,7 +60,7 @@ function rememberBrowserFilters() {
 function duplicatePresetGroups(rows) {
  const matches = new Map()
  for (const row of rows) {
-  const key = JSON.stringify([row.bank, row.name, row.values])
+  const key = JSON.stringify([row.bank, row.name, row.values.slice(0, toneValueCount)])
   if (!matches.has(key)) matches.set(key, [])
   matches.get(key).push(row)
  }
@@ -63,7 +68,7 @@ function duplicatePresetGroups(rows) {
 }
 factory.forEach((tone, index) => { sounds[index] = tone })
 nameSize = text => text === 'Soft Focus' ? 20 : Math.min(19, 180 / Math.max(1, text.length))
-dirty = () => [...p, ...offsets].some((value, index) => value !== session.baseline[index])
+dirty = () => [...p, ...offsets.slice(0, 4)].some((value, index) => value !== (session.baseline[index] ?? 0))
 results = (group = collection) => {
  const list = group === 2 ? recent : sounds.map((_, i) => i)
  return list.filter(i => {
@@ -92,7 +97,9 @@ function refreshLibrary() {
  sounds.splice(0, sounds.length, ...factory)
  library.user.forEach((row, i) => sounds.push({
   id: row.id, bank: row.bank, name: row.name, code: 'U' + String(i + 1).padStart(2, '0'),
-  type: 'User', desc: userBanks.find(bank => bank.id === row.bank)?.name || '', patch: row.values.slice(0, 36), mods: row.values.slice(36)
+  type: 'User', desc: userBanks.find(bank => bank.id === row.bank)?.name || '', patch: row.values.slice(0, 36),
+  mods: [...row.values.slice(36, toneValueCount),
+         ...defaultPerformance.map((value, i) => row.values[toneValueCount + i] ?? value)]
  }))
  loaded = sounds.findIndex(tone => tone.id === session.id)
  if (loaded < 0) {
@@ -106,6 +113,12 @@ function refreshLibrary() {
  stars = new Set(library.favorites.map(id => sounds.findIndex(tone => !tone.detached && tone.id === id)))
  recent = library.recent.map(id => sounds.findIndex(tone => !tone.detached && tone.id === id)).filter(i => i >= 0)
  fitList(sounds.findIndex(tone => !tone.detached && tone.id === selectedId))
+ const code = sounds[loaded].code
+ if (session.id !== reportedPresetId || code !== reportedPresetCode) {
+  reportedPresetId = session.id
+  reportedPresetCode = code
+  presetMessage('code', {id:session.id, code})
+ }
 }
 
 function trace(x, y, w, h, index) {
@@ -451,7 +464,7 @@ const sounding = new Set()
 
 editor = false
 browsing = false
-offsets = [0, 0, 0, 0]
+offsets = [0, 0, 0, 0, ...defaultPerformance]
 keysDown.clear()
 const send = (type, id = 0, value = 0) => IPlugSendMsg({event: [type, id, value]})
 const parameterId = hit => hit.id >= 0 ? hit.id : 35 - hit.id
@@ -461,6 +474,27 @@ const parameterValue = id => id < 36 ? p[id] : offsets[id - 36]
 let monitorMode = null, subscribed = -1, monitorData = [], panelSource = false
 let envelopePlot = null
 let graphHandles = []
+let envelopeTimes = {}, envelopeTimeScales = {}
+window.softFocusEnvelopeTimes = ([curves, scales]) => {
+ envelopeTimes = curves
+ envelopeTimeScales = scales
+}
+
+const timeGestureId = gesture => gesture.handle?.ids[0] ?? gesture.id
+
+function drawEnvelopeTime(right, top) {
+ const gesture = [...gestures.values()].reverse().find(item => envelopeTimes[timeGestureId(item)])
+ if (!gesture) return
+ const id = timeGestureId(gesture), value = p[id]
+ const [name, curve] = envelopeTimes[id]
+ const seconds = curve[value] * envelopeTimeScales[offsets[1]]
+ const milliseconds = Math.round(seconds * 1000)
+ const duration = milliseconds < 1000 ? milliseconds + ' ms' : (Math.round(seconds * 100) / 100).toFixed(2) + ' s'
+ group('envelope-time-readout')
+ box(right - 136, top, 136, 23, paper, 3, fine)
+ num(right - 68, top + 15, name + '  ' + value + ' · ' + duration, 12)
+ end()
+}
 
 function envelopeHandles(left, top, width, height, x, y, widths) {
  if (subscribed !== 0) return
@@ -471,6 +505,7 @@ function envelopeHandles(left, top, width, height, x, y, widths) {
   graphHandles.push({x:left+x[i+1], y:top+y[i+1], width, height, before, after,
                      stageWidth:widths[stage], ids:i === 3 ? [32] : [26+2*i, 27+2*i]})
  }
+ drawEnvelopeTime(left + width - 4, top + 4)
 }
 
 function filterHandle(x, y, width, height) {
@@ -517,6 +552,27 @@ function followEnvelope(left, top, x, y, small) {
  return true
 }
 let graphExpanded = false
+
+function softFocusGlide(x, y) {
+ if (monitorMode === null) return
+ const enabled = !!offsets[5]
+ box(x, y - 11, 48, 22, enabled ? accent : paper, 3, fine)
+ mid(x + 24, y + 4, 'Porta', 11, 1, enabled ? paper : C)
+ hit(x, y - 17, 48, 34, 'portamento', 41)
+ const spacing = editor ? 81 : 108
+ for (const [i, label, labelWidth] of [[0, 'Time', 33], [1, 'Mod Sens', 56]]) {
+  const start = x + 56 + i * spacing, left = start + labelWidth
+  const span = editor ? (i === 0 ? 24 : 27) : 48
+  const value = offsets[i === 0 ? 4 : 6] ?? defaultPerformance[i === 0 ? 0 : 2]
+  txt(start, y + 4, label, 11, 1, C)
+  line(left, y, left + span, y, fine, 2)
+  box(left + span * value / 127 - 3, y - 7, 6, 14, ink, 2)
+  num(left + span + 6, y + 4, value, 11, C, 'start')
+  hit(start, y - 17, i === 0 ? spacing : labelWidth + span + 20, 34, 'horizontal', i === 0 ? -5 : -7,
+      {left, span, min:0, max:127})
+ }
+ return true
+}
 
 function graphSizeButton(x, y) {
  pos(x, y)
@@ -692,7 +748,8 @@ function note(key, on) {
  if (on === sounding.has(key)) return
  if (on) sounding.add(key)
  else sounding.delete(key)
- send(5, midiNote(key), on ? 103 : 0)
+ // Carry the keyboard octave so learning can record the untransposed voicing.
+ send(5, midiNote(key), on ? 103 + (octave + 4) * 128 : 0)
  keysDown = new Set(sounding)
  paint()
 }
@@ -723,7 +780,7 @@ function setFader(hit, x, y) {
 
 function operate(hit) {
  for (const [pointer, gesture] of gestures)
-  if (gesture.handle) finishGesture(pointer)
+  if (gesture.handle || envelopeTimes[gesture.id]) finishGesture(pointer)
  if (hit.action === 'settings') {
   releaseAll()
   send(7)
@@ -741,6 +798,12 @@ function operate(hit) {
   paint()
   return
  }
+ if (hit.action === 'portamento') {
+  offsets[5] = Number(!offsets[5])
+  send(4, 41, offsets[5])
+  paint()
+  return
+ }
  if (browsing || hit.action === 'browse') {
   if (hit.action === 'browse') releaseKeys()
   browseAction(hit.action === 'browse' ? 'open' : hit.action, hit.id)
@@ -750,6 +813,8 @@ function operate(hit) {
  if (['oct', 'keyboard', 'expand'].includes(hit.action) || (hit.action === 'hold' && held))
   releaseKeys()
  act(hit)
+ if (hit.action === 'reset') offsets.push(...defaultPerformance.map((value, i) => old[toneValueCount + i] ?? value))
+ if (hit.action === 'tab') send(8, tab)
  for (let id = 0; id < old.length; ++id) {
   const value = parameterValue(id)
   if (old[id] !== value) send(4, id, value)
@@ -768,6 +833,7 @@ surface.addEventListener('pointerdown', event => {
   surface.setPointerCapture(event.pointerId)
   gestures.set(event.pointerId, {handle, x, y, values:handle.ids.map(id => p[id])})
   for (const id of handle.ids) send(1, id)
+  if (envelopeTimes[handle.ids[0]]) paint()
  } else if (hit?.action === 'slide' || hit?.action === 'horizontal') {
   const id = parameterId(hit)
   if (editing.has(id)) return
@@ -775,6 +841,15 @@ surface.addEventListener('pointerdown', event => {
   gestures.set(event.pointerId, {hit, id})
   send(1, id)
   setFader(hit, x, y)
+ } else if (hit?.action === 'chord') {
+  surface.setPointerCapture(event.pointerId)
+  const press = {chord:true}
+  // While learning, any press remains a tap that cancels.
+  if (chordState !== 3) press.timer = setTimeout(() => {
+   press.learned = true
+   send(9, 1)
+  }, chordHoldTime)
+  gestures.set(event.pointerId, press)
  } else if (hit) operate(hit)
  else if (!graphExpanded) {
   const key = noteAt(x, y)
@@ -794,20 +869,28 @@ surface.addEventListener('pointermove', event => {
  const [x, y] = point(event)
  if (gesture.handle) dragGraph(gesture, x, y)
  else if (gesture.hit) setFader(gesture.hit, x, y)
- else moveKey(event.pointerId, noteAt(x, y))
+ else if ('key' in gesture) moveKey(event.pointerId, noteAt(x, y))
 })
 
 function finishGesture(pointer) {
  const gesture = gestures.get(pointer)
  if (!gesture) return
  gestures.delete(pointer)
- if (gesture.handle) for (const id of gesture.handle.ids) send(3, id)
+ if (gesture.chord) clearTimeout(gesture.timer)
+ else if (gesture.handle) for (const id of gesture.handle.ids) send(3, id)
  else if (gesture.hit) send(3, gesture.id)
  else if (gesture.key >= 0 && !held && ![...gestures.values()].some(g => g.key === gesture.key))
   note(gesture.key, false)
+ if (envelopeTimes[timeGestureId(gesture)]) paint()
 }
 
-for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
+surface.addEventListener('pointerup', event => {
+ const gesture = gestures.get(event.pointerId)
+ const tapped = gesture?.chord && !gesture.learned && findHit(...point(event))?.action === 'chord'
+ finishGesture(event.pointerId)
+ if (tapped) send(9)
+})
+for (const event of ['pointercancel', 'lostpointercapture'])
  surface.addEventListener(event, e => finishGesture(e.pointerId))
 
 function releaseAll() {
@@ -863,7 +946,17 @@ window.softFocusSession = data => {
  refreshLibrary()
  paint()
 }
-window.softFocusPresentation = ([narrow, open, mode = 0, standalone = false]) => {
+window.softFocusChord = ([state, notes = []]) => {
+ chordAvailable = true
+ chordState = state
+ chordNotes = notes
+ if (state === 3 && held) {
+  releaseKeys()
+  held = false
+ }
+ paint()
+}
+window.softFocusPresentation = ([narrow, open, mode = 0, standalone = false, page = -1]) => {
  standaloneAvailable = standalone
  if (mode !== monitorMode) monitorData = []
  monitorMode = mode
@@ -872,6 +965,14 @@ window.softFocusPresentation = ([narrow, open, mode = 0, standalone = false]) =>
   if (narrow) picker = ''
  }
  compact = narrow
+ if (page >= 0 && page !== tab) {
+  act({action:'tab', id:page})
+  if (homeMode) {
+   homeMode.tab = page
+   homeMode.expanded = false
+   homeMode.menu = -1
+  }
+ }
  if (open && !browsing) browseAction('open')
  paint()
 }

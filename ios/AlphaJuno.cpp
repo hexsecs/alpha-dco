@@ -26,6 +26,7 @@ AlphaJuno::AlphaJuno(const InstanceInfo& info)
   initChoices(juno::vcaEnvelopeMode, {"Envelope", "Gate", "Envelope + Dynamics", "Gate + Dynamics"});
   initChoices(juno::hpf, {"0", "1", "2", "3"});
   initChoices(juno::chorus, {"Off", "On"});
+  initChoices(juno::portamento, {"Off", "On"});
   initChoices(juno::bendRange, {"0 st", "1 st", "2 st", "3 st", "4 st", "5 st", "6 st",
                               "7 st", "8 st", "9 st", "10 st", "11 st", "12 st"});
   MakeDefaultPreset("A01 Soft Focus");
@@ -46,7 +47,9 @@ void AlphaJuno::OnReset() {
 }
 
 void AlphaJuno::ProcessMidiMsg(const IMidiMsg& msg) {
-  voice.midi(msg.mOffset, msg.mStatus, msg.mData1, msg.mData2);
+  const int type = msg.mStatus & 0xf0;
+  voice.midi(msg.mOffset, msg.mStatus, msg.mData1,
+             type == 0xc0 || type == 0xd0 ? 0 : msg.mData2);
 }
 
 juno::Patch AlphaJuno::CurrentPatch() const {
@@ -60,8 +63,27 @@ juno::PresetSession AlphaJuno::CurrentPresetSession() const {
   std::lock_guard<std::mutex> lock(presetMutex);
   auto result = preset;
   result.patch = CurrentPatch();
+  result.chord = CurrentChord();
   return result;
 }
+
+juno::ChordMemory AlphaJuno::CurrentChord() const {
+  return juno::ChordMemory::unpack(chordWord.load());
+}
+
+void AlphaJuno::SetChord(const juno::ChordMemory& chord) { chordWord.store(chord.pack()); }
+
+void AlphaJuno::EditChord(void (*edit)(juno::ChordMemory&)) {
+  auto word = chordWord.load();
+  juno::ChordMemory next;
+  do {
+    next = juno::ChordMemory::unpack(word);
+    edit(next);
+  } while (!chordWord.compare_exchange_weak(word, next.pack()));
+}
+
+void AlphaJuno::TapChord() { EditChord([](auto& chord) { chord.tap(); }); }
+void AlphaJuno::LearnChord() { EditChord([](auto& chord) { chord.learning = true; }); }
 
 void AlphaJuno::LabelPreset(const std::string& id, const std::string& name, const juno::Patch& baseline) {
   if (!juno::PresetSession::validText(id) || !juno::PresetSession::validText(name)) return;
@@ -69,12 +91,15 @@ void AlphaJuno::LabelPreset(const std::string& id, const std::string& name, cons
   preset.id = id;
   preset.name = name;
   preset.baseline = baseline;
+  if (id.rfind("user.", 0) == 0) lastMemoryToneId = id;
 }
 
 void AlphaJuno::SelectPreset(const std::string& id, const std::string& name, const juno::Patch& patch) {
   StopPresetPreview();
-  LabelPreset(id, name, patch);
-  ApplyPatch(patch, true);
+  auto next = patch;
+  next.retainPerformanceFrom(CurrentPatch());
+  LabelPreset(id, name, next);
+  ApplyPatch(next, true);
 }
 
 void AlphaJuno::ApplyPatch(const juno::Patch& patch, bool notifyHost) {
@@ -102,6 +127,11 @@ void AlphaJuno::StopPresetPreview() {
 
 void AlphaJuno::ProcessBlock(sample**, sample** outputs, int frames) {
   voice.setPatch(CurrentPatch());
+  const auto requestedChord = chordWord.load();
+  if (requestedChord != audioChord) {
+    voice.setChord(juno::ChordMemory::unpack(requestedChord));
+    audioChord = requestedChord;
+  }
   PreviewCommand command, last;
   bool hasCommand = false;
   while (previewCommands.Pop(command)) {
@@ -133,6 +163,8 @@ void AlphaJuno::ProcessBlock(sample**, sample** outputs, int frames) {
   const int channels = NOutChansConnected();
   for (int i = 0; i < frames; ++i) {
     auto stereo = voice.tickStereo();
+    const int program = voice.takeProgramChange();
+    if (program >= 0) programChanges.Push(program);
     if (previewFrames > 0) {
       const auto audition = preview.tickStereo();
       const double gain = .55 * std::min(1.0, previewFrames / (GetSampleRate() * .025));
@@ -146,6 +178,12 @@ void AlphaJuno::ProcessBlock(sample**, sample** outputs, int frames) {
       outputs[0][i] = static_cast<sample>(stereo.left);
       outputs[1][i] = static_cast<sample>(stereo.right);
     }
+  }
+  // Publish a chord learned in this block, unless the editor or host changed it meanwhile.
+  const auto learnedChord = voice.chordMemory().pack();
+  if (learnedChord != audioChord) {
+    auto expected = audioChord;
+    if (chordWord.compare_exchange_strong(expected, learnedChord)) audioChord = learnedChord;
   }
   monitor.publish(voice, GetSampleRate(), previewFrames > 0 ? &preview : nullptr);
 }
@@ -163,6 +201,7 @@ int AlphaJuno::UnserializeState(const IByteChunk& chunk, int pos) {
   if (pos < 0 || pos > chunk.Size() ||
       !restored.restore(chunk.GetData() + pos, chunk.Size() - pos)) return -1;
   LabelPreset(restored.id, restored.name, restored.baseline);
+  SetChord(restored.chord);
   ApplyPatch(restored.patch, false);
   return chunk.Size();
 }

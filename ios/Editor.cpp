@@ -1,13 +1,16 @@
 #include "Editor.h"
+#include "EnvelopeReadout.h"
 #include "Waveform.h"
 #include "AlphaJuno.h"
 #include "SignalPath.h"
 #include "IControls.h"
 
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <unordered_map>
 #include <vector>
 
@@ -225,6 +228,22 @@ public:
   }
 };
 
+class PortamentoButton final : public ISwitchControlBase {
+public:
+  PortamentoButton() : ISwitchControlBase(IRECT(), juno::portamento) {
+    SetAccessibleRole(EAccessibleRole::Toggle);
+    SetAccessibleLabel("Portamento");
+  }
+
+  void Draw(IGraphics& g) override {
+    const bool enabled = GetValue() > .5;
+    const auto button = mRECT.GetVPadded(-5);
+    g.FillRoundRect(enabled ? accent : tileFill, button, 3, &mBlend);
+    g.DrawRoundRect(line, button, 3, &mBlend);
+    g.DrawText(PanelText(12, enabled ? paper : ink, EAlign::Center), "Porta", button, &mBlend);
+  }
+};
+
 class Fader final : public IVSliderControl {
 public:
   Fader(int id, const char* name)
@@ -265,7 +284,45 @@ public:
 
   void Zero() { SetNonNormalizedValueFromUserInput(0, 0); }
 
+  void SetTimeEdit(std::function<void(bool)> callback) { timeEdit = std::move(callback); }
+
+  void OnMouseDown(float x, float y, const IMouseMod& mod) override {
+    IVSliderControl::OnMouseDown(x, y, mod);
+    if (timeEdit && mMouseDown) timeEdit(true);
+  }
+
+  void OnMouseDrag(float x, float y, float dx, float dy, const IMouseMod& mod) override {
+    IVSliderControl::OnMouseDrag(x, y, dx, dy, mod);
+    if (timeEdit && mMouseDown) timeEdit(true);
+  }
+
+  void OnMouseUp(float x, float y, const IMouseMod& mod) override {
+    IVSliderControl::OnMouseUp(x, y, mod);
+    if (timeEdit) timeEdit(false);
+  }
+
+  void OnTouchCancelled(float x, float y, const IMouseMod& mod) override {
+    if (!timeEdit) return;
+    ISliderControlBase::OnMouseUp(x, y, mod);
+    timeEdit(false);
+  }
+
+  void Hide(bool hidden) override {
+    if (hidden && timeEdit) timeEdit(false);
+    IVSliderControl::Hide(hidden);
+  }
+
   void Draw(IGraphics& g) override {
+    if (IsPerformanceFader()) {
+      const char* caption = GetParamIdx() == juno::glide ? "Time" : "Mod Sens";
+      g.DrawText(PanelText(11.f, ink), caption, mRECT.GetFromLeft(57), &mBlend);
+      DrawWidget(g);
+      WDL_String value;
+      GetParam()->GetDisplay(GetValue(), true, value);
+      g.DrawText(PanelText(12.f, ink, EAlign::Far, "DM-Mono"),
+                 value.Get(), mValueBounds, &mBlend);
+      return;
+    }
     if (portraitLabel) {
       g.DrawText(PanelText(12.5f, ink, EAlign::Center), portraitLabel, mRECT.GetFromTop(28), &mBlend);
       DrawWidget(g);
@@ -293,7 +350,12 @@ public:
 
   void OnResize() override {
     IVSliderControl::OnResize();
-    if (portraitLabel) {
+    if (IsPerformanceFader()) {
+      const float labelWidth = GetParamIdx() == juno::glide ? 30.f : 55.f;
+      mTrackBounds = mRECT.GetReducedFromLeft(labelWidth).GetReducedFromRight(32).GetMidVPadded(1.f);
+      mValueBounds = mRECT.GetFromRight(25);
+      SetTargetRECT(mRECT);
+    } else if (portraitLabel) {
       const float inset = IsEnvelope() ? std::min(32.f, mRECT.H() * .26f)
                                        : std::min(41.f, mRECT.H() * .32f);
       mTrackBounds = mRECT.GetVPadded(-inset).GetMidHPadded(1.f);
@@ -307,6 +369,10 @@ public:
   }
 
   void DrawTrack(IGraphics& g, const IRECT& filled) override {
+    if (IsPerformanceFader()) {
+      g.FillRect(line, mTrackBounds, &mBlend);
+      return;
+    }
     if (mDirection == EDirection::Horizontal) {
       IVSliderControl::DrawTrack(g, filled);
       return;
@@ -340,6 +406,10 @@ public:
   }
 
   void DrawHandle(IGraphics& g, const IRECT& bounds) override {
+    if (IsPerformanceFader()) {
+      g.FillRoundRect(ink, bounds.GetCentredInside(6, 16), 2, &mBlend);
+      return;
+    }
     if (mDirection == EDirection::Horizontal) {
       IVSliderControl::DrawHandle(g, bounds);
       return;
@@ -352,22 +422,25 @@ public:
       return;
     }
     const auto cap = bounds.GetCentredInside(macro ? 42.f : 28.f, macro ? 25.f : 15.f);
-    const int id = GetParamIdx();
-    const bool primary = !macro && (id == juno::cutoff || id == juno::pulseWidth || id == juno::chorusRate);
     g.FillRoundRect(line, cap.GetTranslated(0, 1.5f), 2.f, &mBlend);
-    g.FillRoundRect(primary ? accent : blackKey, cap, 2.f, &mBlend);
+    g.FillRoundRect(blackKey, cap, 2.f, &mBlend);
     for (int y : {-5, 5})
       g.DrawLine(quiet, cap.L + 5, cap.MH() + y, cap.R - 5, cap.MH() + y, &mBlend, .6f);
     g.DrawLine(macro && GetValue() != .5 ? accent : paper, cap.L + 4, cap.MH(), cap.R - 4, cap.MH(), &mBlend, 1.5f);
   }
 
 private:
+  bool IsPerformanceFader() const {
+    return GetParamIdx() == juno::glide || GetParamIdx() == juno::modulationSensitivity;
+  }
+
   bool IsEnvelope() const {
     return portraitLabel && GetParamIdx() >= juno::t1 && GetParamIdx() <= juno::envelopeKeyFollow;
   }
   bool selected = false;
   bool macro = false;
   const char* portraitLabel = nullptr;
+  std::function<void(bool)> timeEdit;
 
 };
 
@@ -460,6 +533,7 @@ public:
 private:
   std::unordered_map<ITouchID, int> touches;
   std::array<bool, 128> hostNotes{}, latched{};
+  std::array<int, 128> sounding{};
   int octaves = 2, octave = 0;
   bool hold = false;
 
@@ -488,10 +562,16 @@ private:
     return std::any_of(touches.begin(), touches.end(), [note](const auto& touch) { return touch.second == note; });
   }
 
+  bool Learning() { return static_cast<AlphaJuno*>(GetDelegate())->CurrentChord().learning; }
+
   void Send(int note, int velocity) {
+    // Learning plays and records pitches without the octave buttons, so C4 stays C4.
+    if (velocity) sounding[note] = Learning() ? note : Transpose(note);
+    const int pitch = sounding[note];
+    if (PlayStandaloneKey(pitch, velocity, false)) return;
     IMidiMsg message;
-    if (velocity) message.MakeNoteOnMsg(Transpose(note), velocity, 0);
-    else message.MakeNoteOffMsg(Transpose(note), 0);
+    if (velocity) message.MakeNoteOnMsg(pitch, velocity, 0);
+    else message.MakeNoteOffMsg(pitch, 0);
     GetDelegate()->SendMidiMsgFromUI(message);
   }
 
@@ -516,7 +596,7 @@ private:
     Release(touch);
     if (key < 0) return;
     if (!Held(key)) {
-      if (hold) {
+      if (hold && !Learning()) {
         latched[key] = !latched[key];
         Send(key, latched[key] ? 103 : 0);
       } else if (!latched[key]) Send(key, 103);
@@ -538,6 +618,14 @@ public:
   ~Preview() override { EndDrag(); }
 
   void SetPlay(bool enabled) { play = enabled; }
+
+  void SetFaderTimeEdit(int id, bool editing) {
+    const auto previous = std::find(timeFaders.begin(), timeFaders.end(), id);
+    if (previous != timeFaders.end()) timeFaders.erase(previous);
+    else if (!editing) return;
+    if (editing) timeFaders.push_back(id);
+    SetDirty(false);
+  }
 
   void EnableEditing(bool enabled) {
     EndDrag();
@@ -561,9 +649,8 @@ public:
       drag.width = FilterBounds().W();
       drag.height = FilterBounds().H();
     } else {
-      constexpr int times[]{juno::t1, juno::t2, juno::t3, juno::t4};
       constexpr int levels[]{juno::l1, juno::l2, juno::l3, -1};
-      drag.ids = {times[handle], levels[handle]};
+      drag.ids = {juno::envelopeTimeParameters[handle], levels[handle]};
       const auto bounds = EnvelopeBounds();
       drag.width = bounds.W();
       drag.height = bounds.H();
@@ -579,6 +666,7 @@ public:
       drag.values[i] = Parameter(drag.ids[i]);
       GetDelegate()->BeginInformHostOfParamChangeFromUI(drag.ids[i]);
     }
+    SetDirty(false);
   }
 
   void OnMouseDrag(float x, float y, float, float, const IMouseMod&) override {
@@ -599,8 +687,11 @@ public:
     if (drag.ids[1] >= 0) SetParameter(drag.ids[1], drag.values[1] - dy * 127);
   }
 
-  void OnMouseUp(float, float, const IMouseMod&) override { EndDrag(); }
-  void OnTouchCancelled(float, float, const IMouseMod&) override { EndDrag(); }
+  void OnMouseUp(float, float, const IMouseMod&) override {
+    EndDrag();
+    SetDirty(false);
+  }
+  void OnTouchCancelled(float x, float y, const IMouseMod& mod) override { OnMouseUp(x, y, mod); }
 
   void Draw(IGraphics& g) override {
     if (play && Monitor().mode == juno::PlayMonitor::Scope) {
@@ -614,6 +705,7 @@ public:
       return DrawFilter(g);
     if (kind == PreviewKind::Chorus) return DrawChorus(g);
     DrawEnvelope(g);
+    DrawEnvelopeTime(g);
   }
 
 private:
@@ -631,6 +723,7 @@ private:
   } drag;
   bool editing = false;
   AlphaJuno* plugin = nullptr;
+  std::vector<int> timeFaders;
 
   void EndDrag() {
     if (drag.handle < 0) return;
@@ -640,6 +733,30 @@ private:
   }
 
   int Parameter(int id) const { return plugin->GetParam(id)->Int(); }
+
+  void DrawEnvelopeTime(IGraphics& g) const {
+    const int id = drag.handle >= 0 ? drag.ids[0] : timeFaders.empty() ? -1 : timeFaders.back();
+    const auto& ids = juno::envelopeTimeParameters;
+    const auto found = std::find(ids.begin(), ids.end(), id);
+    if (found == ids.end()) return;
+
+    const int value = Parameter(id);
+    const double seconds = juno::envelopeTimeReadoutSeconds(found - ids.begin(), value,
+                                                            Parameter(juno::envelopeTime));
+    const long milliseconds = std::lround(seconds * 1000);
+    char duration[16], text[40];
+    if (milliseconds < 1000) {
+      std::snprintf(duration, sizeof duration, "%ld ms", milliseconds);
+    } else {
+      const long hundredths = std::lround(seconds * 100);
+      std::snprintf(duration, sizeof duration, "%ld.%02ld s", hundredths / 100, hundredths % 100);
+    }
+    std::snprintf(text, sizeof text, "%s  %d · %s", juno::parameters[id].name, value, duration);
+    const auto badge = mRECT.GetPadded(-4).GetFromTop(23).GetFromRight(136);
+    g.FillRoundRect(tileFill, badge, 3);
+    g.DrawRoundRect(line, badge, 3);
+    g.DrawText(PanelText(12.f, ink, EAlign::Center, "DM-Mono"), text, badge);
+  }
 
   void SetParameter(int id, float value) {
     const int next = int(std::lround(std::clamp(value, 0.f, 127.f)));
@@ -923,6 +1040,9 @@ constexpr bool CompleteFieldMap() {
     for (const auto& field : fields) ++counts[field.id];
   };
   add(playFaders);
+  ++counts[juno::glide];
+  ++counts[juno::portamento];
+  ++counts[juno::modulationSensitivity];
   add(oscMenus);
   add(oscFaders);
   add(filterMenus);
@@ -1100,6 +1220,67 @@ private:
   float titleSize = 34.f;
 };
 
+// Tap toggles Chord Memory or cancels learning. Press and hold learns a new chord.
+class ChordButton final : public IControl {
+public:
+  using Clock = std::chrono::steady_clock;
+
+  ChordButton(std::function<void()> tap, std::function<void()> hold)
+  : IControl(IRECT()), onTap(std::move(tap)), onHold(std::move(hold)) {
+    SetAccessibleRole(EAccessibleRole::Button);
+  }
+
+  void OnMouseDown(float, float, const IMouseMod&) override {
+    pressed = true;
+    pressedAt = Clock::now();
+  }
+
+  void OnMouseUp(float x, float y, const IMouseMod&) override {
+    if (pressed && mRECT.Contains(x, y)) onTap();
+    pressed = false;
+  }
+
+  void OnTouchCancelled(float, float, const IMouseMod&) override { pressed = false; }
+
+  // Called on display ticks. While learning, any press remains a tap that cancels.
+  void Tick() {
+    if (!pressed || chord.learning || Clock::now() - pressedAt < std::chrono::milliseconds(500)) return;
+    pressed = false;
+    onHold();
+  }
+
+  void SetChord(const juno::ChordMemory& next) {
+    chord = next;
+    names = juno::chordNames(chord, false);
+    constexpr const char* states[]{"empty, tap to learn", "off", "on", "learning, tap to cancel"};
+    auto label = std::string("Chord Memory ") + states[chord.state()];
+    if (chord.count) label += ", " + juno::chordNames(chord, true);
+    SetAccessibleLabel(label.c_str());
+    SetDirty(false);
+  }
+
+  void Draw(IGraphics& g) override {
+    const bool named = chord.count && !chord.learning;
+    const char* label = chord.learning ? "Learning" : chord.state() == juno::ChordMemory::On ? "●  Chord" : "○  Chord";
+    g.DrawText(IText(12.f, chord.learning ? accent : ink, "Inter-Bold"), label,
+               named ? mRECT.GetReducedFromBottom(13) : mRECT);
+    if (!named) return;
+    const auto row = mRECT.GetFromBottom(15).GetHPadded(-2);
+    IText text(10.f, quiet, "DM-Mono");
+    auto measured = row;
+    const float width = g.MeasureText(text, names.c_str(), measured);
+    if (width > row.W()) text = text.WithSize(10.f * row.W() / width);
+    g.DrawText(text, names.c_str(), row);
+  }
+
+private:
+  std::function<void()> onTap, onHold;
+  juno::ChordMemory chord;
+  std::string names;
+  Clock::time_point pressedAt{};
+  bool pressed = false;
+};
+
 class Editor final : public IControl {
 public:
   explicit Editor(IGraphics& graphics)
@@ -1107,7 +1288,7 @@ public:
 
   void Init() {
     brand = MakeLabel(PLUG_NAME, 17.f);
-    programCode = Add(new ITextControl(IRECT(), "PRESET A01",
+    programCode = Add(new ITextControl(IRECT(), "PRESET",
       IText(11.f, quiet, "DM-Mono").WithAlign(EAlign::Near)));
     presetName = Add(new PresetNameButton([this](IControl*) { OpenSoftFocusPresets(&ui); }));
     octaveTitle = MakeLabel("Octave", 12.f);
@@ -1119,10 +1300,14 @@ public:
     octaveDown->SetAccessibleLabel("Octave down");
     octaveUp->SetAccessibleLabel("Octave up");
     holdButton = Add(new IVButtonControl(IRECT(), [this](IControl*) {
+      if (Plugin().CurrentChord().learning) return;
       keys->SetHold(!keys->IsHold());
       UpdateKeyboardLabels();
     }, "○  Hold", trim.WithLabelText(IText(12.f, ink, "Inter-Bold"))));
     holdButton->SetAccessibleLabel("Hold off");
+    chordButton = Add(new ChordButton([this] { Plugin().TapChord(); ChordEdited(); },
+                                      [this] { Plugin().LearnChord(); ChordEdited(); }));
+    chordButton->SetChord(Plugin().CurrentChord());
     graphSize = Add(new GraphSizeButton([this](IControl*) {
       graphExpanded = !graphExpanded;
       if (graphExpanded) keys->ReleaseTouches();
@@ -1146,7 +1331,8 @@ public:
     }
     heading = MakeLabel("", 20.f);
     tabs = Add(new PageTabs([this](IControl* control) {
-      page = int(std::lround(control->GetValue() * 4));
+      static_cast<AlphaJuno*>(GetDelegate())->editorPage =
+        int(std::lround(control->GetValue() * (AlphaJuno::editorPageCount - 1)));
       openPicker = -1;
       Layout();
     }, {"PLAY", "OSC", "FILTER", "AMP/FX", "ENV"}));
@@ -1164,6 +1350,9 @@ public:
     }));
 
     AddFields(playFaders, false); AddFields(oscMenus, true); AddFields(oscFaders, false);
+    controls[juno::glide] = Add(new Fader(juno::glide, "Portamento Time"));
+    controls[juno::portamento] = Add(new PortamentoButton());
+    controls[juno::modulationSensitivity] = Add(new Fader(juno::modulationSensitivity, "Modulation Sensitivity"));
     AddFields(filterMenus, true); AddFields(filterFaders, false); AddFields(ampMenus, true);
     AddFields(ampFaders, false); AddFields(envFaders, false);
     for (const auto& field : envFaders) {
@@ -1175,6 +1364,10 @@ public:
 
     reset = Add(new IVButtonControl(IRECT(), [this](IControl*) { ResetOffsets(); }, "Zero", style.WithShowValue(false)));
     envelope = Add(new Preview(PreviewKind::Envelope, {}));
+    for (const auto id : juno::envelopeTimeParameters)
+      static_cast<Fader*>(controls[id])->SetTimeEdit([this, id](bool editing) {
+        envelope->SetFaderTimeEdit(id, editing);
+      });
     filter = Add(new Preview(PreviewKind::Filter, {}));
     chorus = Add(new Preview(PreviewKind::Chorus, {10, 34}));
     keys = Add(new Keys());
@@ -1184,6 +1377,9 @@ public:
     ui.SetDisplayTickFunc([this] {
       auto& monitor = static_cast<AlphaJuno*>(GetDelegate())->monitor;
       ++ticks;
+      chordButton->Tick();
+      // Check the title even when OSC and AMP/FX have no live monitor.
+      if (ticks % 12 == 0) OnGUIIdle();
       if (!portrait && TickSoftFocusMonitor(&ui, ticks)) return;
       const bool filterPage = !filter->IsHidden();
       if (!filterPage && envelope->IsHidden()) return;
@@ -1191,8 +1387,6 @@ public:
                           monitorTabs->IsHidden() ? juno::PlayMonitor::Env : monitor.mode;
       if (ticks % 2 && source != juno::PlayMonitor::Env) return;
       if (monitor.update(source)) (filterPage ? filter : envelope)->SetDirty(false);
-      // Continuous animation can prevent iPlug's idle callback.
-      if (ticks % 12 == 0) OnGUIIdle();
     });
   }
 
@@ -1203,8 +1397,20 @@ public:
   }
 
   void OnGUIIdle() override {
+    UpdateChord();
     const auto preset = static_cast<AlphaJuno*>(GetDelegate())->CurrentPresetSession();
     presetName->SetName(preset.name);
+    const auto code = preset.id == presetCodeId ? presetCode :
+      preset.id == "factory.soft-focus" ? "A01" : "";
+    const auto caption = code.empty() ? std::string("PRESET") : "PRESET " + code;
+    if (caption != programCode->GetStr()) programCode->SetStr(caption.c_str());
+  }
+
+  void UpdatePresetCode(const std::string& id, const std::string& code) {
+    if (id != static_cast<AlphaJuno*>(GetDelegate())->CurrentPresetSession().id) return;
+    presetCodeId = id;
+    presetCode = code;
+    OnGUIIdle();
   }
 
   void SetValueFromDelegate(double value, int index) override {
@@ -1213,6 +1419,9 @@ public:
   }
 
   void Layout() {
+    OnGUIIdle();
+    const auto page = static_cast<AlphaJuno*>(GetDelegate())->editorPage;
+    tabs->SetValue(double(page) / (AlphaJuno::editorPageCount - 1));
     ui.GetControl(0)->SetTargetAndDrawRECTs(ui.GetBounds());
     const float width = ui.Width(), height = ui.Height();
     SetTargetAndDrawRECTs(ui.GetBounds());
@@ -1240,12 +1449,13 @@ public:
            envelope, filter, chorus, octaveTitle, octaveDown, octaveUp, octaveValue, holdButton,
            graphSize, monitorTabs}) item->Hide(true);
     if (settingsButton) settingsButton->Hide(true);
+    chordButton->Hide(true);
     envelope->EnableEditing(portrait);
     filter->EnableEditing(portrait);
     if (!portrait) graphExpanded = false;
     graphSize->SetExpanded(graphExpanded);
     if (portrait) {
-      LayoutPortrait(IRECT(20, 51, width - 20, height - 34));
+      LayoutPortrait(IRECT(20, 51, width - 20, height - 34), page);
       ui.SetAllControlsDirty();
       return;
     }
@@ -1295,6 +1505,10 @@ public:
       Position(*reset, (wide ? row.GetFromLeft(row.W() * .66f) : row).GetFromRight(64));
     }
     area = area.GetReducedFromTop(27);
+    if (page == 0) {
+      LayoutPerformance(area.GetFromTop(30));
+      area = area.GetReducedFromTop(30);
+    }
 
     switch (page) {
       case 0: FadersAndPreview(playFaders, area, envelope, wide, true); break;
@@ -1328,6 +1542,13 @@ public:
   }
 
 private:
+  void LayoutPerformance(const IRECT& row) {
+    Position(*controls[juno::portamento], row.GetFromLeft(52));
+    const auto sliders = row.GetReducedFromLeft(64);
+    static_cast<Fader*>(controls[juno::glide])->Place(sliders.SubRectHorizontal(2, 0).GetHPadded(-4), false);
+    static_cast<Fader*>(controls[juno::modulationSensitivity])->Place(sliders.SubRectHorizontal(2, 1).GetHPadded(-4), false);
+  }
+
   ITextControl* MakeLabel(const char* text, float size) {
     return Add(new ITextControl(IRECT(), text, IText(size, ink, "Inter-Bold").WithAlign(EAlign::Near)));
   }
@@ -1339,6 +1560,24 @@ private:
   void ShiftOctave(int delta) {
     keys->SetOctave(keys->Octave() + delta);
     UpdateKeyboardLabels();
+  }
+
+  AlphaJuno& Plugin() { return *static_cast<AlphaJuno*>(GetDelegate()); }
+
+  void ChordEdited() {
+    if (Plugin().CurrentChord().learning) {
+      keys->SetHold(false);
+      UpdateKeyboardLabels();
+    }
+    UpdateChord();
+  }
+
+  void UpdateChord() {
+    const auto chord = Plugin().CurrentChord();
+    if (chord.pack() == shownChord) return;
+    shownChord = chord.pack();
+    chordButton->SetChord(chord);
+    holdButton->SetDisabled(chord.learning);
   }
 
   void UpdateKeyboardLabels() {
@@ -1468,7 +1707,7 @@ private:
     Position(*graphSize, row.GetFromRight(44));
   }
 
-  void LayoutPortrait(const IRECT& canvas) {
+  void LayoutPortrait(const IRECT& canvas, int page) {
     rules.fill(IRECT());
     const float width = canvas.W();
     envelope->SetPlay(page == 0);
@@ -1512,11 +1751,13 @@ private:
       Position(*keys, keyBounds);
       const auto octaveRow = canvas.GetReducedFromBottom(height + 7).GetFromBottom(38);
       rules[1] = IRECT(canvas.L, octaveRow.T - 4, canvas.R, octaveRow.T - 4);
-      Position(*octaveTitle, octaveRow.GetFromLeft(60));
-      Position(*octaveDown, octaveRow.GetReducedFromLeft(60).GetFromLeft(40));
-      Position(*octaveValue, octaveRow.GetReducedFromLeft(100).GetFromLeft(38));
-      Position(*octaveUp, octaveRow.GetReducedFromLeft(138).GetFromLeft(40));
-      Position(*holdButton, octaveRow.GetFromRight(80));
+      const float spacing = std::min(1.f, (octaveRow.W() - 158) / 178);
+      Position(*octaveTitle, octaveRow.GetFromLeft(60 * spacing));
+      Position(*octaveDown, octaveRow.GetReducedFromLeft(60 * spacing).GetFromLeft(40 * spacing));
+      Position(*octaveValue, octaveRow.GetReducedFromLeft(100 * spacing).GetFromLeft(38 * spacing));
+      Position(*octaveUp, octaveRow.GetReducedFromLeft(138 * spacing).GetFromLeft(40 * spacing));
+      Position(*holdButton, octaveRow.GetFromRight(70));
+      Position(*chordButton, octaveRow.GetReducedFromRight(70).GetFromRight(88));
       body.B = octaveRow.T - 11;
     } else {
       keys->ReleaseAll();
@@ -1540,6 +1781,8 @@ private:
       case 0: {
         Position(*portraitReset, headingRow.GetFromRight(38));
         Position(*zeroHint, headingRow.GetReducedFromRight(41).GetFromRight(76));
+        LayoutPerformance(area.GetFromTop(38));
+        area = area.GetReducedFromTop(38);
         const float previewHeight = std::clamp(area.H() * .39f, 92.f, 208.f);
         const auto peek = area.GetFromBottom(previewHeight);
         LayoutMonitorHeader(peek.GetFromTop(44));
@@ -1667,18 +1910,21 @@ private:
   ITextControl* pickerHint = nullptr;
   ITextControl* brand = nullptr;
   ITextControl* programCode = nullptr;
+  std::string presetCodeId, presetCode;
   ITextControl* octaveTitle = nullptr;
   ITextControl* octaveValue = nullptr;
   ITextControl* zeroHint = nullptr;
   IVButtonControl* octaveDown = nullptr;
   IVButtonControl* octaveUp = nullptr;
   IVButtonControl* holdButton = nullptr;
+  ChordButton* chordButton = nullptr;
+  uint64_t shownChord = 0;
   GraphSizeButton* graphSize = nullptr;
   bool graphExpanded = false;
   PageTabs* monitorTabs = nullptr;
   IVButtonControl* portraitReset = nullptr;
   unsigned ticks = 0;
-  int page = 0, mode = 1;
+  int mode = 1;
   std::array<IControl*, juno::parameters.size()> controls{};
   ITextControl* heading = nullptr;
   IVTabSwitchControl* tabs = nullptr;
@@ -1691,6 +1937,11 @@ private:
   Keys* keys = nullptr;
 };
 } // namespace
+
+void UpdateAlphaJunoPresetCode(IGraphics* ui, const std::string& id, const std::string& code) {
+  if (auto* editor = static_cast<Editor*>(ui->GetControlWithTag(editorTag)))
+    editor->UpdatePresetCode(id, code);
+}
 
 void LayoutAlphaJunoEditor(IGraphics* ui) {
   if (auto* editor = ui->GetControlWithTag(editorTag)) {

@@ -20,7 +20,7 @@ The demo WAVs contain a four-second test phrase with increasing cutoff. The ster
 
 ## Build the app and AUv3
 
-On a Mac with Xcode and the iOS SDK, run from the repository root. CMake verifies the pinned iPlug2 archive by SHA-256 and stages the iOS resources in the build directory. The first configure requires network access unless you pass `-DFETCHCONTENT_SOURCE_DIR_IPLUG2=/path/to/checkout` for the same revision.
+On a Mac with Xcode, the iOS SDK, and Node.js, run from the repository root. CMake verifies the pinned iPlug2 archive by SHA-256 and stages the iOS resources in the build directory. Node generates the MIDI program table from the same factory library shown by the preset browser. The first configure requires network access unless you pass `-DFETCHCONTENT_SOURCE_DIR_IPLUG2=/path/to/checkout` for the same revision.
 
 ```sh
 cmake -S . -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0
@@ -43,10 +43,36 @@ Select 03 under Pulse, Saw, or both to enable PW/PWM. At rate zero, depth fixes 
 Envelope time uses separate measured curves for T1–T4. At 64, the model reaches 90% attack in about 0.36 seconds and releases to 10% in about 0.90 seconds. Key follow speeds up the envelope as pitch rises. The envelope graphs use schematic stage widths based on T1–T4, with a minimum of 20 units and a fixed 52-unit Hold. Live voice dots follow the engine’s actual stage progress. Timing and pitch modulation depths are provisional until the hardware comparison. The HPF settings provide a bass shelf, flat response, and two high-pass settings near 200 Hz and 800 Hz. The resonant low-pass runs per voice with a 24 dB/octave slope. The cutoff control interpolates measured frequency points with 8 Hz and 33 kHz endpoint targets, and limits the upper end by the render sample rate. Filter envelope mode selects normal, inverted, velocity-scaled envelope, or velocity alone. Key follow, LFO and aftertouch also modulate cutoff. The amp combines gate or envelope level with the selected dynamics mode, amp level and aftertouch. Chorus modulates two delay taps and fades to dry mono when switched off. HPF frequencies, filter shape and chorus timing are provisional until the hardware comparison.
 
 - The instrument receives notes from its touch keyboard, standalone Core MIDI sources and the AUv3 host. The standalone app connects available Core MIDI sources automatically. It tracks held and sustained notes per source and releases them on disconnect. Route and interruption handling live in the standalone host. In AUv3, all external routing remains with the host.
-- The host has 40 stable parameter addresses. Pulse, saw, sub, footage, sub level, noise level, pulse width, PWM rate and bend range are connected to the DCO and MIDI paths. Cutoff (16) and Brilliance (36) control the filter. Moving the slider changes the base cutoff. Brilliance adds a signed offset without changing that base. Only the effective result clips at 0 or 127.
+- The host has 43 parameter addresses. Glide Time retains address 40. Portamento (41) and Modulation Sensitivity (42) are global performance settings alongside Glide Time. Cutoff (16) and Brilliance (36) control the filter. Brilliance adds a signed offset without changing the base cutoff. Only the effective result clips at 0 or 127.
 - The audio thread reads the patch controls once per block and smooths filter changes over approximately 4 ms. MIDI uses sample offsets. The six voices are shared across MIDI channels. A repeated channel/key retriggers its slot. A new key first uses an empty slot, then steals the oldest releasing voice, then the oldest pedal-held voice, then the oldest held voice. Note-off releases the key or holds it until CC64 is lifted. Pitch bend and sustain are channel-specific. A full event queue silences all voices to prevent stuck notes.
 - The DCO shapes follow the editor's waveform drawings. PolyBLEP smooths waveform discontinuities and unresolved high-frequency content is attenuated. JU-1 hardware matching is tracked separately in [issue 13](https://github.com/hexsecs/alpha-dco/issues/13).
-- The 44-byte v1 patch starts with ASCII AJ, version 1 and count 40, followed by one byte per [programmer and performance control](design/soft-focus/README.md). Each byte is the value minus the minimum in [Patch.h](../core/Patch.h). Offset zero encodes as 32. All four offsets have separate fields, and zeroing them restores the unmodified tone even after an effective setting clipped. Invalid chunks leave the current patch unchanged. This is an internal format. JU-1 SysEx is separate.
+- The internal patch starts with ASCII AJ, version 1 and a parameter count, followed by one byte per control. The current 47-byte patch stores 43 values. Earlier 40- and 41-value patches and user bank files still load. When restoring a 41-value session, a nonzero Glide value restores Portamento on. Zero resets the four Tone Modify offsets. The performance settings survive a tone change and are recalled with the AUv3 session. Tone SysEx keeps the hardware layout.
+
+## MIDI performance controls
+
+PLAY has separate **Porta** and **Time** controls. Time runs from 0 (no slide) to 127 (longest slide). **Mod Sens** sets the depth of the modulation lever from 0 to 127, independently of the current tone. The app starts at 32, the example setting in the JU-1 manual. [Roland Alpha Juno-2 manual](https://cdn.roland.com/assets/media/pdf/JUNO-2_OM.pdf#page=15) · [Roland Alpha Juno-1 manual](https://synthfool.com/docs/Roland/Juno_Series/Roland_Alpha_Juno_1.pdf#page=14)
+
+The app uses a constant-time ramp in semitones, lasting `4 × (value / 127)²` seconds. Each reused voice starts from its most recent pitch on the same MIDI channel. A fresh voice starts on target. The ramp, voice assignment, and lever response curve are app approximations pending measurements from a physical Alpha Juno.
+
+| MIDI CC | Behavior |
+| --- | --- |
+| 1 | Adds DCO vibrato on the receiving channel, up to Mod Sens. The tone's own pitch and filter LFO depths remain independent. |
+| 5 | Sets glide time on the receiving channel until the panel time is changed or controllers are reset. |
+| 64 | Holds released notes at 64–127 and releases them at 0–63. |
+| 65 | Turns portamento on at 64–127 or off at 0–63. The panel switch can take over again. |
+| 120 | Silences the channel immediately. |
+| 121 | Resets the channel's controllers, including mod wheel and portamento overrides. |
+| 123 | Releases held notes, respecting sustain. |
+
+MIDI Program Change follows the JU-1/JU-2 split. Wire values 0–63 address Memory and 64–127 address Preset. In Alpha DCO, Memory uses My Presets until a user tone is loaded, then uses that tone's bank. Preset values 64–79 address the 16 included tones in A/B order. Empty slots are ignored. Selection runs on the UI timer, so send a Program Change ahead of the notes that use it. MIDI selection replaces working tone edits. [Roland Alpha Juno-2 MIDI implementation](https://cdn.roland.com/assets/media/pdf/JUNO-2_OM.pdf#page=48)
+
+## Chord Memory
+
+Chord Memory works in the standalone app and the AUv3. Press and hold **Chord** beside the keyboard controls, play a chord on the touch keyboard or a MIDI controller, and release every key. The first six different pitches are stored, in any order and from any channel, and Chord Memory turns on. The control shows **Learning** (**Learn** in landscape) meanwhile, and tapping it cancels and keeps the previous chord. Tapping with no stored chord also starts learning. Hold is off while learning, and the octave buttons are ignored so middle C is always C4.
+
+Tap **Chord** to turn it on or off. The stored notes appear under the label. Play **C4** to hear the original pitches or another key to transpose them. Pitches outside the MIDI range are left out. Chord notes share the six voices, so a new six-note chord replaces the last one and three-note chords can overlap twice. A one-note chord plays monophonically. With portamento on, each note glides from the note in the same position of the previous chord.
+
+There is one chord per instance, separate from presets. An AUv3 host saves the chord and its on/off setting with the session. The standalone app remembers both between launches. Sessions saved before Chord Memory open with no chord. Older builds cannot open sessions saved by this one. In the standalone app, a sustain pedal held during learning keeps its keys down until the pedal lifts. [Roland Alpha Juno-2 owner's manual](https://cdn.roland.com/assets/media/pdf/JUNO-2_OM.pdf#page=9)
 
 ## Standalone MIDI settings
 
@@ -127,12 +153,14 @@ In Manage, **Select Presets** lets you choose several to delete at once. **Revie
 
 User-bank files live in Application Support. Standalone and AUv3 use their respective iOS containers. Updates use a file lock and atomic replacement. When the current bank is malformed, the previous valid snapshot is used. User tones have stable UUIDs. Bank version 1 migrates to version 2 without relying on the factory bank order.
 
-AUv3 session state contains the full edited patch and source label, plus the source tone used as the edit baseline. The host can restore that state after the source preset is renamed or deleted. The previous 44-byte state still loads.
+AUv3 session state contains the full edited patch and source label, plus the source tone used as the edit baseline. The host can restore that state after the source preset is renamed or deleted. The earlier 44- and 45-byte patch formats still load.
 
 Run the portable session and browser tests with `ctest --test-dir build -R preset-session --output-on-failure` and `node tests/soft-focus.cjs`. On macOS, run the bank persistence and recovery test with:
 
 ```sh
-xcrun --sdk macosx clang++ -std=c++17 -fobjc-arc -Icore -framework Foundation ios/PresetBank.mm tests/preset-bank.mm -o build/preset-bank-tests
+mkdir -p build/factory-programs
+node ios/factory-programs.cjs docs/design/soft-focus/prototype/state.js docs/design/soft-focus/prototype/library.js build/factory-programs/FactoryPrograms.h
+xcrun --sdk macosx clang++ -std=c++17 -fobjc-arc -Icore -Ibuild/factory-programs -framework Foundation ios/PresetBank.mm tests/preset-bank.mm -o build/preset-bank-tests
 build/preset-bank-tests
 ```
 
