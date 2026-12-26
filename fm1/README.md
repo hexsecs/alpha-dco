@@ -1,6 +1,6 @@
 # Alpha DCO for M-VAVE FM-1
 
-[Play in your browser](https://hexsecs.github.io/alpha-dco/emu/) or download the [RemoteFM1 beta](https://github.com/hexsecs/alpha-dco/releases/tag/fm1-v0.1.2). In RemoteFM1, open the firmware picker, choose **Add firmware**, and select the downloaded `.rfm1`. This runs on the host without flashing a hardware synth.
+[Play in your browser](https://hexsecs.github.io/alpha-dco/emu/) or download the [RemoteFM1 beta](https://github.com/hexsecs/alpha-dco/releases/tag/fm1-v0.1.4). In RemoteFM1, open the firmware picker, choose **Add firmware**, and select the downloaded `.rfm1`. This runs on the host without flashing a hardware synth.
 
 ## Install on an M-VAVE FM-1
 
@@ -37,13 +37,13 @@ The host test writes screenshots and a note recording to `build-fm1/`. The demo 
 Activate Emscripten (tested with 7.0.5) and run these commands from the checked-out release commit. The RemoteFM1 build stages its sources under `build-fm1/remote` so that the embedded source URL identifies this repository and commit. The web build uses the fm1-base emulator and the colors in `RemoteFM1Metadata.json`.
 
 ```sh
-fm1/build.sh --rfm1 --release 0.1.2
-node "$FM1_BASE/tests/rfm1_test.mjs" build-fm1/alpha-dco-0.1.2.rfm1
-fm1/build.sh --web --release 0.1.2
+fm1/build.sh --rfm1 --release 0.1.4
+node "$FM1_BASE/tests/rfm1_test.mjs" build-fm1/alpha-dco-0.1.4.rfm1
+fm1/build.sh --web --release 0.1.4
 python3 -m http.server 8000 --directory build-fm1/site --bind 127.0.0.1
 ```
 
-Open [the local player](http://127.0.0.1:8000/emu/), switch on, then play with Q–I or A–K. The hardware build uses `fm1/build.sh --release 0.1.2`. Before submitting to The Firmware Hub, verify its identity against the live hub registry, install from stock V15 and another firmware, and verify switching away again.
+Open [the local player](http://127.0.0.1:8000/emu/), switch on, then play with Q–I or A–K. The hardware build uses `fm1/build.sh --release 0.1.4`. Before submitting to The Firmware Hub, verify its identity against the live hub registry, install from stock V15 and another firmware, and verify switching away again.
 
 ## Play
 
@@ -74,4 +74,4 @@ The single-precision C engine has six voices at 44.1 kHz. It imports the 16 fact
 
 USB and TRS MIDI input support notes, pressure, pitch bend, modulation and panic. No Bluetooth, external clock sync, SysEx librarian or MIDI output in this build. The app stores its own versioned bank on the FM-1. It leaves the shared preset serialization and iPhone targets unchanged.
 
-To stage the installer alongside the player after both builds, run `python3 fm1/installer.py "$FM1_BASE" 0.1.2 build-fm1/site`.
+To stage the installer alongside the player after both builds, run `python3 fm1/installer.py "$FM1_BASE" 0.1.4 build-fm1/site`.
