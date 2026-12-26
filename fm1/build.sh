@@ -20,6 +20,9 @@ src=docs/design/soft-focus/prototype
 node ios/factory-programs.cjs "$src/state.js" "$src/library.js" build-fm1/factory.h
 c++ -std=c++17 -Icore -Ibuild-fm1 fm1/tables.cpp -o build-fm1/tables
 build-fm1/tables > "$app/tables.h"
+# Pillow loads FriBiDi dynamically on macOS, as in fm1-base's font build.
+DYLD_FALLBACK_LIBRARY_PATH="${DYLD_FALLBACK_LIBRARY_PATH:+$DYLD_FALLBACK_LIBRARY_PATH:}/opt/homebrew/lib:/usr/local/lib:/usr/lib" \
+  "$sdk/.venv/bin/python" fm1/readout.py "$sdk" "$app/readout.h"
 "$sdk/.venv/bin/python" "$sdk/tools/build.py" "$app" "$@"
 case "$target" in
   --host) "$app/build/host/alpha-dco_host" fm1/test.txt "$PWD/build-fm1" ;;

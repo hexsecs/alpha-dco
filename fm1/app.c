@@ -2,6 +2,7 @@
 #include "engine.h"
 #include "fastmath.h"
 #include "tables.h"
+#include "readout.h"
 
 enum {
     HOME,
@@ -672,8 +673,6 @@ static void drawMiddle(void) {
             centered(120, 44, &FONT_M, notice, INK);
         else {
             int v = focus == NP ? edit.pos : p[focus];
-            centered(120, 10, &FONT_B, focus == NP ? "MACRO" : label[focus], INK);
-            centered(120, 36, &FONT_L, number(v), ORANGE);
             const float *curve = focus == 26   ? attackSec
                                  : focus == 28 ? breakSec
                                  : focus == 30 ? decaySec
@@ -682,10 +681,14 @@ static void drawMiddle(void) {
                                  : focus == 24 ? lfoHz
                                  : focus == 34 ? chorusHz
                                                : 0;
+            centered(120, curve ? 2 : 7, &FONT_M, focus == NP ? "MACRO" : label[focus], INK);
+            centered(120, curve ? 22 : 31, &FONT_VALUE, number(v), ORANGE);
             if (curve) {
-                int hz = focus == 24 || focus == 34;
-                int x = cv_text(85, 80, &FONT_B, number((int)(curve[v] * 1000 + .5f)), INK);
-                cv_text(x + 4, 80, &FONT_B, hz ? "mHz" : "ms", INK);
+                const char *unit = focus == 24 || focus == 34 ? "mHz" : "ms";
+                const char *amount = number((int)(curve[v] * 1000 + .5f));
+                int x = (240 - text_w(&FONT_B, amount) - 4 - text_w(&FONT_B, unit)) / 2;
+                x = cv_text(x, 100, &FONT_B, amount, INK);
+                cv_text(x + 4, 100, &FONT_B, unit, INK);
             }
         }
     } else if (page == MACRO)

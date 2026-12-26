@@ -164,3 +164,20 @@ wait 800
 expect slot 19
 expect macro 127
 expect cutoff 0
+# Inspect the temporary value readout and its return to the graph.
+tap HOME
+spin K1 -64
+wait 100
+shot value-negative.png
+tap ENV
+spin K1 127
+wait 100
+shot value-time.png
+spin K1 -124
+wait 100
+shot value-single.png
+spin ALGO -1
+wait 100
+shot value-macro.png
+wait 800
+shot value-restored.png
