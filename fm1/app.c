@@ -504,7 +504,7 @@ static void plotGrid(void) {
     for (int i = 0; i <= 4; i++)
         cv_rect(9, 10 + i * 86 / 4, 223, 1, RULE);
 }
-static void drawEnvelope(void) {
+static void drawEnvelope(int showLabels) {
     int8_t *p = edit.sound.p;
     int x[] = {9, 0, 0, 0, 0, 231},
         y[] = {
@@ -524,7 +524,8 @@ static void drawEnvelope(void) {
             cv_rect(x[i], j, 1, 2, RGB(140, 140, 130));
         cv_line(x[i], y[i], x[i + 1], y[i + 1], INK);
         cv_line(x[i], y[i] - 1, x[i + 1], y[i + 1] - 1, INK);
-        centered((x[i] + x[i + 1]) / 2, 99, &FONT_XS, stages[i], INK);
+        if (showLabels)
+            centered((x[i] + x[i + 1]) / 2, 99, &FONT_XS, stages[i], INK);
     }
     for (int i = 1; i < 5; i++) {
         disc(x[i], y[i], 4, INK);
@@ -636,7 +637,7 @@ static void drawWaves(void) {
         }
     }
 }
-static void drawTrace(int filter) {
+static void drawTrace(int filter, int showLabels) {
     plotGrid();
     unsigned end = monitor.writePos;
     if (filter)
@@ -656,8 +657,11 @@ static void drawTrace(int filter) {
         }
         last = y;
     }
-    if (filter) {
+    if (filter)
         disc(edge, bound(42 - edit.sound.p[17] / 4, 10, 96), 4, ORANGE);
+    if (!showLabels)
+        return;
+    if (filter) {
         cv_text(8, 99, &FONT_XS, "20", INK);
         centered(83, 99, &FONT_XS, "200", INK);
         centered(157, 99, &FONT_XS, "2k", INK);
@@ -665,33 +669,47 @@ static void drawTrace(int filter) {
     } else
         centered(120, 100, &FONT_XS, "SCOPE", INK);
 }
+static void drawQuickValue(void) {
+    // Keep the live panel at 3/8 contrast under the readout. The canvas is
+    // big-endian RGB565, so mix its channels separately before drawing text.
+    for (uint32_t i = 0; i < cv_w * cv_h; ++i) {
+        if (cv_px[i] == swap16(PAPER))
+            continue;
+        uint16_t pixel = swap16(cv_px[i]);
+        unsigned r = (3 * (pixel >> 11) + 5 * (PAPER >> 11) + 4) / 8;
+        unsigned g = (3 * ((pixel >> 5) & 63) + 5 * ((PAPER >> 5) & 63) + 4) / 8;
+        unsigned b = (3 * (pixel & 31) + 5 * (PAPER & 31) + 4) / 8;
+        cv_px[i] = swap16((r << 11) | (g << 5) | b);
+    }
+
+    int v = focus == NP ? edit.pos : edit.sound.p[focus];
+    const float *curve = focus == 26   ? attackSec
+                         : focus == 28 ? breakSec
+                         : focus == 30 ? decaySec
+                         : focus == 32 ? releaseSec
+                         : focus == 25 ? delaySec
+                         : focus == 24 ? lfoHz
+                         : focus == 34 ? chorusHz
+                                       : 0;
+    centered(120, curve ? 2 : 7, &FONT_M, focus == NP ? "MACRO" : label[focus], INK);
+    centered(120, curve ? 22 : 31, &FONT_VALUE, number(v), ORANGE);
+    if (curve) {
+        const char *unit = focus == 24 || focus == 34 ? "mHz" : "ms";
+        const char *amount = number((int)(curve[v] * 1000 + .5f));
+        int x = (240 - text_w(&FONT_B, amount) - 4 - text_w(&FONT_B, unit)) / 2;
+        x = cv_text(x, 100, &FONT_B, amount, INK);
+        cv_text(x + 4, 100, &FONT_B, unit, INK);
+    }
+}
+
 static void drawMiddle(void) {
     cv_begin(240, 120, PAPER);
     int8_t *p = edit.sound.p;
-    if ((int32_t)(until - plat_ms()) > 0 && (notice || focus >= 0)) {
-        if (notice)
-            centered(120, 44, &FONT_M, notice, INK);
-        else {
-            int v = focus == NP ? edit.pos : p[focus];
-            const float *curve = focus == 26   ? attackSec
-                                 : focus == 28 ? breakSec
-                                 : focus == 30 ? decaySec
-                                 : focus == 32 ? releaseSec
-                                 : focus == 25 ? delaySec
-                                 : focus == 24 ? lfoHz
-                                 : focus == 34 ? chorusHz
-                                               : 0;
-            centered(120, curve ? 2 : 7, &FONT_M, focus == NP ? "MACRO" : label[focus], INK);
-            centered(120, curve ? 22 : 31, &FONT_VALUE, number(v), ORANGE);
-            if (curve) {
-                const char *unit = focus == 24 || focus == 34 ? "mHz" : "ms";
-                const char *amount = number((int)(curve[v] * 1000 + .5f));
-                int x = (240 - text_w(&FONT_B, amount) - 4 - text_w(&FONT_B, unit)) / 2;
-                x = cv_text(x, 100, &FONT_B, amount, INK);
-                cv_text(x + 4, 100, &FONT_B, unit, INK);
-            }
-        }
-    } else if (page == MACRO)
+    int temporary = (int32_t)(until - plat_ms()) > 0;
+    int quickValue = temporary && !notice && focus >= 0;
+    if (temporary && notice)
+        centered(120, 44, &FONT_M, notice, INK);
+    else if (page == MACRO)
         drawMacro();
     else if (page == SAVE_AS) {
         centered(120, 17, &FONT_B, "USER SLOT", INK);
@@ -705,15 +723,18 @@ static void drawMiddle(void) {
                         ? ORANGE
                         : INK);
         }
-        centered(120, 92, &FONT_B, recording ? "RECORD" : controlsUI.play ? "PLAY" : "STOP", INK);
+        if (!quickValue)
+            centered(120, 92, &FONT_B, recording ? "RECORD" : controlsUI.play ? "PLAY" : "STOP", INK);
     } else if (page == OSC || page == MIX || page == PWM)
         drawWaves();
     else if (page == FILTER || page == MOD || (page == HOME && graph == 1))
-        drawTrace(1);
+        drawTrace(1, !quickValue);
     else if ((page == HOME && graph == 0) || page == ENV1 || page == ENV2)
-        drawEnvelope();
+        drawEnvelope(!quickValue);
     else
-        drawTrace(0);
+        drawTrace(0, !quickValue);
+    if (quickValue)
+        drawQuickValue();
     cv_blit(0, 32);
 }
 static void drawPanel(void) {

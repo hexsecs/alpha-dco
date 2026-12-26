@@ -181,3 +181,13 @@ wait 100
 shot value-macro.png
 wait 800
 shot value-restored.png
+tap EDIT
+spin K2 2
+wait 90
+shot value-wave.png
+tap SEL
+key 7 down
+spin K1 93
+wait 100
+shot value-spectrum.png
+key 7 up
