@@ -1,5 +1,5 @@
 name = "Alpha-DCO"
-id_prefix = "FM-1_73"
+id_prefix = "FM-1_627416"
 usb_manufacturer = "hexsecs"
 usb_product = "Alpha DCO FM-1"
 o2 = ["engine.c"]
@@ -12,3 +12,6 @@ tags = ["synth"]
 stack_check = true
 tagline = "Six voices and a four-target performance macro for FM-1"
 ir_pass = "stack_ir.py"
+site = "https://hexsecs.github.io/alpha-dco/emu/"
+install = "https://github.com/hexsecs/alpha-dco/releases"
+screenshot = "fm1/card.png"

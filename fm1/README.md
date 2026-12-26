@@ -1,6 +1,8 @@
 # Alpha DCO for M-VAVE FM-1
 
-Experimental device firmware. The host simulator runs the same app and DSP as the device. Hardware audio deadlines, panel calibration, MIDI ports, flash persistence and update/recovery still need a physical FM-1 test. Back up the instrument before attempting an update. No installer or release has been published.
+[Play in your browser](https://hexsecs.github.io/alpha-dco/emu/) or download the [RemoteFM1 beta](https://github.com/hexsecs/alpha-dco/releases/tag/fm1-v0.1.0). In RemoteFM1, open the firmware picker, choose **Add firmware**, and select the downloaded `.rfm1`. This runs on the host without flashing a hardware synth.
+
+**Hardware status** The host simulator runs the same app and DSP as the device. Hardware audio deadlines, panel calibration, MIDI ports, flash persistence and update/recovery still need a physical FM-1 test. Back up the instrument before attempting an update. The hardware package is excluded from the beta release.
 
 ## Build
 
@@ -13,7 +15,7 @@ git clone https://github.com/charlesvestal/fm1-base.git "$FM1_BASE"
   cd "$FM1_BASE"
   git checkout 6701f09b64f5ae2ec0f1a79f69b8b72af5f19bd5
   git submodule update --init --recursive
-  tools/setup_toolchain.sh --only python,jieli,ac79-sdk
+  tools/setup_toolchain.sh --only python,jieli,ac79-sdk,fm1-reader
 )
 fm1/build.sh --host
 "$FM1_BASE/alpha-dco/build/host/alpha-dco_host" fm1/demo.txt build-fm1
@@ -21,6 +23,19 @@ fm1/build.sh
 ```
 
 The host test writes screenshots and a note recording to `build-fm1/`. The demo records a Soft Focus macro sweep to `soft-focus.wav`. The device build checks static stack bounds and memory layout, then copies `alpha-dco.fwsc` to the same directory. It never flashes the instrument. See the [platform licensing notes](https://github.com/charlesvestal/fm1-base/blob/6701f09b64f5ae2ec0f1a79f69b8b72af5f19bd5/LICENSING.md) before redistributing a package.
+
+## Browser and RemoteFM1 builds
+
+Activate Emscripten (tested with 7.0.5) and run these commands from the checked-out release commit. The RemoteFM1 build stages its sources under `build-fm1/remote` so that the embedded source URL identifies this repository and commit. The web build uses the fm1-base emulator and the colors in `RemoteFM1Metadata.json`.
+
+```sh
+fm1/build.sh --rfm1 --release 0.1.0
+node "$FM1_BASE/tests/rfm1_test.mjs" build-fm1/alpha-dco-0.1.0.rfm1
+fm1/build.sh --web --release 0.1.0
+python3 -m http.server 8000 --directory build-fm1/site --bind 127.0.0.1
+```
+
+Open [the local player](http://127.0.0.1:8000/emu/), switch on, then play with Q–I or A–K. The hardware build uses `fm1/build.sh --release 0.1.0`. Before publishing that file, verify its identity against the live hub registry, install from stock V15 and another firmware, and verify switching away again.
 
 ## Play
 
