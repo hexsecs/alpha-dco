@@ -13,5 +13,5 @@ stack_check = true
 tagline = "Six voices and a four-target performance macro for FM-1"
 ir_pass = "stack_ir.py"
 site = "https://hexsecs.github.io/alpha-dco/emu/"
-install = "https://github.com/hexsecs/alpha-dco/releases"
+install = "https://hexsecs.github.io/alpha-dco/install/"
 screenshot = "fm1/card.png"

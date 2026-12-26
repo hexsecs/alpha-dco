@@ -1,8 +1,16 @@
 # Alpha DCO for M-VAVE FM-1
 
-[Play in your browser](https://hexsecs.github.io/alpha-dco/emu/) or download the [RemoteFM1 beta](https://github.com/hexsecs/alpha-dco/releases/tag/fm1-v0.1.0). In RemoteFM1, open the firmware picker, choose **Add firmware**, and select the downloaded `.rfm1`. This runs on the host without flashing a hardware synth.
+[Play in your browser](https://hexsecs.github.io/alpha-dco/emu/) or download the [RemoteFM1 beta](https://github.com/hexsecs/alpha-dco/releases/tag/fm1-v0.1.2). In RemoteFM1, open the firmware picker, choose **Add firmware**, and select the downloaded `.rfm1`. This runs on the host without flashing a hardware synth.
 
-**Hardware status** The host simulator runs the same app and DSP as the device. Hardware audio deadlines, panel calibration, MIDI ports, flash persistence and update/recovery still need a physical FM-1 test. Back up the instrument before attempting an update. The hardware package is excluded from the beta release.
+## Install on an M-VAVE FM-1
+
+**Experimental hardware beta.** The host simulator runs the same app and DSP as the device. Hardware audio deadlines, panel calibration, MIDI ports, flash persistence and update/recovery still need a physical FM-1 test. Back up the instrument before attempting an update. An interrupted or unsuccessful update can leave the FM-1 unable to start.
+
+1. Back up your current settings and sounds using your existing firmware's tools. Close MIDI apps and connect the FM-1 directly to the computer with a USB data cable.
+2. Open the [Alpha DCO installer](https://hexsecs.github.io/alpha-dco/install/) in desktop Chrome or Edge. Check the displayed version and choose **Install**. Allow MIDI access and confirm the update for the FM-1.
+3. Keep USB connected until the installer finishes and the unit restarts. Start with the volume low and check A01 Soft Focus. Turn MACRO and confirm the enlarged value appears above the live envelope.
+
+The installer loads the hardware `.fwsc` automatically. The `.rfm1` file is for RemoteFM1 only. To restore the official firmware, follow **Back to the stock firmware** on the installer page. If the unit will not start, see the [Felucca recovery tools](https://github.com/hugelton/felucca-bsp/tree/main/tools).
 
 ## Build
 
@@ -29,13 +37,13 @@ The host test writes screenshots and a note recording to `build-fm1/`. The demo 
 Activate Emscripten (tested with 7.0.5) and run these commands from the checked-out release commit. The RemoteFM1 build stages its sources under `build-fm1/remote` so that the embedded source URL identifies this repository and commit. The web build uses the fm1-base emulator and the colors in `RemoteFM1Metadata.json`.
 
 ```sh
-fm1/build.sh --rfm1 --release 0.1.0
-node "$FM1_BASE/tests/rfm1_test.mjs" build-fm1/alpha-dco-0.1.0.rfm1
-fm1/build.sh --web --release 0.1.0
+fm1/build.sh --rfm1 --release 0.1.2
+node "$FM1_BASE/tests/rfm1_test.mjs" build-fm1/alpha-dco-0.1.2.rfm1
+fm1/build.sh --web --release 0.1.2
 python3 -m http.server 8000 --directory build-fm1/site --bind 127.0.0.1
 ```
 
-Open [the local player](http://127.0.0.1:8000/emu/), switch on, then play with Q–I or A–K. The hardware build uses `fm1/build.sh --release 0.1.0`. Before publishing that file, verify its identity against the live hub registry, install from stock V15 and another firmware, and verify switching away again.
+Open [the local player](http://127.0.0.1:8000/emu/), switch on, then play with Q–I or A–K. The hardware build uses `fm1/build.sh --release 0.1.2`. Before submitting to The Firmware Hub, verify its identity against the live hub registry, install from stock V15 and another firmware, and verify switching away again.
 
 ## Play
 
@@ -65,3 +73,5 @@ SELECT scrolls pages. Hold SEL and press black keys from left to right for oscil
 The single-precision C engine has six voices at 44.1 kHz. It imports the 16 factory programs, parameter limits and calibration tables from the desktop and iOS sources at build time. Oscillator edges, linear envelope segments, filter tracking, glide, chorus and control-rate modulation differ from the C++ engine. The filter curve is illustrative, with a live 256-point FFT behind it. The display reads from a monitor buffer. No FFT or drawing runs in the render interrupt.
 
 USB and TRS MIDI input support notes, pressure, pitch bend, modulation and panic. No Bluetooth, external clock sync, SysEx librarian or MIDI output in this build. The app stores its own versioned bank on the FM-1. It leaves the shared preset serialization and iPhone targets unchanged.
+
+To stage the installer alongside the player after both builds, run `python3 fm1/installer.py "$FM1_BASE" 0.1.2 build-fm1/site`.
