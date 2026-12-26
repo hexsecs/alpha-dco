@@ -397,6 +397,28 @@ static void handleButton(int b, int held, uint32_t keys) {
         break;
     }
 }
+// Navigation and the latched LED share the same section boundaries.
+static const struct {
+    int first, last;
+} sections[] = {
+    [B_FX] = {CHORUS, AMP}, [B_SEL] = {FILTER, MOD}, [B_ENV] = {ENV1, ENV2},
+    [B_LFO] = {LFO, PWM},   [B_EDIT] = {OSC, PITCH}, [B_GLO] = {VOICE, SYSTEM},
+};
+
+static uint32_t sectionLight(void) {
+    for (int b = B_FX; b <= B_GLO; b++)
+        if (page >= sections[b].first && page <= sections[b].last)
+            return DOWN(b);
+    switch (page) {
+    case HOME: return DOWN(B_HOME);
+    case ARP: return DOWN(B_ARP);
+    case SEQ: return DOWN(B_SEQ);
+    case MACRO: return DOWN(B_SEL);
+    case SAVE_AS: return DOWN(B_SAVE);
+    default: return 0;
+    }
+}
+
 static void panelInput(void) {
     uint32_t btn = plat_buttons(), now = plat_ms();
     touch_poll();
@@ -409,9 +431,8 @@ static void panelInput(void) {
             notice = 0;
             focus = -1;
             if (b <= B_GLO && b != B_SEL) {
-                static const int first[] = {CHORUS, FILTER, ENV1, LFO, OSC, VOICE};
-                static const int last[] = {AMP, MOD, ENV2, PWM, PITCH, SYSTEM};
-                page = page >= first[b] && page < last[b] ? page + 1 : first[b];
+                int first = sections[b].first;
+                page = page >= first && page < sections[b].last ? page + 1 : first;
             }
         }
     for (int i = 0; i < NE; i++) {
@@ -466,9 +487,8 @@ static void panelInput(void) {
     keysDown = keys;
     publish();
     plat_glow(1);
-    plat_leds(btn | (dirty ? DOWN(B_SAVE) : 0) | (controlsUI.arp ? DOWN(B_ARP) : 0) |
-                  (recording ? DOWN(B_REC) : 0) | (controlsUI.play ? DOWN(B_PLAY) : 0) |
-                  (page == SEQ ? DOWN(B_SEQ) : 0),
+    plat_leds(btn | sectionLight() | (dirty ? DOWN(B_SAVE) : 0) | (controlsUI.arp ? DOWN(B_ARP) : 0) |
+                  (recording ? DOWN(B_REC) : 0) | (controlsUI.play ? DOWN(B_PLAY) : 0),
               keys);
 }
 void app_input_only(void) { panelInput(); }
@@ -825,6 +845,8 @@ void app_frame(void) {
 int app_expect(const char *what, int *got) {
     if (!strcmp(what, "page"))
         *got = page;
+    else if (!strcmp(what, "lights"))
+        *got = (int)lit_btn;
     else if (!strcmp(what, "macro"))
         *got = edit.pos;
     else if (!strcmp(what, "slot"))

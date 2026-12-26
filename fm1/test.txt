@@ -191,3 +191,81 @@ spin K1 93
 wait 100
 shot value-spectrum.png
 key 7 up
+# Bright button mask after release, in FM-1 panel order. Load a clean patch.
+turn PRESET 1
+tap HOME
+wait 100
+expect lights 64
+tap FX
+wait 80
+expect lights 1
+tap FX
+wait 80
+expect lights 1
+tap SEL
+wait 80
+expect lights 2
+tap SEL
+wait 80
+expect lights 2
+tap ENV
+wait 80
+expect lights 4
+tap ENV
+wait 80
+expect lights 4
+tap LFO
+wait 80
+expect lights 8
+tap LFO
+wait 80
+expect lights 8
+tap EDIT
+wait 80
+expect lights 16
+tap EDIT
+wait 80
+expect lights 16
+tap EDIT
+wait 80
+expect lights 16
+tap GLO
+wait 80
+expect lights 32
+tap GLO
+wait 80
+expect lights 32
+tap GLO
+wait 80
+expect lights 32
+spin SELECT 1
+wait 80
+expect lights 256
+spin SELECT 1
+wait 80
+expect lights 512
+press ENV
+wait 550
+expect lights 4
+release ENV
+wait 80
+expect lights 512
+press SEL
+turn ALGO 1
+release SEL
+wait 80
+expect lights 2
+press SAVE
+wait 550
+release SAVE
+wait 80
+expect lights 128
+# Leave transport, recording, ARP and dirty indicators on while editing.
+tap HOME
+tap ARP
+tap PLAY
+tap REC
+tap EDIT
+spin K1 1
+wait 80
+expect lights 3472
