@@ -25,7 +25,10 @@ DYLD_FALLBACK_LIBRARY_PATH="${DYLD_FALLBACK_LIBRARY_PATH:+$DYLD_FALLBACK_LIBRARY
   "$sdk/.venv/bin/python" fm1/readout.py "$sdk" "$app/readout.h"
 "$sdk/.venv/bin/python" "$sdk/tools/build.py" "$app" "$@"
 case "$target" in
-  --host) "$app/build/host/alpha-dco_host" fm1/test.txt "$PWD/build-fm1" ;;
+  --host)
+    "$app/build/host/alpha-dco_host" fm1/test.txt "$PWD/build-fm1"
+    "$app/build/host/alpha-dco_host" fm1/release-test.txt "$PWD/build-fm1"
+    "$sdk/.venv/bin/python" fm1/check-release.py ;;
   --web)
     python3 fm1/site.py "$sdk" "$app" build-fm1/site
     ;;

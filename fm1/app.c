@@ -555,8 +555,11 @@ static void drawEnvelope(int showLabels) {
         int s = monitor.stage[i];
         if (s < 1 || s > 5)
             continue;
-        int px = x[s - 1] + (x[s] - x[s - 1]) * (s == 4 ? 64 : monitor.progress[i]) / 127;
-        int py = 96 - 86 * monitor.level[i] / 127;
+        int progress = s == 4 ? 64 : monitor.progress[i];
+        int px = x[s - 1] + (x[s] - x[s - 1]) * progress / 127;
+        // Audio releases from the instantaneous level. The drawn T4 always starts at L3.
+        int py = s == 5 ? y[4] + (y[5] - y[4]) * progress / 127
+                        : 96 - 86 * monitor.level[i] / 127;
         disc(px, py, 4, PAPER);
         disc(px, py, 3, ORANGE);
     }
