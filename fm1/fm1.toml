@@ -1,0 +1,14 @@
+name = "Alpha-DCO"
+id_prefix = "FM-1_73"
+usb_manufacturer = "hexsecs"
+usb_product = "Alpha DCO FM-1"
+o2 = ["engine.c"]
+font_full = ["M"]
+repo = "https://github.com/hexsecs/alpha-dco"
+licence = "GPL-3.0-only"
+author = "hexsecs"
+description = "Six-voice subtractive synthesizer with programmable performance macro."
+tags = ["synth"]
+stack_check = true
+tagline = "Six voices and a four-target performance macro for FM-1"
+ir_pass = "stack_ir.py"

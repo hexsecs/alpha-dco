@@ -1,0 +1,166 @@
+wait 800
+shot home.png
+key 7 down 105 50
+wait 65
+expect active 1
+shot note.png
+wav note.wav
+wait 600
+wavstop
+expect peak_db_min -40
+key 7 up
+wait 60
+expect active 0
+tap SEL
+wait 80
+expect page 4
+turn ALGO 10
+wait 90
+expect cutoff 90
+press SEL
+turn K2 1
+wait 80
+release SEL
+wait 90
+expect target 17
+press SEL
+turn ALGO -1
+wait 80
+release SEL
+wait 90
+expect page 17
+shot macro.png
+tap SAVE
+wait 90
+expect dirty 0
+expect store_writes 1
+reboot
+wait 800
+expect slot 16
+expect macro 90
+turn ALGO -15
+wait 90
+expect cutoff 75
+tap HOME
+tap HOME
+wait 60
+expect macro 90
+midi 90 3C 64
+wait 80
+expect active 1
+midi 80 3C 00
+wait 60
+expect active 0
+tap EDIT
+wait 90
+shot oscillator.png
+key 7 down
+key 11 down
+key 14 down
+key 17 down
+key 19 down
+key 23 down
+wait 100
+expect active 6
+tap SEL
+wait 90
+shot filter.png
+press REC
+wait 550
+release REC
+wait 60
+expect chord 6
+key 11 up
+key 14 up
+key 17 up
+key 19 up
+key 23 up
+wait 80
+expect active 6
+key 7 up
+wait 80
+expect active 0
+turn PRESET -16
+wait 60
+expect slot 0
+tap REC
+key 7 down
+wait 40
+key 7 up
+wait 40
+key 9 down
+wait 40
+key 9 up
+tap REC
+wait 50
+expect length 2
+tap PLAY
+wait 40
+expect active 1
+press PLAY
+wait 500
+release PLAY
+wait 60
+expect active 0
+tap HOME
+press SEL
+turn ALGO 1
+wait 50
+release SEL
+turn K2 127
+turn K3 -127
+wait 70
+turn ALGO -127
+wait 70
+expect cutoff 127
+turn ALGO 127
+wait 70
+expect cutoff 0
+tap HOME
+tap GLO
+turn K1 1
+wait 50
+expect mono 1
+key 3 down
+key 7 down
+wait 100
+expect active 1
+key 7 up
+wait 70
+expect active 1
+key 3 up
+turn K1 -1
+wait 60
+expect mono 0
+tap ARP
+wait 50
+expect arp 1
+key 1 down
+key 6 down
+wait 50
+expect active 1
+key 1 up
+key 6 up
+tap ARP
+wait 90
+expect active 0
+tap EDIT
+press SEL
+wait 600
+turn K1 1
+release SEL
+wait 80
+expect page 1
+expect target 3
+press SAVE
+wait 600
+release SAVE
+turn K1 3
+tap SAVE
+wait 80
+expect slot 19
+reboot
+wait 800
+expect slot 19
+expect macro 127
+expect cutoff 0
