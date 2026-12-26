@@ -29,3 +29,9 @@ See [original ads, brochure, and programmer research](historical-references.md).
 - [Apple iPad Air (4th generation) specifications](https://support.apple.com/en-us/111905)
 - [NI Maschine+ hardware specifications](https://www.native-instruments.com/products/maschine-plus/)
 - [NI Maschine Plus Lab: custom VST support](https://docs.native-instruments.com/online-guides/maschine-plus-manual/en/maschine-plus-lab)
+
+## Maschine+ interactive panel study
+
+Open [the self-contained mockup](maschine-plus.html) in a browser. The upper buttons switch pages. Drag the eight encoders vertically or use the arrow keys after focusing an encoder. Play recalls example tones with encoders 1 and 2. ENV redraws the contour as you edit. This visual study simulates the host navigation and values without sound or a device connection.
+
+The [JN-106 panel](https://github.com/photogeen/maschine-vst-jn-106) informed the seven-page layout and the [DCO-2 editor](https://fredconte-code.github.io/dco-2/) informed the amber display and faders. The Alpha DCO controls follow `core/Patch.h`, with diagrams from `ios/Waveform.h` and sample tones from the Soft Focus prototype.
