@@ -56,7 +56,7 @@ fm1/build.sh --web --release 0.1.6
 python3 -m http.server 8000 --directory build-fm1/site --bind 127.0.0.1
 ```
 
-Open [the local player](http://127.0.0.1:8000/emu/), switch on, then play with Q–I or A–K. The hardware build uses `fm1/build.sh --release 0.1.6`. Before submitting a release to The Firmware Hub, verify its identity against the live hub registry and repeat the [hardware install checks](#hardware-install-checks). Tag the release `vX.Y.Z`, such as `v0.1.6`. The Hub reads the version from the first digit in the tag, so `fm1-v0.1.6` was listed as `1-v0.1.6`.
+Open [the local player](http://127.0.0.1:8000/emu/), switch on, then play with Q–I or A–K. The hardware build uses `fm1/build.sh --release 0.1.6`. Before submitting a release to The Firmware Hub, verify its identity against the live hub registry and repeat the [hardware install checks](#hardware-install-checks). Tag the release `vX.Y.Z`, such as `v0.1.6`. The Hub reads the version from the first digit in the tag, so `fm1-v0.1.6` was listed as `1-v0.1.6`. Set `target` in `RemoteFM1Metadata.json` to the same tag, because RemoteFM1 skips betas otherwise.
 
 ## Play
 
