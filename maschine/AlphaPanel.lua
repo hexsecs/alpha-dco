@@ -156,6 +156,12 @@ function AlphaPanel:envelope(v,index)
     for i,t in ipairs(times) do
         local dx,dy=432*t/total,167-levels[i]*66/127-y
         self.segments[i]={x=x,y=y,dx=dx,dy=dy}
+        x,y=x+dx,y+dy
+        if i<5 then self:put(1,"divider",x,97) end
+    end
+    -- Draw the contour and markers on top of the moving stage boundaries.
+    for i,seg in ipairs(self.segments) do
+        local x,y,dx,dy=seg.x,seg.y,seg.dx,seg.dy
         local count=math.ceil(math.max(dx,math.abs(dy))/3)
         local hot=(i<4 and index==2*i-1) or (i==5 and index==7)
         for j=0,count-1 do

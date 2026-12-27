@@ -83,6 +83,11 @@ for _,v in ipairs({{0,127,0,0,0,127,127,0},{127,0,127,127,127,0,0,0}}) do
     for index=1,8 do
         p.used[1]=0
         p:envelope(v,index)
+        for i=1,4 do
+            local guide=p.widgets[1][i]
+            assert(guide.style=="divider" and guide.y==97)
+            assert(guide.x==math.floor(p.segments[i+1].x+.5))
+        end
         local labels={}
         for i=1,p.used[1] do
             local item=p.widgets[1][i]

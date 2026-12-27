@@ -17,6 +17,7 @@
   }
   v=initial.slice()
   asset('thumb',0,0,44,28,rect(0,0,44,28,'#09090b',3)+rect(1,0,42,24,'url(#cap)',2)+rect(2,11,40,2,white))
+  asset('divider',0,0,1,75,rect(0,0,1,75,'#828487'))
   asset('pixel',0,0,4,4,rect(0,0,4,4,amber,2))
   asset('hot',0,0,4,4,rect(0,0,4,4,red,2))
   asset('led',0,0,14,14,dot(7,7,true))
@@ -49,7 +50,7 @@
         }
         for(let db of [12,0,-12,-24,-36])s+=rect(24,108-db*1.65,432,1,'#37383b')
       } else {
-        for(let i=0;i<=16;i++)s+=rect(24+27*i,101,1,66,'#37383b')
+        for(const x of [24,456])s+=rect(x,101,1,66,'#37383b')
         for(let i=0;i<=4;i++)s+=rect(24,101+16.5*i,433,1,'#37383b')
       }
     }
