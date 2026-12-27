@@ -3,155 +3,254 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Alpha DCO — Six-voice synthesizer</title>
-<meta name="description" content="Play Alpha DCO, an open-source six-voice synthesizer inspired by the Alpha Juno. Try it in your browser or explore the iPhone, AUv3, FM-1 and Maschine+ builds.">
+<title>Alpha DCO: an eighties polysynth in your browser</title>
+<meta name="description" content="Play Alpha DCO, a free, open-source six-voice synth inspired by the Roland Alpha Juno. Try it in your browser, then take it to iPhone, FM-1 or Maschine+.">
+<meta property="og:title" content="Alpha DCO">
+<meta property="og:description" content="An eighties polysynth in your browser tab. Free and open source.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://hexsecs.github.io/alpha-dco/">
+<meta property="og:image" content="https://hexsecs.github.io/alpha-dco/banner.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="card.png">
 <link rel="stylesheet" href="fonts/fonts.css">
 <style>
-:root{color-scheme:light;--paper:#f5f4ec;--ink:#242722;--muted:#51564d;--line:#c9c8be;--orange:#ee4b20;--dark:#222620}
+:root{color-scheme:light;--paper:#f5f4ec;--shade:#e4e2d6;--ink:#242722;--dark:#222620;--muted:#51564d;--line:#c9c8be;--orange:#ee4b20;--deep:#171911}
 *{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.55 Barlow,system-ui,sans-serif}
-.wrap{width:min(1180px,calc(100% - 56px));margin-inline:auto}
-a{color:inherit;text-underline-offset:.23em}
-a:focus-visible{outline:2px solid currentColor;outline-offset:4px}
+body{margin:0;background:var(--paper);color:var(--ink);font:18px/1.5 Barlow,system-ui,sans-serif}
+.wrap{width:min(1200px,calc(100% - 40px));margin-inline:auto}
+a{color:inherit;text-underline-offset:.2em}
+a:focus-visible,button:focus-visible{outline:3px solid var(--orange);outline-offset:3px}
+.orange a:focus-visible{outline-color:var(--deep)}
 img{display:block;max-width:100%;height:auto}
-.top{background:var(--dark);color:var(--paper)}
-.header{display:flex;min-height:68px;align-items:center;justify-content:space-between;gap:10px 24px;flex-wrap:wrap;border-bottom:1px solid #565b50}
-.wordmark{font:700 24px/1 "Barlow Semi Condensed",Barlow,sans-serif;text-decoration:none;letter-spacing:.025em}
+h1,h2,h3{font-family:"Barlow Semi Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h1,.closing h2{font-size:clamp(50px,9.4vw,132px);line-height:.93;letter-spacing:-.03em}
+h2{font-size:clamp(42px,6vw,76px)}
+h3{font-size:30px}
+p{margin:0}
+.lead{font-size:20px}
+.note{margin-top:12px;color:var(--muted);font-size:17px}
+.columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px 56px}
+.actions{display:flex;flex-wrap:wrap;gap:12px}
+.button{display:inline-flex;align-items:center;min-height:52px;padding:0 24px;border:1.5px solid currentColor;border-radius:6px;font-weight:600;line-height:1.2;text-decoration:none}
+.button:hover{text-decoration:underline}
+.primary{background:var(--orange);border-color:var(--orange);color:var(--deep)}
+.dark{background:var(--dark);color:var(--paper)}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 28px;padding-block:14px}
+.wordmark{font:700 26px/44px "Barlow Semi Condensed","Arial Narrow",sans-serif;text-decoration:none}
 .wordmark span{color:#ff7851}
-nav,.actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px 22px}
-nav a{font-size:15px;text-decoration:none}
+nav{display:flex;flex-wrap:wrap;gap:0 24px;font-size:17px;font-weight:600;line-height:44px}
+nav a{text-decoration:none}
 nav a:hover{text-decoration:underline}
-.hero{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:34px;align-items:center;padding:72px 0 62px}
-.hero h1,h2,h3{font-family:"Barlow Semi Condensed",Barlow,sans-serif;font-weight:700;letter-spacing:-.022em;margin:0;line-height:.98}
-.hero h1{font-size:clamp(60px,8.8vw,132px);white-space:nowrap}
-.kicker{display:block;font-size:14px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;margin-bottom:13px}
-.hero .kicker{color:#cdd0c2}
-.hero p{font-size:clamp(18px,2vw,22px);line-height:1.45;max-width:36ch;margin:20px 0 26px;color:#e3e4d8}
-.button{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:8px 17px;border:1px solid currentColor;border-radius:5px;text-decoration:none;font-weight:600;line-height:1.2}
-.primary{color:#171911;background:var(--orange);border-color:var(--orange)}
-.primary:hover{background:#ff6a41;border-color:#ff6a41}
-figure{margin:0;min-width:0}
-.hero figure img{width:100%;border-radius:5%;box-shadow:0 24px 55px #090b085c}
-figcaption{font-size:14px;margin-top:10px}
-.hero figcaption{color:#c4c7b9}
-.formats{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-bottom:1px solid var(--line)}
-.formats a{padding:18px 0;text-decoration:none;font-size:19px;font-weight:600}
-.formats a+a{border-left:1px solid var(--line);padding-left:24px}
-.formats a:hover,.formats a:focus-visible{text-decoration:underline}
-.formats small{display:block;color:var(--muted);font-size:15px;font-weight:400}
-.formats b{color:#b63311;font-size:16px}
-.platforms{padding-block:24px 42px}
-.platform:first-child{border:0}
-.screens img{width:100%;border-radius:5px}
-.screens a{display:block}
-.screens a+a{margin-top:12px}
-.screens figcaption{color:var(--muted)}
-.platform{display:grid;grid-template-columns:minmax(0,.84fr) minmax(0,1.16fr);align-items:center;gap:38px 64px;padding:32px 0;border-top:1px solid var(--line)}
-.platform h2{font-size:clamp(34px,4.7vw,58px)}
-.platform p{margin:12px 0 17px;max-width:49ch}
-.platform .kicker{margin-bottom:8px;color:var(--muted)}
-.iphone img{width:100%;border:8px solid var(--dark);border-radius:18px;box-shadow:0 6px 18px #22262018}
-.fm1{padding-bottom:10px}
-.fm-actions{display:grid;gap:0;border-block:1px solid var(--line)}
-.fm-actions a{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:13px 0;font-weight:600;text-decoration:none;min-height:46px}
-.fm-actions a+a{border-top:1px solid var(--line)}
-.fm-actions a:hover{text-decoration:underline}
-.fm-actions span{color:var(--muted);font-size:14px;text-align:right;font-weight:400}
-footer{border-top:1px solid var(--line);font-size:14px;color:var(--muted);padding-block:18px 28px}
+.hero{padding-top:44px}
+.hero .columns{margin-top:44px}
+.hero .copy{max-width:440px}
+.hero .copy>p:first-child{font-size:22px;line-height:1.42;margin-bottom:28px;color:#e3e4d8}
+.hero .note{margin-top:20px;color:#c4c7b9}
+.hero img{width:100%;border-radius:5.1%/8%;margin-bottom:-96px;box-shadow:0 24px 50px #14161259}
+.listen{padding-block:176px 96px}
+.listen .columns{align-items:end;gap:16px 56px;margin-bottom:36px}
+.tracks{list-style:none;margin:0;padding:0}
+.track{display:grid;grid-template-columns:60px 270px minmax(0,1fr);align-items:center;gap:14px 24px;padding-block:18px;border-top:1.5px solid var(--line)}
+.track p{color:var(--muted);margin-top:4px}
+.track button{width:60px;height:60px;border:0;border-radius:50%;background:var(--ink);color:#fff;cursor:pointer;display:grid;place-items:center;padding:0}
+.track button:hover,.playing button{background:#b63311}
+.track button svg{width:26px;fill:currentColor}
+.stop,.playing .play{display:none}
+.playing .stop{display:inline}
+.wave{width:100%;height:60px;stroke:#a9aa9e;stroke-width:2.4}
+.played{stroke:var(--orange);clip-path:inset(0 calc(100% - var(--progress,0%)) 0 0)}
+.sound{background:var(--shade);padding-block:92px}
+.sound h2{max-width:20ch}
+.sound .lead{max-width:58ch;margin:22px 0 44px}
+.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:36px 40px}
+.waves{margin-bottom:64px}
+.waves svg{display:block;width:100%;max-width:210px;fill:none;stroke:var(--ink);stroke-width:3.5;stroke-linejoin:round;margin-bottom:8px}
+.waves strong{font-weight:600}
+.features>div{border-top:3px solid var(--ink);padding-top:16px}
+.features p{margin-top:12px}
+.platforms{padding-block:96px}
+.platforms h2{margin-bottom:44px}
+.platforms h3{font-size:46px}
+.platforms h3+p{margin:14px 0 20px;max-width:48ch}
+.iphone{align-items:center;margin-bottom:72px}
+.screen{background:var(--dark);border-radius:10px;height:290px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding-inline:16px;margin-bottom:26px}
+.screen .fm1{border-radius:4px}
+.screen a{display:block;width:100%;max-width:440px}
+.orange{background:var(--orange);color:var(--deep);padding-block:84px}
+.orange .columns{align-items:center}
+.orange .lead{font-weight:600;max-width:44ch;margin:20px 0 26px}
+.orange .button{background:var(--deep);border-color:var(--deep);color:var(--paper)}
+.closing{padding-block:92px 36px}
+.closing .actions{margin:36px 0 84px}
+footer{border-top:1px solid #565b50;padding-top:20px;font-size:16px;color:#c4c7b9}
+@media(max-width:900px){.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){
-.wrap{width:calc(100% - 36px)}
-.header{padding-block:9px}
-.header nav a{padding-block:5px}
-.hero,.platform{grid-template-columns:1fr;gap:24px}
-.hero{padding:40px 0 28px}
-.hero h1{font-size:clamp(57px,14vw,96px)}
-.platforms{padding-block:0 24px}
-.formats{grid-template-columns:repeat(2,1fr)}
-.formats a,.formats a+a{padding:12px 0;font-size:16px}
-.formats a:nth-child(odd){border-left:none}
-.formats a:nth-child(even){padding-left:12px}
-.formats a:nth-child(n+3){border-top:1px solid var(--line)}
-.formats small{font-size:13px}
-.header nav{width:100%;justify-content:space-between;gap:4px 10px}
+.columns{grid-template-columns:minmax(0,1fr)}
+.track{grid-template-columns:60px minmax(0,1fr)}
+.wave{grid-column:1/-1}
+.listen{padding-block:160px 72px}
+.sound,.platforms,.orange{padding-block:72px}
 }
-@media(max-width:380px){nav{gap:8px 12px}.hero .actions{gap:10px}}
+@media(max-width:520px){.features{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
-<div class="top">
-<header class="header wrap">
+<div class="dark">
+<header class="wrap">
 <a class="wordmark" href="./" aria-label="Alpha DCO home">Alpha <span>DCO</span></a>
 <nav aria-label="Main navigation">
-<a href="#platforms">Platforms</a>
-<a href="presets/">Preset Manager</a>
+<a href="#listen">Listen</a>
+<a href="#platforms">Get it</a>
+<a href="#presets">Presets</a>
 <a href="https://github.com/hexsecs/alpha-dco">GitHub</a>
 </nav>
 </header>
 <section class="hero wrap" aria-labelledby="title">
-<div>
-<span class="kicker">Six-voice subtractive synthesizer</span>
-<h1 id="title">Alpha DCO</h1>
-<p>Shape brass, pads, and bass with pulse-width modulation, a resonant filter, and stereo chorus. Inspired by the Roland Alpha Juno‑1, Juno‑2, and MKS‑50.</p>
+<h1 id="title">An eighties polysynth in your browser tab</h1>
+<div class="columns">
+<div class="copy">
+<p>Alpha DCO is a free, open-source six-voice synth inspired by the Roland Alpha Juno. Play it here, then take it to iPhone, FM‑1 or Maschine+.</p>
 <div class="actions">
-<a class="button primary" href="emu/">Play in browser</a>
-<a class="button" href="#fm1">Get the FM‑1 beta</a>
+<a class="button primary" href="emu/">Play it now</a>
+<a class="button" href="#listen">Hear four patches</a>
 </div>
+<p class="note">No download and no account.</p>
 </div>
-<figure>
-<img src="player-preview.png" width="968" height="621" alt="Alpha DCO browser instrument with its Soft Focus preset, envelope display, knobs, and keys" fetchpriority="high">
-<figcaption>The FM‑1 browser player running Soft Focus.</figcaption>
-</figure>
+<a href="emu/"><img src="player-preview.png" width="968" height="621" alt="Play Alpha DCO in the browser. Soft Focus is on the display above a two-octave keyboard" fetchpriority="high"></a>
+</div>
 </section>
 </div>
 <main>
-<nav class="formats wrap" id="platforms" aria-label="Choose a platform">
-<a href="emu/">Browser <b aria-hidden="true">↗</b><small>Play instantly</small></a>
-<a href="#iphone">iPhone <b aria-hidden="true">↓</b><small>Standalone and AUv3</small></a>
-<a href="#maschine">Maschine+ <b aria-hidden="true">↓</b><small>VST3 preview</small></a>
-<a href="#fm1">FM‑1 <b aria-hidden="true">↓</b><small>Hardware and RemoteFM1</small></a>
-</nav>
-<div class="wrap platforms">
-<section class="platform iphone" id="iphone">
-<div>
-<span class="kicker">Standalone and AUv3</span>
-<h2>Play on iPhone</h2>
-<p>Shape patches with touch faders and editable graphs in portrait or landscape. Play standalone or load Alpha DCO into a host such as Loopy Pro.</p>
-<a class="button" href="https://github.com/hexsecs/alpha-dco/blob/main/docs/first-build.md#build-the-app-and-auv3">Build for iPhone</a>
+<section class="listen wrap" id="listen">
+<div class="columns">
+<h2>Hear it before you touch it</h2>
+<p class="lead">Four of the 16 original patches, rendered straight from the synth engine. The chorus you hear is its own.</p>
 </div>
-<figure><img src="iphone-editor.png" width="1500" height="690" loading="lazy" alt="Alpha DCO iPhone oscillator editor with waveform selectors, faders, and keyboard"></figure>
+<ul class="tracks">
+<li class="track" data-name="Soft Focus">
+<button type="button" aria-label="Play Soft Focus"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="play" d="M8 5L20 12L8 19Z"/><path class="stop" d="M6 6H18V18H6Z"/></svg></button>
+<div class="about"><h3>Soft Focus</h3><p>Pad. A slow swell in wide chorus</p></div>
+<svg class="wave" viewBox="0 0 360 48" preserveAspectRatio="none" aria-hidden="true"><path id="soft-focus" d="M2 2.6V45.4M6 5.4V42.6M10 7.2V40.8M14 7.9V40.1M18 9.3V38.7M22 12.2V35.8M26 11.3V36.7M30 11.5V36.5M34 12.3V35.7M38 10.9V37.1M42 10.7V37.3M46 8.3V39.7M50 12.7V35.3M54 10.2V37.8M58 11.6V36.4M62 11.8V36.2M66 11.2V36.8M70 10.3V37.7M74 9.4V38.6M78 8.9V39.1M82 10.8V37.2M86 10.2V37.8M90 11.5V36.5M94 11.1V36.9M98 8.3V39.7M102 12.3V35.7M106 13.9V34.1M110 11.9V36.1M114 10.9V37.1M118 13.8V34.2M122 12.0V36.0M126 11.5V36.5M130 11.2V36.8M134 2.0V46.0M138 4.3V43.7M142 5.7V42.3M146 6.6V41.4M150 8.5V39.5M154 9.3V38.7M158 8.9V39.1M162 9.5V38.5M166 10.2V37.8M170 9.3V38.7M174 12.3V35.7M178 12.1V35.9M182 10.3V37.7M186 9.1V38.9M190 12.3V35.7M194 11.4V36.6M198 8.3V39.7M202 8.7V39.3M206 10.5V37.5M210 9.8V38.2M214 10.3V37.7M218 10.9V37.1M222 12.3V35.7M226 8.7V39.3M230 8.4V39.6M234 11.2V36.8M238 10.5V37.5M242 11.5V36.5M246 12.5V35.5M250 12.1V35.9M254 8.4V39.6M258 10.3V37.7M262 13.6V34.4M266 14.8V33.2M270 13.6V34.4M274 14.8V33.2M278 16.1V31.9M282 16.6V31.4M286 16.0V32.0M290 17.9V30.1M294 18.6V29.4M298 18.5V29.5M302 19.3V28.7M306 18.8V29.2M310 20.1V27.9M314 20.3V27.7M318 20.7V27.3M322 21.2V26.8M326 21.7V26.3M330 22.1V25.9M334 22.3V25.7M338 22.5V25.5M342 23.1V24.9M346 23.3V24.7M350 23.3V24.7M354 23.3V24.7M358 23.3V24.7"/><use href="#soft-focus" class="played"/></svg>
+<audio src="demos/soft-focus.mp3" preload="none"></audio>
+</li>
+<li class="track" data-name="Jetty">
+<button type="button" aria-label="Play Jetty"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="play" d="M8 5L20 12L8 19Z"/><path class="stop" d="M6 6H18V18H6Z"/></svg></button>
+<div class="about"><h3>Jetty</h3><p>Bass. Dry, with a resonant bite</p></div>
+<svg class="wave" viewBox="0 0 360 48" preserveAspectRatio="none" aria-hidden="true"><path id="jetty" d="M2 12.9V35.1M6 3.0V45.0M10 18.1V29.9M14 19.8V28.2M18 3.0V45.0M22 3.8V44.2M26 6.1V41.9M30 20.4V27.6M34 12.9V35.1M38 3.0V45.0M42 3.0V45.0M46 10.6V37.4M50 22.8V25.2M54 12.9V35.1M58 3.0V45.0M62 20.8V27.2M66 13.0V35.0M70 2.9V45.1M74 3.0V45.0M78 15.4V32.6M82 23.0V25.0M86 3.0V45.0M90 6.3V41.7M94 3.0V45.0M98 7.5V40.5M102 3.1V44.9M106 13.1V34.9M110 3.3V44.7M114 22.1V25.9M118 13.1V34.9M122 3.3V44.7M126 3.1V44.9M130 17.5V30.5M134 19.6V28.4M138 3.2V44.8M142 12.8V35.2M146 3.1V44.9M150 19.5V28.5M154 19.6V28.4M158 3.3V44.7M162 18.0V30.0M166 19.9V28.1M170 2.9V45.1M174 10.6V37.4M178 3.3V44.7M182 20.5V27.5M186 12.9V35.1M190 2.9V45.1M194 2.9V45.1M198 6.6V41.4M202 3.4V44.6M206 13.2V34.8M210 2.0V46.0M214 18.2V29.8M218 12.9V35.1M222 3.0V45.0M226 3.6V44.4M230 7.5V40.5M234 23.3V24.7M238 12.9V35.1M242 3.0V45.0M246 3.0V45.0M250 10.7V37.3M254 22.8V25.2M258 3.0V45.0M262 15.4V32.6M266 23.0V25.0M270 2.9V45.1M274 6.5V41.5M278 3.0V45.0M282 16.9V31.1M286 20.5V27.5M290 3.0V45.0M294 2.9V45.1M298 5.9V42.1M302 13.2V34.8M306 3.5V44.5M310 5.7V42.3M314 9.5V38.5M318 11.3V36.7M322 12.9V35.1M326 15.4V32.6M330 16.6V31.4M334 23.3V24.7M338 23.3V24.7M342 23.3V24.7M346 23.3V24.7M350 23.3V24.7M354 23.3V24.7M358 23.3V24.7"/><use href="#jetty" class="played"/></svg>
+<audio src="demos/jetty.mp3" preload="none"></audio>
+</li>
+<li class="track" data-name="Silk Brass">
+<button type="button" aria-label="Play Silk Brass"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="play" d="M8 5L20 12L8 19Z"/><path class="stop" d="M6 6H18V18H6Z"/></svg></button>
+<div class="about"><h3>Silk Brass</h3><p>Brass. Bright saw, gentle rise</p></div>
+<svg class="wave" viewBox="0 0 360 48" preserveAspectRatio="none" aria-hidden="true"><path id="silk-brass" d="M2 3.6V44.4M6 4.0V44.0M10 7.6V40.4M14 11.1V36.9M18 17.2V30.8M22 22.1V25.9M26 3.5V44.5M30 7.8V40.2M34 10.4V37.6M38 12.9V35.1M42 20.5V27.5M46 3.8V44.2M50 3.6V44.4M54 7.1V40.9M58 9.5V38.5M62 11.3V36.7M66 13.6V34.4M70 13.3V34.7M74 16.1V31.9M78 16.3V31.7M82 16.8V31.2M86 17.3V30.7M90 17.6V30.4M94 15.3V32.7M98 13.1V34.9M102 16.2V31.8M106 21.5V26.5M110 23.3V24.7M114 23.3V24.7M118 23.3V24.7M122 2.2V45.8M126 5.3V42.7M130 8.6V39.4M134 10.2V37.8M138 19.5V28.5M142 18.3V29.7M146 2.0V46.0M150 9.4V38.6M154 12.0V36.0M158 16.8V31.2M162 21.5V26.5M166 3.9V44.1M170 6.1V41.9M174 9.2V38.8M178 14.3V33.7M182 13.9V34.1M186 13.8V34.2M190 14.0V34.0M194 14.0V34.0M198 21.3V26.7M202 23.1V24.9M206 23.3V24.7M210 2.2V45.8M214 2.8V45.2M218 10.9V37.1M222 13.2V34.8M226 13.7V34.3M230 12.8V35.2M234 14.5V33.5M238 16.4V31.6M242 16.2V31.8M246 13.9V34.1M250 17.2V30.8M254 15.8V32.2M258 14.9V33.1M262 15.8V32.2M266 15.5V32.5M270 15.1V32.9M274 15.4V32.6M278 15.8V32.2M282 16.1V31.9M286 15.0V33.0M290 16.4V31.6M294 16.7V31.3M298 15.7V32.3M302 18.4V29.6M306 22.8V25.2M310 23.3V24.7M314 23.3V24.7M318 23.3V24.7M322 23.3V24.7M326 23.3V24.7M330 23.3V24.7M334 23.3V24.7M338 23.3V24.7M342 23.3V24.7M346 23.3V24.7M350 23.3V24.7M354 23.3V24.7M358 23.3V24.7"/><use href="#silk-brass" class="played"/></svg>
+<audio src="demos/silk-brass.mp3" preload="none"></audio>
+</li>
+<li class="track" data-name="Daybreak">
+<button type="button" aria-label="Play Daybreak"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="play" d="M8 5L20 12L8 19Z"/><path class="stop" d="M6 6H18V18H6Z"/></svg></button>
+<div class="about"><h3>Daybreak</h3><p>Strings. Wide saws, long tail</p></div>
+<svg class="wave" viewBox="0 0 360 48" preserveAspectRatio="none" aria-hidden="true"><path id="daybreak" d="M2 17.6V30.4M6 8.4V39.6M10 8.4V39.6M14 10.7V37.3M18 9.7V38.3M22 11.4V36.6M26 13.9V34.1M30 15.3V32.7M34 15.9V32.1M38 13.3V34.7M42 15.3V32.7M46 16.4V31.6M50 14.9V33.1M54 15.2V32.8M58 15.5V32.5M62 15.1V32.9M66 14.0V34.0M70 15.5V32.5M74 15.1V32.9M78 15.5V32.5M82 15.3V32.7M86 14.6V33.4M90 14.5V33.5M94 16.1V31.9M98 15.8V32.2M102 14.2V33.8M106 6.1V41.9M110 2.0V46.0M114 6.2V41.8M118 6.0V42.0M122 8.3V39.7M126 10.6V37.4M130 13.5V34.5M134 13.1V34.9M138 15.0V33.0M142 15.3V32.7M146 15.9V32.1M150 14.1V33.9M154 12.9V35.1M158 13.7V34.3M162 15.3V32.7M166 13.9V34.1M170 15.8V32.2M174 14.9V33.1M178 14.1V33.9M182 17.3V30.7M186 14.6V33.4M190 15.8V32.2M194 16.0V32.0M198 15.1V32.9M202 10.9V37.1M206 5.8V42.2M210 6.8V41.2M214 8.7V39.3M218 10.7V37.3M222 12.1V35.9M226 11.5V36.5M230 13.9V34.1M234 13.6V34.4M238 13.7V34.3M242 13.5V34.5M246 15.4V32.6M250 15.2V32.8M254 13.8V34.2M258 13.8V34.2M262 14.3V33.7M266 14.9V33.1M270 14.8V33.2M274 13.4V34.6M278 15.2V32.8M282 13.4V34.6M286 14.8V33.2M290 16.2V31.8M294 16.3V31.7M298 15.8V32.2M302 16.8V31.2M306 18.2V29.8M310 18.8V29.2M314 18.5V29.5M318 19.3V28.7M322 19.2V28.8M326 20.4V27.6M330 21.1V26.9M334 22.1V25.9M338 22.5V25.5M342 22.7V25.3M346 23.1V24.9M350 23.3V24.7M354 23.3V24.7M358 23.3V24.7"/><use href="#daybreak" class="played"/></svg>
+<audio src="demos/daybreak.mp3" preload="none"></audio>
+</li>
+</ul>
 </section>
-<section class="platform" id="maschine">
+<section class="sound">
+<div class="wrap">
+<h2>Pulse-width modulation, on a saw</h2>
+<p class="lead">Most synths only modulate the width of a pulse. Alpha DCO does it to the sawtooth too. Sweep the gap and one oscillator starts to sound like several. Add sub and noise for weight.</p>
+<div class="four waves">
+<div><svg viewBox="0 0 160 72" role="img" aria-label="Pulse waveform"><path d="M4 62V10H42V62H80V10H118V62H156"/></svg><strong>Pulse</strong></div>
+<div><svg viewBox="0 0 160 72" role="img" aria-label="Saw waveform"><path d="M4 62L80 10V62L156 10V62"/></svg><strong>Saw</strong></div>
+<div><svg viewBox="0 0 160 72" role="img" aria-label="PWM saw waveform"><path d="M4 36H18V52L42 40V36H56V26L80 10V36H94V52L118 40V36H132V26L156 10V36"/></svg><strong>PWM saw</strong></div>
+<div><svg viewBox="0 0 160 72" role="img" aria-label="Sub waveform"><path d="M4 62V10H80V62H156"/></svg><strong>Sub</strong></div>
+</div>
+<div class="four features">
+<div><h3>Resonant filter</h3><p>Sweep cutoff over a live spectrum. Modulate it from the envelope, LFO, keyboard or aftertouch.</p></div>
+<div><h3>Multi-stage envelope</h3><p>Four times and three levels give you swells, double hits and slow fades that an ADSR can’t draw.</p></div>
+<div><h3>Stereo chorus</h3><p>Turn a plain wave wide. The rate goes from a slow drift to a fast shimmer.</p></div>
+<div><h3>Chord Memory</h3><p>Teach it a chord of up to six notes, then play the whole shape from one key.</p></div>
+</div>
+</div>
+</section>
+<section class="platforms wrap" id="platforms">
+<h2>Take it off the page</h2>
+<div class="columns iphone" id="iphone">
+<img src="iphone-envelope.png" width="1800" height="852" loading="lazy" alt="Alpha DCO envelope editor on iPhone, with an envelope graph, eight faders and a keyboard">
 <div>
-<span class="kicker">Standalone VST3 preview</span>
-<h2>Play on Maschine+</h2>
-<p>Play from the pads and shape a sound with eight encoders. The optional dual-screen panel has seven pages, from oscillator settings to voice assignment.</p>
-<p>Turn the cutoff knob to see a live spectrum behind the filter curve. On ENV, follow six voice markers through attack, hold and release. Touch an encoder to light up its stage or level.</p>
-<p>Built for NativeOS 2.4 and Maschine 3.7.3. Back up your SD card before installing.</p>
+<h3>iPhone and AUv3</h3>
+<p>Drag the envelope with your finger. Play it standalone over USB or Bluetooth MIDI, or load it in a host such as Loopy Pro.</p>
+<a class="button" href="https://github.com/hexsecs/alpha-dco/blob/main/docs/first-build.md#build-the-app-and-auv3">Build it with Xcode</a>
+<p class="note">Not on the App Store yet.</p>
+</div>
+</div>
+<div class="columns">
+<div id="fm1">
+<div class="screen"><img class="fm1" src="card.png" width="240" height="240" loading="lazy" alt="FM-1 display showing Soft Focus with its envelope and four Tone Modify knobs"></div>
+<h3>M‑VAVE FM‑1</h3>
+<p>Sweep four parameters from one knob. Add the arpeggiator and 16-step sequencer. Use it on the hardware, or in RemoteFM1 on iPhone and iPad.</p>
+<div class="actions">
+<a class="button" href="install/">Install over USB</a>
+<a class="button" href="https://github.com/hexsecs/alpha-dco/releases/tag/v0.1.6">Get it for RemoteFM1</a>
+</div>
+<p class="note">Beta. Needs desktop Chrome or Edge for USB. Back up your FM‑1 before installing.</p>
+</div>
+<div id="maschine">
+<div class="screen">
+<a href="maschine-vcf.png"><img src="maschine-vcf.png" width="960" height="272" loading="lazy" alt="Open full-size Maschine+ filter capture with a live spectrum behind the cutoff curve"></a>
+<a href="maschine-env.png"><img src="maschine-env.png" width="960" height="272" loading="lazy" alt="Open full-size Maschine+ envelope capture with release time selected"></a>
+</div>
+<h3>Maschine+</h3>
+<p>Play from the pads with eight encoders on the sound. The optional panel draws the filter, spectrum and envelope across both screens.</p>
 <div class="actions">
 <a class="button" href="https://github.com/hexsecs/alpha-dco/blob/main/maschine/README.md">Build and install</a>
-<a href="https://github.com/hexsecs/alpha-dco/blob/main/maschine/README.md#play-and-edit">Encoder map</a>
+<a class="button" href="https://github.com/hexsecs/alpha-dco/blob/main/maschine/README.md#play-and-edit">See the encoder map</a>
+</div>
+<p class="note">Preview for NativeOS 2.4 and Maschine 3.7.3. Back up your SD card first.</p>
 </div>
 </div>
-<figure class="screens">
-<a href="maschine-vcf.png"><img src="maschine-vcf.png" width="960" height="272" loading="lazy" alt="Open full-size Maschine+ filter capture showing the live FFT and cutoff frequency"></a>
-<a href="maschine-env.png"><img src="maschine-env.png" width="960" height="272" loading="lazy" alt="Open full-size Maschine+ envelope capture showing T1 through T4, Hold and three levels"></a>
-<figcaption>Maschine+ hardware captures. The filter shows a test chord and the envelope shows T4 selected.</figcaption>
-</figure>
 </section>
-<section class="platform fm1" id="fm1">
+<section class="orange" id="presets">
+<div class="wrap columns">
 <div>
-<span class="kicker">Hardware and RemoteFM1 beta</span>
-<h2>Get Alpha DCO for FM‑1</h2>
-<p>Map four parameters to the ALGORITHM knob, browse sounds on the FM‑1 display, and play with chord memory, an arpeggiator, and a 16-step sequencer.</p>
+<h2>Bring your old Juno tones</h2>
+<p class="lead">Import tone SysEx from the Alpha Juno‑1, Alpha Juno‑2 and MKS‑50. The FM‑1 holds four banks of up to 64 tones each.</p>
+<a class="button" href="presets/">Open the Preset Manager</a>
 </div>
-<div class="fm-actions">
-<a href="https://github.com/hexsecs/alpha-dco/releases/tag/v0.1.6">Download for RemoteFM1 <span>iPhone or iPad</span></a>
-<a href="install/">Install on FM‑1 <span>USB · desktop Chrome or Edge</span></a>
-<a href="presets/">Import a SysEx bank <span>Preset Manager</span></a>
+<img src="iphone-presets.png" width="1800" height="854" loading="lazy" alt="Alpha DCO preset browser on iPhone, with search, favorites and banks">
 </div>
 </section>
-</div>
 </main>
-<footer class="wrap">Independently developed and open source under <a href="https://github.com/hexsecs/alpha-dco/blob/main/LICENSE">GPL-3.0</a>.</footer>
+<div class="dark closing">
+<div class="wrap">
+<h2>Go on, hold a chord</h2>
+<div class="actions">
+<a class="button primary" href="emu/">Play it now</a>
+<a class="button" href="https://github.com/hexsecs/alpha-dco">See the source</a>
+</div>
+<footer>Free and open source under <a href="https://github.com/hexsecs/alpha-dco/blob/main/LICENSE">GPL‑3.0</a>. Alpha DCO is an independent project, not affiliated with Roland, M‑VAVE or Native Instruments.</footer>
+</div>
+</div>
+<script>
+const tracks = [...document.querySelectorAll('.track')]
+for (const track of tracks) {
+  const audio = track.querySelector('audio'), button = track.querySelector('button')
+  const draw = () => {
+    track.style.setProperty('--progress', (audio.duration ? 100 * audio.currentTime / audio.duration : 0) + '%')
+    if (!audio.paused) requestAnimationFrame(draw)
+  }
+  const show = playing => {
+    track.classList.toggle('playing', playing)
+    button.setAttribute('aria-label', (playing ? 'Stop ' : 'Play ') + track.dataset.name)
+    draw()
+  }
+  button.addEventListener('click', () => {
+    if (!audio.paused) return audio.pause()
+    for (const other of tracks) other.querySelector('audio').pause()
+    audio.currentTime = 0
+    audio.play().catch(() => show(false))
+  })
+  audio.addEventListener('play', () => show(true))
+  audio.addEventListener('pause', () => { audio.currentTime = 0; show(false) })
+}
+</script>
 </body>
 </html>
