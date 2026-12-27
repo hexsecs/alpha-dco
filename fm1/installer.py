@@ -31,8 +31,8 @@ with tempfile.TemporaryDirectory() as tmp:
     meta["boot"] = None
     html = html[:start] + json.dumps(meta) + html[start + length:]
     html = html.replace("</h1>", """</h1>
-<p><strong>Experimental hardware beta.</strong> Installation and recovery have not been tested
-on a physical FM-1. Back up your sounds before continuing. An interrupted update may prevent startup.</p>""", 1)
+<p><strong>Experimental hardware beta.</strong> Recovery from an interrupted update has not
+been tested on a physical FM-1. Back up your sounds before continuing. An interrupted update may prevent startup.</p>""", 1)
     (site / "install").mkdir(exist_ok=True)
     (site / "install/index.html").write_text(html)
     firmware = site / "firmware"

@@ -1,5 +1,5 @@
 name = "Alpha-DCO"
-id_prefix = "FM-1_627416"
+id_prefix = "FM-1_6274"
 usb_manufacturer = "hexsecs"
 usb_product = "Alpha DCO FM-1"
 o2 = ["engine.c"]
