@@ -31,8 +31,10 @@ with sync_playwright() as pw:
 
 for style, width, height, font in [('Value', 118, 36, 20), ('Number', 118, 40, 28),
                                   ('Title', 245, 41, 22), ('Detail', 245, 32, 16),
+                                  ('Stage', 38, 17, 13), ('StageHot', 38, 17, 13),
                                   ('Big', 148, 76, 60), ('Param', 256, 40, 21)]:
     color = '255,207,120' if style in ('Number','Value') else '60,38,15'
+    color = {'Stage': '198,198,198', 'StageHot': '255,112,78'}.get(style, color)
     rules.append(f'''Label.Alpha{style} {{
     width: {width}; height: {height};
     font-name: $fontPragmatica; font-size: {font};

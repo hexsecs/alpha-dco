@@ -78,6 +78,27 @@ print("Seven panel pages and graph focus passed with mock host")
 -- Six voices on Hold, then an early release straight to the T4 boundary.
 value=.5
 p:go(4)
+-- Labels stay outside the marker path, even with adjacent zero times.
+for _,v in ipairs({{0,127,0,0,0,127,127,0},{127,0,127,127,127,0,0,0}}) do
+    for index=1,8 do
+        p.used[1]=0
+        p:envelope(v,index)
+        local labels={}
+        for i=1,p.used[1] do
+            local item=p.widgets[1][i]
+            if item.style=="Stage" or item.style=="StageHot" then
+                assert(item.x>=0 and item.x+38<=480)
+                labels[item.text]=item
+            end
+        end
+        for i,name in ipairs({"T1","L1","T2","L2","T3","L3","T4","Hold"}) do
+            assert(labels[name].style==((i==index and i<8) and "StageHot" or "Stage"))
+            assert(labels[name].y==(name:sub(1,1)=="L" and 77 or 175))
+        end
+        for _,seg in ipairs(p.segments) do assert(seg.dx>=25 and seg.y>=101 and seg.y<=167) end
+    end
+end
+p:refresh(true)
 local function packet(voices,levels)
     return "ADC\1\8"..string.rep("\64",16)..voices..levels
 end

@@ -144,17 +144,30 @@ function AlphaPanel:envelope(v,index)
     local levels={v[2],v[4],v[6],v[6],0}
     local total=0
     for _,t in ipairs(times) do total=total+t end
-    local x,y=24,184
+    -- Reserve space for short stages without changing ordinary time ratios.
+    local minimum=total*.085
+    total=0
     for i,t in ipairs(times) do
-        local dx,dy=432*t/total,184-levels[i]*100/127-y
+        times[i]=math.max(minimum,t)
+        total=total+times[i]
+    end
+    local labels={"T1","T2","T3","Hold","T4"}
+    local x,y=24,167
+    for i,t in ipairs(times) do
+        local dx,dy=432*t/total,167-levels[i]*66/127-y
         self.segments[i]={x=x,y=y,dx=dx,dy=dy}
         local count=math.ceil(math.max(dx,math.abs(dy))/3)
         local hot=(i<4 and index==2*i-1) or (i==5 and index==7)
         for j=0,count-1 do
             self:put(1,hot and "hot" or "pixel",x+dx*j/count-2,y+dy*j/count-2)
         end
+        self:put(1,hot and "StageHot" or "Stage",x+dx/2-19,175,labels[i])
         x,y=x+dx,y+dy
-        if i<4 and index==2*i and index<=6 then self:put(1,"led",x-7,y-7) end
+        if i<4 then
+            local selected=index==2*i
+            self:put(1,selected and "StageHot" or "Stage",x-19,77,"L"..i)
+            if selected then self:put(1,"led",x-7,y-7) end
+        end
     end
 end
 
