@@ -36,10 +36,10 @@ svg{width:48.98%;display:block}
 const pages=['Back','Play','DCO','VCF','ENV','LFO','VCA / FX','Voice']
 // Core parameter order followed by mock performance and browser controls.
 const initial=[0,0,0,3,1,0,1,2,1,1,1,16,10,0,58,43,80,34,24,72,69,12,102,32,47,38,24,113,41,81,52,58,79,57,88,2,12,-8,0,6,0,0,32,0,0,0,0,0,0]
-let v=initial.slice(),page=location.hash==='#env'?4:1,active=-1,envFocus=6
+let v=initial.slice(),page=location.hash==='#env'?4:location.hash==='#vcf'?3:1,active=-1
 const names=['Pitch mode','Env mode','Amp mode','Pulse','Saw','Sub','Range','Sub level','Noise','HPF','Chorus','Pitch LFO','Pitch env','Pitch AT','PW depth','PWM rate','Cutoff','Resonance','LFO depth','Env depth','Key follow','Aftertouch','Level','Amp AT','Rate','Delay','T1','L1','T2','L2','T3','L3','T4','Key follow','Chorus rate','Bend','Brilliance','Env time','Mod rate','Mod depth','Glide time','Portamento','Mod sens','Bank','Tone','Assign','Chord','Octave','Transpose']
 const maps=[[],[43,44,45,46,36,37,38,39],[6,3,4,5,7,8,14,15],[9,16,17,18,1,19,20,21],[26,27,28,29,30,31,32,33],[24,25,42,35,0,11,12,13],[2,22,23,21,10,34,14,15],[45,46,41,40,47,48,35,42]]
-const groups=[[],['Tone memory','Tone modify'],['DCO  /  Waveform','Mixer|Pulse width'],['HPF  /  VCF','VCF  /  Modulation'],['Envelope','Parameter  /  Value'],['LFO  /  Performance','DCO  /  Pitch'],['VCA  /  Pressure','Chorus|PWM'],['Key assign  /  Portamento','Performance']]
+const groups=[[],['Tone memory','Tone modify'],['DCO  /  Waveform','Mixer|Pulse width'],['HPF  /  VCF','Parameter  /  Value'],['Envelope','Parameter  /  Value'],['LFO  /  Performance','DCO  /  Pitch'],['VCA  /  Pressure','Chorus|PWM'],['Key assign  /  Portamento','Performance']]
 const binary=['Off','On']
 const choices={0:['Normal','Inverse','Dyn +','Dyn −'],1:['Normal','Inverse','Dyn +','Dyn only'],2:['Env','Gate','Env dyn','Gate dyn'],6:['4′','8′','16′','32′'],10:binary,41:binary,43:['A','B'],45:['Poly','Mono'],46:binary}
 const min=id=>({47:-2,48:-12}[id]??(id>=36&&id<=39?-32:0))
@@ -107,18 +107,71 @@ function play(){
  }
  return s
 }
-function envPanel(side){
- const focus=maps[4][envFocus]
- const stages=['Attack time','Peak level','Time 2','Level 2','Time 3','Sustain level','Release time','Key follow']
+// Log interpolation and calibration points from core/SignalPath.h.
+function curve(n,steps,values){
+ const i=steps.findIndex(end=>end>=n)
+ if(i===0)return values[0]
+ return values[i-1]*(values[i]/values[i-1])**((n-steps[i-1])/(steps[i]-steps[i-1]))
+}
+function cutoffHz(){
+ return curve(v[16],[0,16,24,32,40,48,56,64,72,80,88,96,104,112,120,127],
+  [8,25.5,42.4,69.5,113.3,189.6,312.4,512.2,852.7,1427,2388,3855,6034,10800,17400,33000])
+}
+function filterGraph(focus){
+ const q=values=>curve(v[17],[0,32,64,96,112,127],values)
+ const a=q([.5411961,1.233,1.982,3.269,4.198,5.001])
+ const b=q([1.306563,1.341,1.996,3.304,4.307,4.918])
+ const gain=q([1,.688,.472,.242,.153,.157])
+ const fc=cutoffHz()*(1-.007*fraction(17))
+ // Unmodulated response, approximating the two filter sections in continuous time.
+ function response(hz){
+  const r=hz/fc,t=hz/340
+  const hp=[Math.hypot(2-t*t,2.36*t)/Math.hypot(1-t*t,1.68*t),1,hz/Math.hypot(hz,200),hz/Math.hypot(hz,800)][v[9]]
+  return 20*Math.log10(hp*gain/(Math.hypot(1-r*r,r/a)*Math.hypot(1-r*r,r/b)))
+ }
+ const x=hz=>24+432*Math.log(hz/8)/Math.log(33000/8)
+ const y=db=>Math.max(83,Math.min(170,108-db*1.65))
+ let s=rect(12,76,456,117,'#111315',3)
+ for(const hz of [10,20,50,100,200,500,1000,2000,5000,10000,20000]){
+  s+=rect(x(hz),83,1,88,'#37383b')
+  if([20,100,500,2000,10000].includes(hz))s+=text(x(hz),186,hz>=1000?hz/1000+'k':hz,12,gray)
+ }
+ for(const db of [12,0,-12,-24,-36])s+=rect(24,y(db),432,1,db?'#37383b':'#55565a')
+ // Illustrative spectrum of a saw chord. This mockup has no audio input.
+ for(const root of [65.41,98,164.81]){
+  for(let n=1;n<=128;n++){
+   const hz=n*root,top=y(response(hz)-7-13*Math.log10(n)-4*Math.sin(n*root))
+   if(top<170)s+=rect(x(hz)-1.5,top,3,170-top,'#8aa7b8aa')
+  }
+ }
+ let path=''
+ for(let i=0;i<=432;i++)path+=(i?'L':'M')+(24+i)+' '+y(response(8*(33000/8)**(i/432)))
+ const mark=focus===9?[340,0,200,800][v[9]]:fc
+ if(mark)s+=line('M'+x(mark)+' 83V170',red,1.5)
+ s+=line(path,amber,2.7)
+ if(mark)s+='<circle cx="'+x(mark)+'" cy="'+y(response(mark))+'" r="5" fill="'+red+'" stroke="'+white+'" stroke-width="1.5"/>'
+ return s
+}
+const panelFocus={3:1,4:6}
+function graphPanel(side){
+ const index=panelFocus[page],focus=maps[page][index]
+ const stages=page===3?['High pass','Cutoff','Resonance','LFO depth','Env mode','Env depth','Key follow','Aftertouch']:
+  ['Attack time','Peak level','Time 2','Level 2','Time 3','Sustain level','Release time','Key follow']
+ const hz=cutoffHz()
+ const detail=focus===16?(hz<1000?Math.round(hz)+' Hz':(hz/1000).toFixed(2)+' kHz'):
+  focus===9?['Boost','Flat','200 Hz','800 Hz'][v[9]]:focus===1?value(1):''
  let s=''
  if(side){
   const ink='#3c260f'
   s+=rect(12,76,456,117,'#0f1012',5)+rect(19,83,442,103,'url(#lcd)',3)
   s+=text(34,108,value(43)+value(44)+'  '+tones[v[43]*8+v[44]][0].toUpperCase(),17,ink,'start','Courier New')
-  s+=rect(34,116,253,1,'#a27536')+text(34,145,stages[envFocus].toUpperCase(),24,ink,'start','Courier New')
+  s+=rect(34,116,253,1,'#a27536')+text(34,145,stages[index].toUpperCase(),24,ink,'start','Courier New')
+  if(detail)s+=text(287,145,detail,19,ink,'end','Courier New')
   s+=text(439,155,v[focus],76,ink,'end','Courier New')
   for(let i=0;i<40;i++)s+=rect(34+10.35*i,164,8,8,i<Math.round(40*fraction(focus))?ink:'#c58f48')
   s+=rect(19,83,442,103,'url(#dots)')
+ }else if(page===3){
+  s+=filterGraph(focus)
  }else{
   s+=rect(12,76,456,117,'#111315',3)
   for(let i=0;i<=16;i++)s+=rect(24+27*i,84,1,100,'#37383b')
@@ -141,10 +194,10 @@ function envPanel(side){
   s+=points
  }
  for(let i=0;i<4;i++){
-  const n=side*4+i,id=maps[4][n],x=60+120*i,selected=n===envFocus
+  const n=side*4+i,id=maps[page][n],x=60+120*i,selected=n===index
   s+=rect(x-59,201,118,71,'#131417')+rect(x-59,201,118,3,selected?red:'#454547')
   s+=text(x,224,names[id].toUpperCase(),14,selected?red:gray)
-  s+=text(x,259,v[id],31,selected?white:amber,'middle','Courier New')
+  s+=text(x,259,value(id),id===1?20:31,selected?white:amber,'middle','Courier New')
  }
  return s
 }
@@ -161,7 +214,7 @@ function screen(side){
   s+=rect(x+8,43,w-16,23,'#202023')+rect(x+8,43,w-16,2,red)+text(x+w/2,60,label.toUpperCase(),13)
  })
  if(!side&&page===1)s+=play()
- if(page===4)return s+envPanel(side)
+ if(page in panelFocus)return s+graphPanel(side)
  for(let i=0;i<4;i++){
   const n=side*4+i,id=maps[page][n],x=60+120*i
   const graphic=!side&&page===1
@@ -203,7 +256,7 @@ pages.forEach((name,i)=>{
  }
  k.onpointerdown=e=>{
   k.setPointerCapture(e.pointerId)
-  if(page===4)envFocus=i
+  if(page in panelFocus)panelFocus[page]=i
   active=i;start=e.clientY;id=maps[page][i];base=v[id];render()
  }
  k.onpointermove=e=>{
@@ -212,7 +265,7 @@ pages.forEach((name,i)=>{
  k.onlostpointercapture=()=>{active=-1;render()}
  k.onkeydown=e=>{
   if(!e.key.startsWith('Arrow'))return
-  if(page===4)envFocus=i
+  if(page in panelFocus)panelFocus[page]=i
   e.preventDefault();id=maps[page][i];change(v[id]+(['ArrowUp','ArrowRight'].includes(e.key)?1:-1))
  }
  knobs.append(k)
