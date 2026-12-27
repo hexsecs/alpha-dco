@@ -7,7 +7,7 @@
 namespace alpha {
 using namespace juno;
 enum Control { bank = 43, tone, mono, chord, octave, transpose, count };
-static_assert(bank == parameters.size() && std::size(factoryPrograms) == 16);
+static_assert(bank == parameters.size() && std::size(factoryPrograms) >= 16);
 constexpr Parameter performance[] = {
   {"Bank",0,1}, {"Tone",0,7}, {"Assign",0,1}, {"Chord",0,2},
   {"Octave",0,2,-2}, {"Transpose",0,12,-12}

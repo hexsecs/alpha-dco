@@ -27,9 +27,12 @@ try:
 
     for line in ("expect slot 0", "expect imported -1", "buttons 64", "run 50",
                  "turn 2 1", "run 50", "buttons 0", "run 50", "expect browse 1",
-                 "turn 0 3", "run 50", "expect imported -1", "buttons 1024",
+                 "turn 0 2", "run 50", "expect imported -1", "buttons 1024",
                  "run 50", "buttons 0", "run 50", "expect browse 0",
-                 "expect imported 3", "expect cutoff 93"):
+                 "expect imported 2", "expect tone 0", "expect cutoff 93",
+                 # Outside the browser, PRESETS stays in the imported bank and wraps.
+                 "turn 2 -1", "run 50", "expect imported 2", "expect tone 63",
+                 "turn 2 1", "run 50", "expect tone 0"):
         command(line)
     print("  ok 64-tone import and patch load via companion")
 finally:

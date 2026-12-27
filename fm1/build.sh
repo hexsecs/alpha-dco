@@ -39,7 +39,7 @@ case "$target" in
     cp "$sdk/web/companion/companion.js" build-fm1/site/companion/
     em++ -std=c++17 -O2 -Icore -Ifm1 fm1/companion/decode.cpp --no-entry \
       -sMODULARIZE -sEXPORT_ES6 -sALLOW_MEMORY_GROWTH -sEXPORTED_RUNTIME_METHODS=HEAPU8 \
-      -sEXPORTED_FUNCTIONS=_bank_input,_bank_output,_decode_bank -o "$manager/decode.mjs"
+      -sEXPORTED_FUNCTIONS=_bank_input,_bank_output,_bank_size,_decode_bank -o "$manager/decode.mjs"
     ;;
   --rfm1)
     if [ -n "$version" ]; then cp "$app/build/alpha-dco-$version.rfm1" build-fm1/

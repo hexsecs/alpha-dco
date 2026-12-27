@@ -5,6 +5,7 @@ function synth(i,midi=-1){
  const bass=b.type==='Bass',mono=bass||b.type==='Lead',pluck=b.type==='Keys'
  const notes=isKey?[midi]:mono?(bass?[36,43,39,36]:[60,63,67,70]):[48,55,62,63,70]
  const length=isKey?1.7:3.3
+ let seed=1
  const out=new Float32Array(sr*length)
  let ramp=.014+Math.pow(q[26]/100,1.6)*1.45,release=.08+q[32]*.012
  for(let j=0;j<notes.length;j++){
@@ -23,6 +24,7 @@ function synth(i,midi=-1){
  raw+=(phase%1<width?1-width:-width)*.7
  }
  if(q[4]){let u=(phase*(q[10]?1.003:1))%1;raw+=(2*u-1)*.52*(q[4]===1?1:q[4]===3?(u>.16+lfo*.55):q[4]===2?(u<.5||u>.75):(u*4%1>.5))}
+ if(q[8]){seed=(seed*16807)%2147483647;raw+=q[8]*.2*(seed/1073741823.5-1)}
  raw+=q[7]*.104*(phase*.5%1>.5?-1:1)
  let cutoff=130*Math.pow(2,q[16]/23)*(1+1.7*q[19]/90*Math.exp(-t*5))
  const f=1-Math.exp(-6.283185*cutoff/sr)

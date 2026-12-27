@@ -3,6 +3,7 @@
 
 #import <CommonCrypto/CommonDigest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <fcntl.h>
 #include <sys/file.h>
@@ -12,6 +13,7 @@ namespace juno {
 namespace {
 constexpr NSUInteger bankVersion = 3;
 constexpr NSUInteger maxPresets = 4096;
+constexpr size_t tonesPerBank = 64; // One Program Change group.
 constexpr NSUInteger maxBankBytes = 4 * 1024 * 1024;
 
 bool UserId(NSString* id) {
@@ -51,6 +53,14 @@ NSString* PresetName(id text) {
   const char* value = clean.UTF8String;
   if (!value || clean.length > 40 || !PresetSession::validText(value)) return nil;
   return clean;
+}
+
+NSString* NumberedBankName(NSString* name, size_t number) {
+  NSString* suffix = [NSString stringWithFormat:@" %zu", number];
+  const NSUInteger room = 40 - suffix.length;
+  if (name.length > room)
+    name = [name substringToIndex:[name rangeOfComposedCharacterSequenceAtIndex:room].location];
+  return [[name stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] stringByAppendingString:suffix];
 }
 
 NSMutableDictionary* EmptyBank() {
@@ -240,28 +250,48 @@ NSDictionary* PresetBank::update(NSString* action, NSString* presetId, NSString*
   }];
   NSMutableArray* banks = value[@"banks"];
   NSString* result = nil;
-  NSString* group = nil;
+  NSDictionary* imported = nil;
   if (tones) {
     if (tones->empty() || tones->size() > sysex::maxTones) return nil;
-    NSString* signature = SourceSignature(*tones);
-    for (NSDictionary* folder in banks) {
-      if (![folder[@"sourceSignature"] isEqual:signature]) continue;
-      for (NSDictionary* row in entries) {
-        if ([row[@"bank"] isEqual:folder[@"id"]])
-          return @{@"bank":value, @"saved":row[@"id"], @"duplicate":@YES};
+    const auto existing = [&](NSString* signature) -> NSString* {
+      for (NSDictionary* folder in banks) {
+        if (![folder[@"sourceSignature"] isEqual:signature]) continue;
+        for (NSDictionary* row in entries)
+          if ([row[@"bank"] isEqual:folder[@"id"]]) return row[@"id"];
+      }
+      return nil;
+    };
+    // Earlier versions kept a larger file in one bank.
+    if (NSString* saved = existing(SourceSignature(*tones)))
+      return @{@"bank":value, @"saved":saved, @"duplicate":@YES};
+    NSString* title = PresetName(name) ?: @"Imported SysEx";
+    NSString* firstExisting = nil;
+    size_t addedTones = 0, addedBanks = 0;
+    for (size_t start = 0; start < tones->size(); start += tonesPerBank) {
+      const size_t end = std::min(tones->size(), start + tonesPerBank);
+      const std::vector<sysex::Tone> part(tones->begin() + start, tones->begin() + end);
+      NSString* signature = SourceSignature(part);
+      if (NSString* saved = existing(signature)) {
+        if (!firstExisting) firstExisting = saved;
+        continue;
+      }
+      if (part.size() > maxPresets - entries.count) return nil;
+      NSString* group = [@"bank." stringByAppendingString:NSUUID.UUID.UUIDString.lowercaseString];
+      NSString* bankName = tones->size() > tonesPerBank ? NumberedBankName(title, start / tonesPerBank + 1) : title;
+      [banks addObject:@{@"id":group, @"name":bankName, @"sourceSignature":signature}];
+      ++addedBanks;
+      addedTones += part.size();
+      for (size_t i = 0; i < part.size(); ++i) {
+        const auto& tone = part[i];
+        NSString* toneName = PresetName([NSString stringWithUTF8String:tone.name.c_str()]);
+        if (!toneName) toneName = [NSString stringWithFormat:@"Imported Tone %zu", start + i + 1];
+        NSString* importedId = [@"user." stringByAppendingString:NSUUID.UUID.UUIDString.lowercaseString];
+        if (!result) result = importedId;
+        [entries addObject:@{@"id":importedId, @"name":toneName, @"bank":group, @"values":PresetValues(tone.patch)}];
       }
     }
-    if (tones->size() > maxPresets - entries.count) return nil;
-    group = [@"bank." stringByAppendingString:NSUUID.UUID.UUIDString.lowercaseString];
-    [banks addObject:@{@"id":group, @"name":PresetName(name) ?: @"Imported SysEx", @"sourceSignature":signature}];
-    for (size_t i = 0; i < tones->size(); ++i) {
-      const auto& tone = (*tones)[i];
-      NSString* title = PresetName([NSString stringWithUTF8String:tone.name.c_str()]);
-      if (!title) title = [NSString stringWithFormat:@"Imported Tone %zu", i + 1];
-      NSString* importedId = [@"user." stringByAppendingString:NSUUID.UUID.UUIDString.lowercaseString];
-      if (!result) result = importedId;
-      [entries addObject:@{@"id":importedId, @"name":title, @"bank":group, @"values":PresetValues(tone.patch)}];
-    }
+    if (!result) return @{@"bank":value, @"saved":firstExisting, @"duplicate":@YES};
+    imported = @{@"tones":@(addedTones), @"banks":@(addedBanks)};
   } else if ([action isEqualToString:@"save"] && patch && (name = PresetName(name)) && entries.count < maxPresets) {
     result = [@"user." stringByAppendingString:NSUUID.UUID.UUIDString.lowercaseString];
     [entries addObject:@{@"id":result, @"name":name, @"bank":@"personal", @"values":PresetValues(*patch)}];
@@ -319,6 +349,6 @@ NSDictionary* PresetBank::update(NSString* action, NSString* presetId, NSString*
   if (hadPrimary && ![oldData writeToURL:backup options:NSDataWritingAtomic error:nullptr]) return nil;
   if (![next writeToURL:primary options:NSDataWritingAtomic error:nullptr]) return nil;
   if (!hadPrimary && !previous) [next writeToURL:backup options:NSDataWritingAtomic error:nullptr];
-  return @{@"bank": value, @"saved": result ?: @""};
+  return @{@"bank": value, @"saved": result ?: @"", @"imported": imported ?: @{}};
 }
 } // namespace juno

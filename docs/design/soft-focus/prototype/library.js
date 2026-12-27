@@ -15,13 +15,66 @@ const catalog=[
  ['Slow Bow','Strings','A gradual swell and a long, smooth release.',64,79,8,12,90,0,3,1,83],
  ['Pilot','Lead','A clean, bright lead with a pulsing top note.',4,96,49,52,32,3,1,0,0],
  ['Linen','Pad','A hazy, low chord with muted upper harmonics.',34,49,7,0,96,1,2,2,40]]
+// C01-H08 list every value in PG-300 order: envelope modes, oscillator switches,
+// oscillator, filter, amplifier, LFO, envelope, then chorus rate and bend range.
+const extended=[
+ ['Hoover Rise','Lead','A pulsing rave lead that lunges up into each note.',[[1,0,1],[3,3,0,1,3,0,1,1],[0,81,20,100,86],[104,14,0,20,64,20],[71,30],[84,60],[0,127,50,66,38,0,20,0],[106,12]]],
+ ['Dust Devil','Lead','A hoover that climbs an octave, then falls away on release.',[[0,0,0],[3,3,0,2,3,0,1,1],[0,81,30,112,90],[92,20,0,26,70,24],[77,30],[86,60],[46,127,0,127,0,127,50,0],[102,12]]],
+ ['Rave Siren','Lead','A swirling hoover with a wide, restless pitch wobble.',[[0,0,2],[3,3,2,1,2,0,2,1],[84,0,0,92,80],[108,24,18,14,64,16],[99,20],[80,40],[4,127,40,120,40,116,40,0],[110,12]]],
+ ['Vacuum Bass','Bass','A growling hoover bass over a sub two octaves down.',[[1,0,1],[3,3,4,2,3,0,0,1],[0,58,0,108,82],[82,30,0,34,48,20],[53,24],[60,60],[0,127,42,60,30,0,16,0],[98,2]]],
+ ['Hoover Choir','Pad','Slow hoover chords with a soft edge and a long tail.',[[0,0,0],[3,3,0,1,2,0,1,1],[10,0,0,96,72],[74,18,8,26,64,20],[81,20],[78,72],[66,127,70,108,60,104,66,0],[98,2]]],
+ ['Night Raid','Lead','A hard hoover stab that dives down a fifth to the note.',[[0,0,1],[3,3,3,1,3,0,1,1],[0,58,24,84,94],[98,52,0,40,64,24],[89,30],[86,60],[0,127,40,48,30,0,12,0],[112,12]]],
+ ['Barn Stab','Keys','A short warehouse chord stab with a bright snap.',[[0,0,2],[3,3,1,1,2,0,2,1],[0,0,0,70,76],[62,38,0,74,56,0],[119,0],[60,60],[0,127,46,44,34,0,34,30],[94,2]]],
+ ['Turbine','Pad','A dark, churning hoover drone that opens slowly.',[[0,0,0],[3,3,5,2,3,1,0,1],[0,0,0,118,68],[46,46,22,58,40,20],[69,20],[52,0],[74,127,84,96,70,100,64,0],[90,2]]],
+ ['Dub Plate','Bass','A round, deep sub with almost no edge.',[[0,0,0],[1,0,0,2,3,0,0,0],[0,0,0,0,0],[46,0,0,18,40,0],[81,0],[40,60],[0,127,56,104,56,96,18,0],[60,2]]],
+ ['Acid Rain','Bass','A squelching saw line with sharp resonance.',[[0,2,0],[1,1,0,2,1,0,0,0],[0,0,0,0,0],[48,88,0,72,64,30],[127,0],[40,60],[0,127,52,52,40,38,12,0],[60,12]]],
+ ['Rubber Stamp','Bass','A springy pulse bass with a quick bounce.',[[0,0,2],[2,0,0,2,2,0,1,0],[0,0,0,0,0],[60,50,0,56,56,0],[127,0],[40,60],[0,127,44,58,38,24,18,20],[60,2]]],
+ ['Moped','Bass','A buzzing width-swept bass that never sits still.',[[0,0,0],[3,0,4,2,2,0,1,0],[0,0,0,104,82],[72,26,0,26,56,24],[127,0],[60,60],[2,127,48,100,48,90,16,0],[60,2]]],
+ ['Wire Cutter','Bass','A thin, metallic saw with a biting attack.',[[0,0,2],[0,5,1,2,2,0,1,1],[0,0,0,0,0],[68,44,0,54,64,0],[127,0],[40,60],[0,127,40,76,42,56,14,10],[74,2]]],
+ ['Slate','Bass','A square bass with a firm, even hold.',[[0,0,1],[1,0,4,2,2,0,1,0],[0,0,0,0,0],[64,16,0,30,52,20],[127,0],[40,60],[0,127,44,70,40,52,14,0],[60,2]]],
+ ['Loose String','Bass','A plucked bass with a small pitch slip.',[[2,0,2],[1,1,0,2,1,0,1,1],[0,14,0,0,0],[58,24,0,46,60,0],[101,0],[84,80],[0,127,50,64,54,0,26,24],[66,2]]],
+ ['Undertow','Bass','A slow filter swell beneath a wide detuned low end.',[[0,0,0],[3,1,0,2,2,0,0,1],[0,0,0,60,58],[44,32,0,48,44,20],[57,0],[40,60],[52,127,72,84,60,76,38,0],[78,2]]],
+ ['Paper Piano','Keys','A light, woody piano with a gentle fade.',[[0,0,2],[2,1,0,1,0,0,1,1],[0,0,0,0,0],[58,8,0,50,72,0],[107,0],[40,60],[0,127,58,78,64,0,36,50],[62,2]]],
+ ['Toy Bell','Keys','A small, high chime with a ringing decay.',[[0,0,2],[0,4,0,0,0,0,2,1],[0,0,0,0,0],[70,60,0,34,100,0],[125,0],[40,60],[0,127,56,70,66,0,60,50],[80,2]]],
+ ['Clip Clav','Keys','A tight, nasal pluck for fast rhythms.',[[0,0,2],[2,5,0,1,0,0,2,0],[0,0,0,0,0],[74,50,0,48,70,0],[127,0],[40,60],[0,127,42,74,50,0,12,40],[60,2]]],
+ ['Blue Harp','Keys','A bright picked string with a shimmering edge.',[[0,0,2],[0,2,0,0,0,0,2,1],[0,0,0,0,0],[82,12,0,38,84,0],[127,0],[40,60],[0,127,52,66,60,0,40,50],[88,2]]],
+ ['Organ Loft','Keys','A steady pulse organ with a slow stereo turn.',[[0,3,1],[1,0,1,0,3,0,1,1],[0,0,0,0,0],[84,0,0,10,64,24],[73,24],[86,60],[0,127,0,127,0,127,10,0],[92,2]]],
+ ['Vibe Room','Keys','Soft struck bars with a slow filter shimmer.',[[0,0,2],[1,0,0,0,1,0,1,1],[0,0,0,0,0],[56,20,28,36,90,0],[123,0],[84,0],[0,127,60,84,66,0,54,40],[72,2]]],
+ ['Music Box','Keys','A tiny, glassy pluck with a clean tail.',[[0,0,2],[1,0,0,0,0,0,2,1],[0,0,0,0,0],[72,76,0,20,110,0],[127,0],[40,60],[0,127,50,60,60,0,54,56],[58,2]]],
+ ['Worn Tape','Keys','A mellow electric piano with uneven pitch.',[[0,0,2],[3,0,0,1,1,1,1,1],[18,0,0,50,48],[54,14,0,46,70,0],[123,0],[74,0],[0,127,60,80,68,0,40,30],[70,2]]],
+ ['Amber Section','Strings','Warm ensemble strings with an easy attack.',[[0,0,0],[0,3,0,1,1,0,1,1],[10,0,0,70,70],[84,4,0,20,60,24],[113,30],[84,68],[56,127,60,112,56,108,54,0],[92,2]]],
+ ['Tall Windows','Strings','High, airy strings with the low end cleared away.',[[0,0,0],[3,3,0,0,0,0,3,1],[10,0,0,64,74],[92,0,0,14,64,20],[79,30],[85,66],[60,127,62,116,56,112,60,0],[94,2]]],
+ ['Cellar Bows','Strings','Dark, low strings with a rough bowed edge.',[[0,0,0],[0,2,0,2,2,0,0,1],[8,0,0,0,0],[70,12,0,28,50,24],[77,30],[82,70],[50,127,60,106,58,100,48,0],[86,2]]],
+ ['Plucked Row','Strings','A dry, short pizzicato with a wooden body.',[[0,0,2],[0,1,0,1,1,0,1,1],[0,0,0,0,0],[64,16,0,50,64,0],[127,0],[40,60],[0,127,42,48,36,0,32,40],[84,2]]],
+ ['Gold Leaf','Brass','A proud, open fanfare with a quick rise.',[[0,0,0],[0,1,0,1,1,0,1,1],[8,0,0,0,0],[54,14,0,66,60,30],[127,30],[85,74],[38,127,54,98,50,92,32,0],[80,2]]],
+ ['Felt Horn','Brass','A soft, rounded horn for slow lines.',[[0,0,2],[3,0,0,1,1,0,1,1],[10,0,0,30,0],[50,10,0,40,66,30],[109,30],[84,74],[46,120,56,104,54,98,40,0],[74,2]]],
+ ['Short Order','Brass','A clipped section hit with a hard front.',[[0,2,2],[3,1,0,1,2,0,1,1],[0,0,0,60,66],[56,22,0,72,60,20],[101,20],[60,60],[18,127,44,72,38,50,22,0],[90,2]]],
+ ['Tin Parade','Brass','A thin, buzzing brass tone with a tight chorus.',[[0,0,0],[2,5,0,1,0,0,2,1],[10,0,0,0,0],[72,34,0,42,64,30],[109,30],[86,72],[34,127,50,100,48,94,28,0],[96,2]]],
+ ['Glacier','Pad','A cold, very slow pad that brightens as it holds.',[[0,0,0],[3,3,0,1,1,0,2,1],[6,0,0,84,60],[52,30,12,52,60,20],[83,20],[66,60],[84,127,80,112,70,118,80,0],[82,2]]],
+ ['Warm Static','Pad','A hushed chord wrapped in soft noise.',[[0,0,0],[3,0,0,1,1,2,1,1],[6,0,0,70,58],[60,12,0,20,50,20],[95,20],[76,60],[68,127,70,112,60,108,68,0],[74,2]]],
+ ['Sea Glass','Pad','A hollow, drifting pulse with a watery sweep.',[[0,0,0],[3,0,1,0,2,0,2,1],[0,0,0,104,66],[66,48,30,22,64,20],[103,20],[60,40],[62,127,66,110,60,106,70,0],[86,2]]],
+ ['Nave','Pad','A broad organ-like pad with a deep floor.',[[0,0,0],[1,3,4,1,3,0,0,1],[0,0,0,60,56],[70,6,0,14,50,20],[43,20],[60,60],[64,127,60,120,60,118,74,0],[78,2]]],
+ ['Polar Night','Pad','A dark, distant pad with a faint high ring.',[[0,1,0],[3,4,0,1,1,0,1,1],[8,0,0,90,54],[88,66,10,34,56,20],[59,20],[62,60],[76,127,76,110,66,112,78,0],[70,2]]],
+ ['Long Exhale','Pad','A bright chord that closes slowly after the attack.',[[0,0,0],[3,1,0,1,1,0,1,1],[6,0,0,66,62],[44,36,0,82,60,20],[83,20],[70,60],[50,127,96,66,80,60,72,0],[84,2]]],
+ ['Opal','Pad','A silky, high pad with two slow layers of motion.',[[0,0,0],[3,5,0,0,1,0,3,1],[6,0,0,98,64],[82,18,20,14,70,20],[91,20],[56,30],[66,127,66,114,60,112,74,0],[90,2]]],
+ ['Heat Haze','Pad','A blurred, wavering chord with a loose center.',[[0,0,0],[3,3,2,1,1,0,1,1],[24,0,0,80,70],[62,26,20,28,56,20],[83,20],[80,30],[58,127,64,108,60,102,66,0],[104,2]]],
+ ['Edge Light','Lead','A cutting saw lead with a steady vibrato.',[[0,0,0],[3,1,0,1,1,0,1,1],[24,0,20,40,60],[88,40,0,28,70,30],[89,30],[87,70],[4,127,50,108,48,104,34,0],[84,2]]],
+ ['Tin Whistle','Lead','A pure, breathy whistle with a late vibrato.',[[0,0,0],[1,0,0,0,0,1,2,0],[24,0,20,0,0],[60,34,0,6,120,20],[107,30],[86,74],[34,127,46,112,48,110,34,0],[60,2]]],
+ ['Cane Reed','Lead','A narrow reed tone with a woody center.',[[0,0,0],[2,0,2,1,1,0,2,0],[20,0,20,0,0],[78,28,0,16,72,30],[127,30],[85,72],[28,120,46,108,48,106,28,0],[60,2]]],
+ ['Ghost Signal','Lead','A hollow metallic lead with a slow width sweep.',[[0,0,0],[3,4,0,1,0,0,2,1],[16,0,20,110,66],[90,54,0,20,80,30],[115,30],[84,60],[8,127,54,106,50,100,46,0],[88,2]]],
+ ['Square Dance','Lead','A plain, cheerful square with a quick blip.',[[2,0,1],[1,0,0,1,0,0,1,0],[18,34,20,0,0],[86,12,0,20,64,20],[113,30],[88,68],[0,127,26,0,0,0,10,0],[60,2]]],
+ ['Laser Rain','Lead','A falling zap for fills and transitions.',[[0,0,0],[3,1,0,0,0,0,1,1],[0,127,0,60,80],[70,60,0,50,64,0],[109,0],[60,60],[0,127,52,40,48,0,44,30],[98,12]]],
+ ['Wind Tunnel','Pad','Filtered noise that rises and falls like weather.',[[0,0,0],[0,0,0,1,0,3,1,1],[0,0,0,0,0],[58,84,44,24,60,20],[127,20],[50,0],[80,127,80,104,70,110,78,0],[72,2]]],
+ ['Last Train','Keys','A repeating pulse chord that recedes into the dark.',[[0,0,0],[1,3,0,1,1,0,1,1],[0,0,0,50,54],[56,40,64,34,60,0],[93,0],[88,0],[2,127,66,84,78,0,66,0],[80,2]]]]
+const code=i=>'ABCDEFGH'[i>>3]+'0'+(i%8+1)
 const sounds=catalog.map(([name,type,desc,attack,cut,res,rate,release,pulse,saw,sub,chorus],i)=>{
  let patch=original.slice()
  if(i){Object.assign(patch,{3:pulse,4:saw,6:type==='Bass'?2:1,7:sub,8:0,10:+!!chorus,14:35+(i*11)%79,15:rate,16:cut,17:res,19:18+(i*13)%60,26:attack,28:30+(i*7)%40,31:type==='Keys'?14:type==='Pad'?82:55,32:release,34:chorus})}
- return {code:(i<8?'A':'B')+'0'+(i%8+1),name,type,desc,patch,mods:i?[0,0,0,0]:[12,-8,0,6]}
-})
+ return {code:code(i),name,type,desc,patch,mods:i?[0,0,0,0]:[12,-8,0,6]}
+}).concat(extended.map(([name,type,desc,values],i)=>
+ ({code:code(catalog.length+i),name,type,desc,patch:values.flat(),mods:[0,0,0,0]})))
 let stars=new Set([0,3,6,9,14]),recent=[0],loaded=0,selected=0,collection=0,kind=0,query='',first=0,browsing=true,browseKeys=false,picker='',confirmLoad=false,playing=-1,soundError=false,homeMode=null
-const types=['All types','Pad','Bass','Lead','Keys','Brass','Strings'],groups=['All presets','Favorites','Recent','Bank A','Bank B']
+const types=['All types','Pad','Bass','Lead','Keys','Brass','Strings'],groups=['All presets','Favorites','Recent','Factory']
 function nameSize(t){return Math.min(19,177/t.length)}
 function dirty(){return p.some((v,i)=>v!==sounds[loaded].patch[i])||offsets.some((v,i)=>v!==sounds[loaded].mods[i])}
 function savedPrefs(){
@@ -32,7 +85,7 @@ function savePrefs(){try{localStorage.setItem('aj-preset-browser-v1',JSON.string
 const perPage=()=>browseKeys?3:6
 function results(g=collection){
  return (g===2?recent:sounds.map((_,i)=>i)).filter(i=>{let b=sounds[i]
- return (g!==1||stars.has(i))&&(g<3||b.code[0]===(g===3?'A':'B'))&&(!kind||b.type===types[kind])&&[b.name,b.code,b.type].join(' ').toLowerCase().includes(query.trim().toLowerCase())})
+ return (g!==1||stars.has(i))&&(!kind||b.type===types[kind])&&[b.name,b.code,b.type].join(' ').toLowerCase().includes(query.trim().toLowerCase())})
 }
 function fitList(prefer=selected){
  const ids=results()
@@ -107,9 +160,9 @@ function filters(){
  groups.forEach((l,i)=>{
  if(compact&&i>2)return
  let y=i>2?bankTop+(i-3)*spacing:libraryTop+i*spacing
- let sel=collection===i || (i===5 && collection>i)
+ let sel=collection===i || (i===4 && collection>i)
  if(sel)box(65,y-10,3.5,20,accent,.8)
- txt(77,y+5,l,i===5?12:14,sel?1:0,sel?C:M,'start',-.28)
+ txt(77,y+5,l,i===4?12:14,sel?1:0,sel?C:M,'start',-.28)
  num(197,y+5,results(i).length,13,M,'end')
  const height=spacing-1
  hit(65,y-(scrollable?height/2:22),136,height,'collection',i)

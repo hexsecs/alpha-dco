@@ -13,7 +13,7 @@ The reference artwork preserves the interface study’s working title. Open the 
 3. Press **Load** to open the editor. Move the filter cutoff. Tap the preset name to browse again. Loading a different patch now asks whether to discard your edits.
 4. Use the keyboard icon to switch between the full editor and the split view. The four-corner button expands the keyboard.
 
-The two banks contain 16 original example patches. The preview waveform follows the synthesized phrase. Only the browser generates audio. The editor demonstrates parameter changes visually. Reloading resets the working sound. Favorites and recent loads use local storage where available.
+The factory bank contains 64 original patches. The preview waveform follows the synthesized phrase. Only the browser generates audio. The editor demonstrates parameter changes visually. Reloading resets the working sound. Favorites and recent loads use local storage where available.
 
 [Full browser](presets/Presets.svg) · [Keyboard visible](presets/Presets-Keys.svg) · [Favorites](presets/Favorites.svg) · [Type filter](presets/Presets-Types.svg) · [Selection](presets/Presets-Select.svg) · [Unsaved edits](presets/Presets-Confirm.svg)
 
