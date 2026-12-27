@@ -1,6 +1,6 @@
 # Alpha DCO for M-VAVE FM-1
 
-[Play in your browser](https://hexsecs.github.io/alpha-dco/emu/) or download the [RemoteFM1 beta](https://github.com/hexsecs/alpha-dco/releases/tag/fm1-v0.1.5). In RemoteFM1, open the firmware picker, choose **Add firmware**, and select the downloaded `.rfm1`. This runs on the host without flashing a hardware synth.
+[Play in your browser](https://hexsecs.github.io/alpha-dco/emu/) or download the [RemoteFM1 beta](https://github.com/hexsecs/alpha-dco/releases/tag/fm1-v0.1.6). In RemoteFM1, open the firmware picker, choose **Add firmware**, and select the downloaded `.rfm1`. This runs on the host without flashing a hardware synth.
 
 ## Install on an M-VAVE FM-1
 
@@ -14,16 +14,16 @@ The installer loads the hardware `.fwsc` automatically. The `.rfm1` file is for 
 
 ### Hardware install checks
 
-Checked on 2026-12-27 on one FM-1 over USB from macOS, using the release 0.1.5 `.fwsc` and `tools/fm1_install.py` from fm1-base `6701f09`. After each restart the FM-1 reported the expected firmware identity.
+Checked on 2026-12-27 on one FM-1 over USB from macOS, using the release 0.1.6 `.fwsc` and `tools/fm1_install.py` from fm1-base `6701f09`. After each restart the FM-1 reported the expected firmware identity.
 
 | From | To | Result |
 | --- | --- | --- |
-| RemoteFM1 0.4.1 | Alpha DCO 0.1.5 | Passed |
-| Alpha DCO 0.1.5 | M-VAVE stock V15 | Passed |
-| M-VAVE stock V15 | Alpha DCO 0.1.5 | Passed |
-| Alpha DCO 0.1.5 | RemoteFM1 0.4.1 | Passed |
+| RemoteFM1 0.4.1 | Alpha DCO 0.1.6 | Passed |
+| Alpha DCO 0.1.6 | M-VAVE stock V15 | Passed |
+| M-VAVE stock V15 | Alpha DCO 0.1.6 | Passed |
+| Alpha DCO 0.1.6 | RemoteFM1 0.4.1 | Passed |
 
-After the V15 to Alpha DCO install, a note and a chord sent over USB MIDI sounded and released in a 44.1 kHz recording of the FM-1's USB audio output. The screen, knobs, keys and browser installer were not part of this check.
+After the V15 to Alpha DCO install, a note and a chord sent over USB MIDI sounded and released in a 44.1 kHz recording of the FM-1's USB audio output. The screen, knobs, keys and browser installer were not part of this check. Release 0.1.5 passed the same four installs. It has the same synth code under a longer firmware identity.
 
 ## Build
 
@@ -50,13 +50,13 @@ The host test writes screenshots and a note recording to `build-fm1/`. The demo 
 Activate Emscripten (tested with 7.0.5) and run these commands from the checked-out release commit. The RemoteFM1 build stages its sources under `build-fm1/remote` so that the embedded source URL identifies this repository and commit. The web build uses the fm1-base emulator and the colors in `RemoteFM1Metadata.json`.
 
 ```sh
-fm1/build.sh --rfm1 --release 0.1.5
-node "$FM1_BASE/tests/rfm1_test.mjs" build-fm1/alpha-dco-0.1.5.rfm1
-fm1/build.sh --web --release 0.1.5
+fm1/build.sh --rfm1 --release 0.1.6
+node "$FM1_BASE/tests/rfm1_test.mjs" build-fm1/alpha-dco-0.1.6.rfm1
+fm1/build.sh --web --release 0.1.6
 python3 -m http.server 8000 --directory build-fm1/site --bind 127.0.0.1
 ```
 
-Open [the local player](http://127.0.0.1:8000/emu/), switch on, then play with Q–I or A–K. The hardware build uses `fm1/build.sh --release 0.1.5`. Before submitting a release to The Firmware Hub, verify its identity against the live hub registry and repeat the [hardware install checks](#hardware-install-checks).
+Open [the local player](http://127.0.0.1:8000/emu/), switch on, then play with Q–I or A–K. The hardware build uses `fm1/build.sh --release 0.1.6`. Before submitting a release to The Firmware Hub, verify its identity against the live hub registry and repeat the [hardware install checks](#hardware-install-checks).
 
 ## Play
 
@@ -95,4 +95,4 @@ The single-precision C engine has six voices at 44.1 kHz. It imports the 16 fact
 
 USB and TRS MIDI input support notes, pressure, pitch bend, modulation and panic. No Bluetooth, external clock sync, or MIDI performance output in this build. The app stores its own versioned bank on the FM-1. It leaves the shared preset serialization and iPhone targets unchanged.
 
-To stage the installer alongside the player after both builds, run `python3 fm1/installer.py "$FM1_BASE" 0.1.5 build-fm1/site`.
+To stage the installer alongside the player after both builds, run `python3 fm1/installer.py "$FM1_BASE" 0.1.6 build-fm1/site`.
