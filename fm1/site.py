@@ -33,8 +33,8 @@ header a { font-size: 1rem; color: var(--ink); }
 .device { filter: drop-shadow(0 6px 10px #22262120); }
 </style>""", 1)
 html = html.replace("</h1>", """</h1>
-<a href="https://github.com/hexsecs/alpha-dco/blob/fm1-v0.1.6/fm1/README.md">Controls</a>
-<a href="https://github.com/hexsecs/alpha-dco/releases/tag/fm1-v0.1.6">RemoteFM1 download</a>
+<a href="https://github.com/hexsecs/alpha-dco/blob/v0.1.6/fm1/README.md">Controls</a>
+<a href="https://github.com/hexsecs/alpha-dco/releases/tag/v0.1.6">RemoteFM1 download</a>
 <a href="../presets/">Preset manager</a>""", 1)
 page.write_text(configure_audio(html))
 (site / ".nojekyll").touch()
