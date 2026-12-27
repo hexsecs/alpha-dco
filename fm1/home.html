@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Alpha DCO — Six-voice synthesizer</title>
-<meta name="description" content="Play Alpha DCO, an open-source six-voice synthesizer inspired by the Alpha Juno. Try it in your browser or explore the iPhone, AUv3, and FM-1 builds.">
+<meta name="description" content="Play Alpha DCO, an open-source six-voice synthesizer inspired by the Alpha Juno. Try it in your browser or explore the iPhone, AUv3, FM-1 and Maschine+ builds.">
 <link rel="stylesheet" href="fonts/fonts.css">
 <style>
 :root{color-scheme:light;--paper:#f5f4ec;--ink:#242722;--muted:#51564d;--line:#c9c8be;--orange:#ee4b20;--dark:#222620}
@@ -34,13 +34,18 @@ figure{margin:0;min-width:0}
 .hero figure img{width:100%;border-radius:5%;box-shadow:0 24px 55px #090b085c}
 figcaption{font-size:14px;margin-top:10px}
 .hero figcaption{color:#c4c7b9}
-.spec{border-bottom:1px solid var(--line)}
-.spec dl{display:grid;grid-template-columns:repeat(3,1fr);margin-block:0}
-.spec div{padding:20px 0}
-.spec div + div{padding-left:25px;border-left:1px solid var(--line)}
-.spec dt{font-weight:600;font-size:19px}
-.spec dd{margin:2px 0 0;color:var(--muted);font-size:15px}
-.platforms{padding-block:58px}
+.formats{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-bottom:1px solid var(--line)}
+.formats a{padding:18px 0;text-decoration:none;font-size:19px;font-weight:600}
+.formats a+a{border-left:1px solid var(--line);padding-left:24px}
+.formats a:hover,.formats a:focus-visible{text-decoration:underline}
+.formats small{display:block;color:var(--muted);font-size:15px;font-weight:400}
+.formats b{color:#b63311;font-size:16px}
+.platforms{padding-block:24px 42px}
+.platform:first-child{border:0}
+.screens img{width:100%;border-radius:5px}
+.screens a{display:block}
+.screens a+a{margin-top:12px}
+.screens figcaption{color:var(--muted)}
 .platform{display:grid;grid-template-columns:minmax(0,.84fr) minmax(0,1.16fr);align-items:center;gap:38px 64px;padding:32px 0;border-top:1px solid var(--line)}
 .platform h2{font-size:clamp(34px,4.7vw,58px)}
 .platform p{margin:12px 0 17px;max-width:49ch}
@@ -60,11 +65,14 @@ footer{border-top:1px solid var(--line);font-size:14px;color:var(--muted);paddin
 .hero,.platform{grid-template-columns:1fr;gap:24px}
 .hero{padding:40px 0 28px}
 .hero h1{font-size:clamp(57px,14vw,96px)}
-.platforms{padding-block:34px}
-.spec dt{font-size:16px}
-.spec dd{font-size:13px}
-.spec div{padding:13px 5px 13px 0}
-.spec div+div{padding-left:10px}
+.platforms{padding-block:0 24px}
+.formats{grid-template-columns:repeat(2,1fr)}
+.formats a,.formats a+a{padding:12px 0;font-size:16px}
+.formats a:nth-child(odd){border-left:none}
+.formats a:nth-child(even){padding-left:12px}
+.formats a:nth-child(n+3){border-top:1px solid var(--line)}
+.formats small{font-size:13px}
+.header nav{width:100%;justify-content:space-between;gap:4px 10px}
 }
 @media(max-width:380px){nav{gap:8px 12px}.hero .actions{gap:10px}}
 </style>
@@ -74,8 +82,7 @@ footer{border-top:1px solid var(--line);font-size:14px;color:var(--muted);paddin
 <header class="header wrap">
 <a class="wordmark" href="./" aria-label="Alpha DCO home">Alpha <span>DCO</span></a>
 <nav aria-label="Main navigation">
-<a href="#iphone">iPhone</a>
-<a href="#fm1">FM‑1</a>
+<a href="#platforms">Platforms</a>
 <a href="presets/">Preset Manager</a>
 <a href="https://github.com/hexsecs/alpha-dco">GitHub</a>
 </nav>
@@ -97,13 +104,12 @@ footer{border-top:1px solid var(--line);font-size:14px;color:var(--muted);paddin
 </section>
 </div>
 <main>
-<div class="spec">
-<dl class="wrap">
-<div><dt>Six voices</dt><dd>Pulse, saw, sub, and noise</dd></div>
-<div><dt>Live graphs</dt><dd>Envelope, spectrum, and scope</dd></div>
-<div><dt>Roland SysEx</dt><dd>Import and browse tone banks</dd></div>
-</dl>
-</div>
+<nav class="formats wrap" id="platforms" aria-label="Choose a platform">
+<a href="emu/">Browser <b aria-hidden="true">↗</b><small>Play instantly</small></a>
+<a href="#iphone">iPhone <b aria-hidden="true">↓</b><small>Standalone and AUv3</small></a>
+<a href="#maschine">Maschine+ <b aria-hidden="true">↓</b><small>VST3 preview</small></a>
+<a href="#fm1">FM‑1 <b aria-hidden="true">↓</b><small>Hardware and RemoteFM1</small></a>
+</nav>
 <div class="wrap platforms">
 <section class="platform iphone" id="iphone">
 <div>
@@ -113,6 +119,24 @@ footer{border-top:1px solid var(--line);font-size:14px;color:var(--muted);paddin
 <a class="button" href="https://github.com/hexsecs/alpha-dco/blob/main/docs/first-build.md#build-the-app-and-auv3">Build for iPhone</a>
 </div>
 <figure><img src="iphone-editor.png" width="1500" height="690" loading="lazy" alt="Alpha DCO iPhone oscillator editor with waveform selectors, faders, and keyboard"></figure>
+</section>
+<section class="platform" id="maschine">
+<div>
+<span class="kicker">Standalone VST3 preview</span>
+<h2>Play on Maschine+</h2>
+<p>Play from the pads and shape a sound with eight encoders. The optional dual-screen panel has seven pages, from oscillator settings to voice assignment.</p>
+<p>Turn the cutoff knob to see a live spectrum behind the filter curve. On ENV, follow six voice markers through attack, hold and release. Touch an encoder to light up its stage or level.</p>
+<p>Built for NativeOS 2.4 and Maschine 3.7.3. Back up your SD card before installing.</p>
+<div class="actions">
+<a class="button" href="https://github.com/hexsecs/alpha-dco/blob/main/maschine/README.md">Build and install</a>
+<a href="https://github.com/hexsecs/alpha-dco/blob/main/maschine/README.md#play-and-edit">Encoder map</a>
+</div>
+</div>
+<figure class="screens">
+<a href="maschine-vcf.png"><img src="maschine-vcf.png" width="960" height="272" loading="lazy" alt="Open full-size Maschine+ filter capture showing the live FFT and cutoff frequency"></a>
+<a href="maschine-env.png"><img src="maschine-env.png" width="960" height="272" loading="lazy" alt="Open full-size Maschine+ envelope capture showing T1 through T4, Hold and three levels"></a>
+<figcaption>Maschine+ hardware captures. The filter shows a test chord and the envelope shows T4 selected.</figcaption>
+</figure>
 </section>
 <section class="platform fm1" id="fm1">
 <div>

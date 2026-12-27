@@ -41,5 +41,7 @@ page.write_text(configure_audio(html))
 shutil.copyfile("fm1/home.html", site / "index.html")
 shutil.copyfile("fm1/player-preview.png", site / "player-preview.png")
 shutil.copyfile("docs/design/alpha-dco-landscape.png", site / "iphone-editor.png")
+for capture in ("maschine-vcf.png", "maschine-env.png"):
+    shutil.copyfile(Path("docs/design") / capture, site / capture)
 for src in (Path("LICENSE"), sdk / "LICENSE", sdk / "NOTICE", sdk / "CREDITS.md"):
     shutil.copyfile(src, site / (("fm1-base-" if src.parent == sdk else "") + src.name))
