@@ -4,13 +4,26 @@
 
 ## Install on an M-VAVE FM-1
 
-**Experimental hardware beta.** The host simulator runs the same app and DSP as the device. Hardware audio deadlines, panel calibration, MIDI ports, flash persistence and update/recovery still need a physical FM-1 test. Back up the instrument before attempting an update. An interrupted or unsuccessful update can leave the FM-1 unable to start.
+**Experimental hardware beta.** The host simulator runs the same app and DSP as the device. Installing, switching away and USB MIDI/audio have been checked on one FM-1 (below). Audio deadlines under load, panel calibration, TRS MIDI, flash persistence and recovery from an interrupted update still need a physical FM-1 test. Back up the instrument before attempting an update. An interrupted or unsuccessful update can leave the FM-1 unable to start.
 
 1. Back up your current settings and sounds using your existing firmware's tools. Close MIDI apps and connect the FM-1 directly to the computer with a USB data cable.
 2. Open the [Alpha DCO installer](https://hexsecs.github.io/alpha-dco/install/) in desktop Chrome or Edge. Check the displayed version and choose **Install**. Allow MIDI access and confirm the update for the FM-1.
 3. Keep USB connected until the installer finishes and the unit restarts. Start with the volume low and check A01 Soft Focus. Turn MACRO and confirm the enlarged value appears above the live envelope.
 
 The installer loads the hardware `.fwsc` automatically. The `.rfm1` file is for RemoteFM1 only. To restore the official firmware, follow **Back to the stock firmware** on the installer page. If the unit will not start, see the [Felucca recovery tools](https://github.com/hugelton/felucca-bsp/tree/main/tools).
+
+### Hardware install checks
+
+Checked on 2026-12-27 on one FM-1 over USB from macOS, using the release 0.1.5 `.fwsc` and `tools/fm1_install.py` from fm1-base `6701f09`. After each restart the FM-1 reported the expected firmware identity.
+
+| From | To | Result |
+| --- | --- | --- |
+| RemoteFM1 0.4.1 | Alpha DCO 0.1.5 | Passed |
+| Alpha DCO 0.1.5 | M-VAVE stock V15 | Passed |
+| M-VAVE stock V15 | Alpha DCO 0.1.5 | Passed |
+| Alpha DCO 0.1.5 | RemoteFM1 0.4.1 | Passed |
+
+After the V15 to Alpha DCO install, a note and a chord sent over USB MIDI sounded and released in a 44.1 kHz recording of the FM-1's USB audio output. The screen, knobs, keys and browser installer were not part of this check.
 
 ## Build
 
@@ -43,7 +56,7 @@ fm1/build.sh --web --release 0.1.5
 python3 -m http.server 8000 --directory build-fm1/site --bind 127.0.0.1
 ```
 
-Open [the local player](http://127.0.0.1:8000/emu/), switch on, then play with Q–I or A–K. The hardware build uses `fm1/build.sh --release 0.1.5`. Before submitting to The Firmware Hub, verify its identity against the live hub registry, install from stock V15 and another firmware, and verify switching away again.
+Open [the local player](http://127.0.0.1:8000/emu/), switch on, then play with Q–I or A–K. The hardware build uses `fm1/build.sh --release 0.1.5`. Before submitting a release to The Firmware Hub, verify its identity against the live hub registry and repeat the [hardware install checks](#hardware-install-checks).
 
 ## Play
 
