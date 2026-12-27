@@ -1,56 +1,56 @@
-# Alpha DCO
+<p align="center">
+  <img src="docs/readme/banner.png" width="900" alt="Alpha DCO. An eighties polysynth for your browser, iPhone, FM-1 and Maschine+">
+</p>
 
-Alpha DCO is an open-source six-voice synthesizer inspired by the Roland Alpha Juno-1, Alpha Juno-2, and MKS-50. Start with pulse, saw, sub and noise, then shape the sound with a resonant filter, a multi-stage envelope with four time controls and three levels and stereo chorus.
+<p align="center">
+  <a href="https://hexsecs.github.io/alpha-dco/emu/"><img src="docs/readme/play-button.png" height="46" alt="Play in your browser"></a>
+  <a href="https://hexsecs.github.io/alpha-dco/#listen"><img src="docs/readme/listen-button.png" height="46" alt="Hear four patches"></a>
+  <a href="https://hexsecs.github.io/alpha-dco/"><img src="docs/readme/homepage-button.png" height="46" alt="Visit the homepage"></a>
+</p>
 
-**[Play in your browser](https://hexsecs.github.io/alpha-dco/emu/)** · [iPhone and AUv3](#iphone-and-auv3) · [FM-1 and RemoteFM1](#m-vave-fm-1-beta) · [Maschine+](#maschine-preview)
+Alpha DCO is a free, open-source six-voice synth inspired by the Roland Alpha Juno-1, Alpha Juno-2 and MKS-50. It has their unusual pulse-width modulated saw, a multi-stage envelope and a wide stereo chorus. Bring your own Juno SysEx tones or start with 16 original patches.
 
-![Alpha DCO’s landscape oscillator editor with waveform selectors, faders, and an on-screen keyboard](docs/design/alpha-dco-landscape.png)
+## Get it
 
-*The standalone development build in landscape.*
+| Play on | What you get | Start here |
+| --- | --- | --- |
+| **Browser** | The FM-1 instrument, with nothing to install | [Play now](https://hexsecs.github.io/alpha-dco/emu/) |
+| **iPhone** | Standalone app and AUv3, with touch editing and MIDI Learn | [Build with Xcode](docs/first-build.md#build-the-app-and-auv3) |
+| **M‑VAVE&nbsp;FM‑1** | Beta firmware with a macro knob, arpeggiator and 16-step sequencer | [Install over USB](https://hexsecs.github.io/alpha-dco/install/) or [get it for RemoteFM1](https://github.com/hexsecs/alpha-dco/releases/tag/v0.1.6) |
+| **Maschine+** | Preview VST3 with an optional dual-screen panel | [Build and install](maschine/README.md) |
 
-## M-VAVE FM-1 beta
+Back up your FM-1 or Maschine+ SD card before installing. The USB installer needs desktop Chrome or Edge. For RemoteFM1, download the `.rfm1` and choose **Add firmware**.
 
-Play Alpha DCO on the FM-1, in RemoteFM1, or in a browser. The firmware has six voices, a four-target performance macro, live envelope and spectrum displays, chord memory, an arpeggiator, and a step sequencer.
+## What makes it sound like that
 
-- Try the instrument online. [Browser player](https://hexsecs.github.io/alpha-dco/emu/)
-- Download the `.rfm1` and choose **Add Firmware** in RemoteFM1. [FM-1 beta 0.1.6](https://github.com/hexsecs/alpha-dco/releases/tag/v0.1.6)
-- Install on the physical FM-1 with desktop Chrome or Edge. [USB installer](https://hexsecs.github.io/alpha-dco/install/)
-- Import Alpha Juno and MKS-50 tone SysEx files into named banks. On the FM-1, hold **HOME** and turn **PRESETS** to open the browser. [Preset Manager](https://hexsecs.github.io/alpha-dco/presets/)
+<img src="docs/readme/iphone-envelope.png" alt="Alpha DCO envelope editor on iPhone, with an envelope graph, eight faders and a keyboard">
 
-[Alpha DCO homepage](https://hexsecs.github.io/alpha-dco/) · [FM-1 controls and build guide](https://github.com/hexsecs/alpha-dco/blob/v0.1.6/fm1/README.md)
+- **A saw with pulse-width modulation.** Mix it with pulse, sub and noise.
+- **An envelope with four times and three levels.** Draw swells and double hits that an ADSR can’t.
+- **A resonant filter** with envelope, LFO, key and aftertouch modulation.
+- **Stereo chorus** built in, from slow drift to fast shimmer.
+- **Chord Memory.** Store up to six notes and play the shape from one key.
 
-## iPhone and AUv3
+## Bring your Juno tones
 
-- **Six-voice DCO synthesis** with pulse and saw PWM, a resonant low-pass filter, a multi-stage envelope, and stereo chorus.
-- **Touch editing in portrait and landscape** with a playable keyboard, direct graph editing, and live envelope, filter spectrum, and oscilloscope views.
-- **Standalone MIDI** with USB and Bluetooth MIDI input and MIDI Learn.
-- **Performance controls** in the app and the AUv3: Chord Memory, portamento, and modulation sensitivity.
-- **Preset management** with search, favorites, and user banks. Import Roland tone SysEx from the Alpha Juno-1, Alpha Juno-2, MKS-50, and compatible HS-series instruments. Export individual tones or imported tone banks.
+Import tone SysEx from the Alpha Juno-1, Alpha Juno-2, MKS-50 and compatible HS-series instruments in the iPhone app. You can export tones from there too. To send Alpha Juno and MKS-50 banks to the FM-1, use the [Preset Manager](https://hexsecs.github.io/alpha-dco/presets/).
 
-## Maschine+ preview
+## On Maschine+
 
-Run Alpha DCO directly on Maschine+ as a Linux VST3. The optional dual-screen panel puts eight encoders under seven pages of controls — Play, DCO, VCF, ENV, LFO, VCA/FX and Voice.
+Eight encoders, seven pages and a live spectrum behind the filter curve. These screens were captured from the hardware.
 
-**VCF** — Turn the cutoff encoder to see the filter response over a live FFT of the instrument output. The right display shows both the patch value and its nominal frequency.
+![Maschine+ filter page with a live spectrum and cutoff at 2.10 kHz](docs/design/maschine-vcf.png)
 
-![Maschine+ filter screen with live spectrum and cutoff at 2.10 kHz](docs/design/maschine-vcf.png)
+![Maschine+ envelope page with release time selected](docs/design/maschine-env.png)
 
-**ENV** — Follow up to six voices along the envelope. Vertical guides separate T1, T2, T3, Hold and T4. Touch an encoder to highlight its stage or level.
+The preview targets NativeOS 2.4 and Maschine 3.7.3. The standard plug-in works without the panel. [Set up the panel](maschine/README.md#optional-dual-screen-panel) · [Encoder map](maschine/README.md#play-and-edit)
 
-![Maschine+ envelope screen with L1 through L3 and the T4 release highlighted](docs/design/maschine-env.png)
+## Build and contribute
 
-These captures come from Maschine+ hardware. The filter shows a silent test instance playing a chord. The envelope is shown at rest.
+[iPhone build guide](docs/first-build.md) · [FM-1 controls and build](fm1/README.md) · [Interface design](docs/design/soft-focus/README.md) · [Roadmap](docs/platform-targets.md) · [Issues](https://github.com/hexsecs/alpha-dco/issues)
 
-**[Build and install on Maschine+](maschine/README.md)** · [Set up the optional panel](maschine/README.md#optional-dual-screen-panel) · [Encoder map](maschine/README.md#play-and-edit)
-
-The preview targets NativeOS 2.4 and Maschine 3.7.3. The standard plug-in works without the custom panel. Back up your SD card before installing.
-
-## Build and follow development
-
-[Build and test on iPhone](docs/first-build.md#build-the-app-and-auv3) · [Explore the Soft Focus design](docs/design/soft-focus/README.md) · [Platform roadmap](docs/platform-targets.md) · [GitHub issues](https://github.com/hexsecs/alpha-dco/issues)
-
-Alpha DCO is independently developed. Roland and its model names identify the reference hardware and supported file formats.
+Rebuild the homepage sound demos with `tools/render_demos.sh`.
 
 ## License
 
-[GNU General Public License v3.0](LICENSE).
+[GNU General Public License v3.0](LICENSE). Alpha DCO is an independent project, not affiliated with Roland, M-VAVE or Native Instruments.

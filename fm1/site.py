@@ -40,7 +40,9 @@ page.write_text(configure_audio(html))
 (site / ".nojekyll").touch()
 shutil.copyfile("fm1/home.html", site / "index.html")
 shutil.copyfile("fm1/player-preview.png", site / "player-preview.png")
-shutil.copyfile("docs/design/alpha-dco-landscape.png", site / "iphone-editor.png")
+for image in ("banner.png", "iphone-envelope.png", "iphone-presets.png"):
+    shutil.copyfile(Path("docs/readme") / image, site / image)
+shutil.copytree("fm1/demos", site / "demos", dirs_exist_ok=True)
 for capture in ("maschine-vcf.png", "maschine-env.png"):
     shutil.copyfile(Path("docs/design") / capture, site / capture)
 for src in (Path("LICENSE"), sdk / "LICENSE", sdk / "NOTICE", sdk / "CREDITS.md"):
