@@ -62,8 +62,8 @@
 <main>
   <button type="button" class="lang" id="lang" lang="ja">日本語</button>
   <h1>Install Alpha-DCO</h1>
-<p><strong>Experimental hardware beta.</strong> Installation and recovery have not been tested
-on a physical FM-1. Back up your sounds before continuing. An interrupted update may prevent startup.</p>
+<p><strong>Experimental hardware beta.</strong> Recovery from an interrupted update has not
+been tested on a physical FM-1. Back up your sounds before continuing. An interrupted update may prevent startup.</p>
   <p data-t="intro">Connect the FM-1 by USB, then press Install. It works in Chrome or Edge; the browser asks once to allow MIDI: allow it.</p>
   <p data-t="warn">Do not unplug the USB cable while writing.</p>
   <p class="small" data-t="direct"></p>
@@ -1124,7 +1124,7 @@ const log = (t) => {
   if (atEnd) el.scrollTop = el.scrollHeight;
 };
 let image = null, boot = null, res = null;
-const meta = {"version": "0.1.5", "product": "FM-1_627416000105", "pkg": "../firmware/alpha-dco-0.1.5.fwsc", "backup": false, "res": null, "boot": null};
+const meta = {"version": "0.1.6", "product": "FM-1_6274000106", "pkg": "../firmware/alpha-dco-0.1.6.fwsc", "backup": false, "res": null, "boot": null};
 /* the firmware's own steps around an install (its site's install_app script, or none): before(midi, ui) runs before
    anything is written, may ask (ui.ask) and returns its state, or false to stop there; after(midi, ui, state) once
    the new firmware has started (it waits for it itself). A failure in after is said, the install stays done */
