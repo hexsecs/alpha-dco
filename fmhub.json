@@ -1,0 +1,10 @@
+{
+  "displayname": "Alpha DCO",
+  "author": "hexsecs",
+  "what": "Six-voice subtractive synth with 16 original patches and 16 user slots. Sweep four parameters with one macro, watch the live envelope and spectrum, and play chords or record a 16-step sequence.",
+  "kinds": ["synth"],
+  "play": "https://hexsecs.github.io/alpha-dco/emu/",
+  "image": "fm1/card.png",
+  "color": "#EE4B20",
+  "sounds": "own: 16 original Alpha DCO synthesis parameter presets"
+}

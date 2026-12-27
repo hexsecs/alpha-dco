@@ -1,0 +1,15 @@
+# A08 Halation. Release C4 during the attack, well before L1.
+wait 800
+spin PRESET 7
+tap ENV
+wait 100
+expect slot 7
+wav release.wav
+midi 90 3C 64
+wait 22
+midi 80 3C 00
+wait 90
+shot release-start.png
+wait 8000
+shot release-mid.png
+wavstop

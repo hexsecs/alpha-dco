@@ -1,0 +1,85 @@
+# Alpha DCO for M-VAVE FM-1
+
+[Play in your browser](https://hexsecs.github.io/alpha-dco/emu/) or download the [RemoteFM1 beta](https://github.com/hexsecs/alpha-dco/releases/tag/fm1-v0.1.5). In RemoteFM1, open the firmware picker, choose **Add firmware**, and select the downloaded `.rfm1`. This runs on the host without flashing a hardware synth.
+
+## Install on an M-VAVE FM-1
+
+**Experimental hardware beta.** The host simulator runs the same app and DSP as the device. Hardware audio deadlines, panel calibration, MIDI ports, flash persistence and update/recovery still need a physical FM-1 test. Back up the instrument before attempting an update. An interrupted or unsuccessful update can leave the FM-1 unable to start.
+
+1. Back up your current settings and sounds using your existing firmware's tools. Close MIDI apps and connect the FM-1 directly to the computer with a USB data cable.
+2. Open the [Alpha DCO installer](https://hexsecs.github.io/alpha-dco/install/) in desktop Chrome or Edge. Check the displayed version and choose **Install**. Allow MIDI access and confirm the update for the FM-1.
+3. Keep USB connected until the installer finishes and the unit restarts. Start with the volume low and check A01 Soft Focus. Turn MACRO and confirm the enlarged value appears above the live envelope.
+
+The installer loads the hardware `.fwsc` automatically. The `.rfm1` file is for RemoteFM1 only. To restore the official firmware, follow **Back to the stock firmware** on the installer page. If the unit will not start, see the [Felucca recovery tools](https://github.com/hugelton/felucca-bsp/tree/main/tools).
+
+## Build
+
+Use a dedicated [fm1-base checkout](https://github.com/charlesvestal/fm1-base/tree/6701f09b64f5ae2ec0f1a79f69b8b72af5f19bd5). The script stages sources and generated data in its `alpha-dco/` subdirectory. You'll need Git, uv, Node, C++17 and the SDK prerequisites including Docker on macOS. Run from the Alpha DCO repository root.
+
+```sh
+export FM1_BASE="$PWD/build-fm1/sdk"
+git clone https://github.com/charlesvestal/fm1-base.git "$FM1_BASE"
+(
+  cd "$FM1_BASE"
+  git checkout 6701f09b64f5ae2ec0f1a79f69b8b72af5f19bd5
+  git submodule update --init --recursive
+  tools/setup_toolchain.sh --only python,jieli,ac79-sdk,fm1-reader
+)
+fm1/build.sh --host
+"$FM1_BASE/alpha-dco/build/host/alpha-dco_host" fm1/demo.txt build-fm1
+fm1/build.sh
+```
+
+The host test writes screenshots and a note recording to `build-fm1/`. The demo records a Soft Focus macro sweep to `soft-focus.wav`. The device build checks static stack bounds and memory layout, then copies `alpha-dco.fwsc` to the same directory. It never flashes the instrument. See the [platform licensing notes](https://github.com/charlesvestal/fm1-base/blob/6701f09b64f5ae2ec0f1a79f69b8b72af5f19bd5/LICENSING.md) before redistributing a package.
+
+## Browser and RemoteFM1 builds
+
+Activate Emscripten (tested with 7.0.5) and run these commands from the checked-out release commit. The RemoteFM1 build stages its sources under `build-fm1/remote` so that the embedded source URL identifies this repository and commit. The web build uses the fm1-base emulator and the colors in `RemoteFM1Metadata.json`.
+
+```sh
+fm1/build.sh --rfm1 --release 0.1.5
+node "$FM1_BASE/tests/rfm1_test.mjs" build-fm1/alpha-dco-0.1.5.rfm1
+fm1/build.sh --web --release 0.1.5
+python3 -m http.server 8000 --directory build-fm1/site --bind 127.0.0.1
+```
+
+Open [the local player](http://127.0.0.1:8000/emu/), switch on, then play with Q–I or A–K. The hardware build uses `fm1/build.sh --release 0.1.5`. Before submitting to The Firmware Hub, verify its identity against the live hub registry, install from stock V15 and another firmware, and verify switching away again.
+
+## Play
+
+MASTER sets output level. PRESETS cycles A01–B08 and U01–U16. Changing presets discards unsaved edits. SAVE writes the corresponding user slot, including the macro, chord and sequence. **Saving A01 overwrites U01**, for example. Hold SAVE to choose a different destination with K1, then press SAVE to replace it or HOME to cancel. The last saved slot loads at startup.
+
+Turn ALGORITHM to sweep cutoff. Hold SEL and turn a page knob to add its parameter to the macro. Hold SEL and turn ALGORITHM to open the editor, then use the same gesture to select one of four rows. Release SEL and turn K1–K4 to set the target, start, end and curve. Start above end for reverse motion. Select Off before the first target to clear a route. A full macro replaces the selected row on assignment. Double-tap HOME to return the macro to its saved position.
+
+| Button | Tap or repeat | Hold |
+| --- | --- | --- |
+| HOME | Play and four Tone Modify controls | Cycle envelope, spectrum and scope |
+| EDIT | Oscillator, mixer, pitch | Temporary page |
+| SEL | Filter, modulation | Filter or assignment modifier |
+| ENV | T1 through L2, then T3 through Key Follow | Temporary page |
+| FX | Chorus, amplifier | Temporary page |
+| LFO | LFO, PWM | Temporary page |
+| GLO | Voice, MIDI, system | Temporary page |
+| OCT− / OCT+ | Octave | Turn ALGORITHM for semitones |
+| ARP | Toggle arpeggiator | Tempo, direction, octaves and gate |
+| SEQ | Step editor | Step editor |
+| PLAY | Start or stop sequence | Panic |
+| REC | Toggle step recording | Capture held chord on release, or clear with no notes |
+
+SELECT scrolls pages. Hold SEL and press black keys from left to right for oscillator, mix, filter, amp, envelope, chorus, pitch, voice, mono, poly and macro. Hold gestures take 450 ms. Channel 0 receives all MIDI channels. Recording enters up to 16 successive local key presses. Sequence note 0 is a rest. Speed 0–3 selects 1, 2, 4 or 8 steps per beat. Tempo is 40–127 BPM. Chord memory uses the lowest held key and works in poly mode with ARP off.
+
+### Preset browser and imported banks
+
+Hold HOME and turn PRESETS to open the browser. Turn SELECT to cycle Factory A, Factory B, User, and imported banks. Turn PRESETS to highlight a patch, press PLAY to load, or press HOME to close. If the current patch has edits, PLAY asks before discarding them. Outside the browser, PRESETS still cycles the built-in and user slots.
+
+After building the browser player, open `/presets/` on the same server in desktop Chrome or Edge. Connect an FM-1 running this build over USB, or switch on the player in another tab. Choose an Alpha Juno or MKS-50 tone `.syx`, name the bank, connect and import. The FM-1 has four slots of up to 64 tones each. Importing the same tones and names again skips the duplicate. Import leaves the current patch loaded and won't replace any occupied bank.
+
+To back up or clear a bank slot, use the SDK's [companion CLI](https://github.com/charlesvestal/fm1-base/blob/6701f09b64f5ae2ec0f1a79f69b8b72af5f19bd5/docs/COMPANION.md) with files named `bank1` through `bank4`. Press SAVE on an imported tone to choose a user slot, then press SAVE again to store the copy. The new user copy is labeled “Imported tone.” SysEx imports tones only. MKS-50 patch and chord messages are skipped.
+
+## Implementation limits
+
+The single-precision C engine has six voices at 44.1 kHz. It imports the 16 factory programs, parameter limits and calibration tables from the desktop and iOS sources at build time. Oscillator edges, linear envelope segments, filter tracking, glide, chorus and control-rate modulation differ from the C++ engine. The filter curve is illustrative, with a live 256-point FFT behind it. The display reads from a monitor buffer. No FFT or drawing runs in the render interrupt.
+
+USB and TRS MIDI input support notes, pressure, pitch bend, modulation and panic. No Bluetooth, external clock sync, or MIDI performance output in this build. The app stores its own versioned bank on the FM-1. It leaves the shared preset serialization and iPhone targets unchanged.
+
+To stage the installer alongside the player after both builds, run `python3 fm1/installer.py "$FM1_BASE" 0.1.5 build-fm1/site`.

@@ -25,6 +25,10 @@ Play Alpha DCO on the FM-1, in RemoteFM1, or in a browser. The firmware has six 
 - **Performance controls** in the app and the AUv3: Chord Memory, portamento, and modulation sensitivity.
 - **Preset management** with search, favorites, and user banks. Import Roland tone SysEx from the Alpha Juno-1, Alpha Juno-2, MKS-50, and compatible HS-series instruments. Export individual tones or imported tone banks.
 
+## Maschine+ preview
+
+[Build and install Alpha DCO for Maschine+](maschine/README.md) as a standalone Linux VST3. The optional two-screen panel has seven pages, eight encoders and a live filter spectrum and six envelope voice markers. Both displays were checked on Maschine+ using a separate silent plug-in instance.
+
 ## Build and follow development
 
 [Build and test on iPhone](docs/first-build.md#build-the-app-and-auv3) · [Explore the Soft Focus design](docs/design/soft-focus/README.md) · [Platform roadmap](docs/platform-targets.md) · [GitHub issues](https://github.com/hexsecs/alpha-dco/issues)

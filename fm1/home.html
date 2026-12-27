@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alpha DCO — Six-voice synthesizer</title>
+<meta name="description" content="Play Alpha DCO, an open-source six-voice synthesizer inspired by the Alpha Juno. Try it in your browser or explore the iPhone, AUv3, and FM-1 builds.">
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+:root{color-scheme:light;--paper:#f5f4ec;--ink:#242722;--muted:#51564d;--line:#c9c8be;--orange:#ee4b20;--dark:#222620}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.55 Barlow,system-ui,sans-serif}
+.wrap{width:min(1180px,calc(100% - 56px));margin-inline:auto}
+a{color:inherit;text-underline-offset:.23em}
+a:focus-visible{outline:2px solid currentColor;outline-offset:4px}
+img{display:block;max-width:100%;height:auto}
+.top{background:var(--dark);color:var(--paper)}
+.header{display:flex;min-height:68px;align-items:center;justify-content:space-between;gap:10px 24px;flex-wrap:wrap;border-bottom:1px solid #565b50}
+.wordmark{font:700 24px/1 "Barlow Semi Condensed",Barlow,sans-serif;text-decoration:none;letter-spacing:.025em}
+.wordmark span{color:#ff7851}
+nav,.actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px 22px}
+nav a{font-size:15px;text-decoration:none}
+nav a:hover{text-decoration:underline}
+.hero{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:34px;align-items:center;padding:72px 0 62px}
+.hero h1,h2,h3{font-family:"Barlow Semi Condensed",Barlow,sans-serif;font-weight:700;letter-spacing:-.022em;margin:0;line-height:.98}
+.hero h1{font-size:clamp(60px,8.8vw,132px);white-space:nowrap}
+.kicker{display:block;font-size:14px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;margin-bottom:13px}
+.hero .kicker{color:#cdd0c2}
+.hero p{font-size:clamp(18px,2vw,22px);line-height:1.45;max-width:36ch;margin:20px 0 26px;color:#e3e4d8}
+.button{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:8px 17px;border:1px solid currentColor;border-radius:5px;text-decoration:none;font-weight:600;line-height:1.2}
+.primary{color:#171911;background:var(--orange);border-color:var(--orange)}
+.primary:hover{background:#ff6a41;border-color:#ff6a41}
+figure{margin:0;min-width:0}
+.hero figure img{width:100%;border-radius:5%;box-shadow:0 24px 55px #090b085c}
+figcaption{font-size:14px;margin-top:10px}
+.hero figcaption{color:#c4c7b9}
+.spec{border-bottom:1px solid var(--line)}
+.spec dl{display:grid;grid-template-columns:repeat(3,1fr);margin-block:0}
+.spec div{padding:20px 0}
+.spec div + div{padding-left:25px;border-left:1px solid var(--line)}
+.spec dt{font-weight:600;font-size:19px}
+.spec dd{margin:2px 0 0;color:var(--muted);font-size:15px}
+.platforms{padding-block:58px}
+.platform{display:grid;grid-template-columns:minmax(0,.84fr) minmax(0,1.16fr);align-items:center;gap:38px 64px;padding:32px 0;border-top:1px solid var(--line)}
+.platform h2{font-size:clamp(34px,4.7vw,58px)}
+.platform p{margin:12px 0 17px;max-width:49ch}
+.platform .kicker{margin-bottom:8px;color:var(--muted)}
+.iphone img{width:100%;border:8px solid var(--dark);border-radius:18px;box-shadow:0 6px 18px #22262018}
+.fm1{padding-bottom:10px}
+.fm-actions{display:grid;gap:0;border-block:1px solid var(--line)}
+.fm-actions a{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:13px 0;font-weight:600;text-decoration:none;min-height:46px}
+.fm-actions a+a{border-top:1px solid var(--line)}
+.fm-actions a:hover{text-decoration:underline}
+.fm-actions span{color:var(--muted);font-size:14px;text-align:right;font-weight:400}
+footer{border-top:1px solid var(--line);font-size:14px;color:var(--muted);padding-block:18px 28px}
+@media(max-width:760px){
+.wrap{width:calc(100% - 36px)}
+.header{padding-block:9px}
+.header nav a{padding-block:5px}
+.hero,.platform{grid-template-columns:1fr;gap:24px}
+.hero{padding:40px 0 28px}
+.hero h1{font-size:clamp(57px,14vw,96px)}
+.platforms{padding-block:34px}
+.spec dt{font-size:16px}
+.spec dd{font-size:13px}
+.spec div{padding:13px 5px 13px 0}
+.spec div+div{padding-left:10px}
+}
+@media(max-width:380px){nav{gap:8px 12px}.hero .actions{gap:10px}}
+</style>
+</head>
+<body>
+<div class="top">
+<header class="header wrap">
+<a class="wordmark" href="./" aria-label="Alpha DCO home">Alpha <span>DCO</span></a>
+<nav aria-label="Main navigation">
+<a href="#iphone">iPhone</a>
+<a href="#fm1">FM‑1</a>
+<a href="presets/">Preset Manager</a>
+<a href="https://github.com/hexsecs/alpha-dco">GitHub</a>
+</nav>
+</header>
+<section class="hero wrap" aria-labelledby="title">
+<div>
+<span class="kicker">Six-voice subtractive synthesizer</span>
+<h1 id="title">Alpha DCO</h1>
+<p>Shape brass, pads, and bass with pulse-width modulation, a resonant filter, and stereo chorus. Inspired by the Roland Alpha Juno‑1, Juno‑2, and MKS‑50.</p>
+<div class="actions">
+<a class="button primary" href="emu/">Play in browser</a>
+<a class="button" href="#fm1">Get the FM‑1 beta</a>
+</div>
+</div>
+<figure>
+<img src="player-preview.png" width="968" height="621" alt="Alpha DCO browser instrument with its Soft Focus preset, envelope display, knobs, and keys" fetchpriority="high">
+<figcaption>The FM‑1 browser player running Soft Focus.</figcaption>
+</figure>
+</section>
+</div>
+<main>
+<div class="spec">
+<dl class="wrap">
+<div><dt>Six voices</dt><dd>Pulse, saw, sub, and noise</dd></div>
+<div><dt>Live graphs</dt><dd>Envelope, spectrum, and scope</dd></div>
+<div><dt>Roland SysEx</dt><dd>Import and browse tone banks</dd></div>
+</dl>
+</div>
+<div class="wrap platforms">
+<section class="platform iphone" id="iphone">
+<div>
+<span class="kicker">Standalone and AUv3</span>
+<h2>Play on iPhone</h2>
+<p>Shape patches with touch faders and editable graphs in portrait or landscape. Play standalone or load Alpha DCO into a host such as Loopy Pro.</p>
+<a class="button" href="https://github.com/hexsecs/alpha-dco/blob/main/docs/first-build.md#build-the-app-and-auv3">Build for iPhone</a>
+</div>
+<figure><img src="iphone-editor.png" width="1500" height="690" loading="lazy" alt="Alpha DCO iPhone oscillator editor with waveform selectors, faders, and keyboard"></figure>
+</section>
+<section class="platform fm1" id="fm1">
+<div>
+<span class="kicker">Hardware and RemoteFM1 beta</span>
+<h2>Get Alpha DCO for FM‑1</h2>
+<p>Map four parameters to the ALGORITHM knob, browse sounds on the FM‑1 display, and play with chord memory, an arpeggiator, and a 16-step sequencer.</p>
+</div>
+<div class="fm-actions">
+<a href="https://github.com/hexsecs/alpha-dco/releases/tag/fm1-v0.1.5">Download for RemoteFM1 <span>iPhone or iPad</span></a>
+<a href="install/">Install on FM‑1 <span>USB · desktop Chrome or Edge</span></a>
+<a href="presets/">Import a SysEx bank <span>Preset Manager</span></a>
+</div>
+</section>
+</div>
+</main>
+<footer class="wrap">Independently developed and open source under <a href="https://github.com/hexsecs/alpha-dco/blob/main/LICENSE">GPL-3.0</a>.</footer>
+</body>
+</html>

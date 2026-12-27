@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alpha DCO Preset Manager</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f5f4ec; color: #222621; font: 16px/1.5 Barlow, system-ui, sans-serif; }
+  main { max-width: 640px; margin: 25px auto; padding: 0 20px 30px; }
+  header { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #bdbdb1; gap:12px; }
+  header a { color:inherit; }
+  header p { font-weight:700; letter-spacing:.08em; }
+  section { background:#fffef7; border:1px solid #bdbdb1; border-radius:8px; padding:20px; }
+  h1 { font-size:30px; line-height:1.1; }
+  p { margin-block:12px; }
+  label { display:block; font-weight:600; margin-block:16px; }
+  input,button { font:inherit; color:inherit; min-height:44px; max-width:100%; }
+  input { display:block; margin-top:4px; }
+  input[type=text] { border:1px solid #999d91; border-radius:4px; width:100%; padding:6px 10px; background:white; }
+  button { border:1px solid #929587; border-radius:4px; background:#fffef7; padding:5px 14px; }
+  #send { background:#ee4b20; border-color:#ee4b20; font-weight:700; }
+  #send:disabled { background:#e7e6dd; color:#585a51; border-color:#d1d0c4; }
+  #preview, #devices { border-top:1px solid #d0cfc6; padding-top:10px; }
+  #devices button { margin:4px 6px 4px 0; }
+</style>
+<main>
+<header><p>ALPHA DCO</p><a href="../emu/">Player</a></header>
+<h1>Import SysEx bank</h1>
+<section>
+  <label>Roland tone file<input id="file" type="file" accept=".syx,application/octet-stream"></label>
+  <label>Bank name<input id="name" type="text" maxlength="24" autocomplete="off"></label>
+  <p id="preview">Choose an Alpha Juno or MKS-50 tone file.</p>
+  <button id="connect">Connect FM-1</button>
+  <button id="send" disabled>Import bank</button>
+  <div id="devices" hidden></div>
+  <p id="status" role="status"></p>
+</section>
+<p>On the FM-1, hold HOME and turn PRESETS to open the browser. Turn SELECT to choose a bank, turn PRESETS to browse, and press PLAY to load.</p>
+</main>
+<script type="module" src="import.js"></script>
+</html>

@@ -218,6 +218,7 @@ void Voice::playKey(int channel, int key, int velocity) noexcept {
 void Voice::noteOn(int channel, int key, int velocity, int trigger, const Expansion* expansion) noexcept {
   Note* slot = nullptr;
   for (auto& note : notes) {
+    if (monophonic) { slot = &note; break; }
     if (note.age && note.channel == channel && note.key == key) {
       // Each channel/key owns one slot. Repeats retrigger its gain without stacking.
       slot = &note;

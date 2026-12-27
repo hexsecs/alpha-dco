@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alpha DCO · Maschine+ panel study</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#121315;color:#e2dfda;font:14px Arial,sans-serif;display:grid;place-content:center;min-height:100svh}
+main{width:min(100vw,1280px);container-type:inline-size}
+header,footer{display:flex;justify-content:space-between;align-items:center;margin:20px 3%;gap:8px;flex-wrap:wrap;color:#aaa;letter-spacing:.04em}
+strong{color:#eee;letter-spacing:.09em}
+#deck{padding:2.2cqw 3cqw 3cqw;background:linear-gradient(125deg,#393a3c,#27282a 55%,#202123);border-radius:1cqw;box-shadow:inset 0 1px 2px #ffffff45,0 10px 25px #0005;user-select:none}
+.row{display:grid;grid-template-columns:repeat(4,1fr) 1.96% repeat(4,1fr);justify-items:center}
+.row>:nth-child(5){grid-column:6}
+button{color:#ddd;cursor:pointer;border:0;background:linear-gradient(#48494a,#353637);border-radius:.45cqw;width:76%;height:3.3cqw;box-shadow:inset 0 1px 1px #ffffff44,0 0 0 .23cqw #141415,0 .35cqw .45cqw #0009}
+button:before{content:"";display:block;width:30%;height:.3cqw;margin:auto;background:#969693;border-radius:1cqw}
+button[aria-pressed=true]{background:linear-gradient(#ffcf92,#ff8c4c);box-shadow:0 0 0 .23cqw #161515,0 0 1.3cqw #ff702960}
+button[aria-pressed=true]:before{background:#fff6d1}
+#glass{display:flex;justify-content:space-between;background:#08090a;margin:2cqw 0 2.4cqw;box-shadow:0 0 0 .78cqw #090a0b,0 0 0 .92cqw #525252}
+svg{width:48.98%;display:block}
+.knob{width:6.6cqw;aspect-ratio:1;border-radius:50%;background:repeating-conic-gradient(#252529 0deg 3deg,#111113 3deg 6deg);box-shadow:0 0 0 .22cqw #141417,0 .55cqw .8cqw #000b,inset 0 .18cqw .22cqw #fff5;touch-action:none;cursor:ns-resize;display:grid;place-items:center}
+.knob:before{content:"";width:83%;height:83%;border-radius:50%;background:linear-gradient(135deg,#414144,#242426);box-shadow:inset 0 1px 2px #fff4,0 0 .2cqw #000}
+.knob:active,:focus-visible{outline:2px solid #ff9754}
+@media(max-width:600px){footer,header{font-size:12px} .row{padding-block:1cqw}button{height:6cqw}.knob{width:9cqw}}
+</style>
+<main>
+<header><strong>ALPHA DCO</strong> MASCHINE+ &nbsp; / &nbsp; PANEL STUDY</header>
+<div id="deck">
+<div id="buttons" class="row"></div>
+<div id="glass"></div>
+<div id="knobs" class="row"></div>
+</div>
+<footer><span>Press a top key to change pages. Drag an encoder up or down.</span><span>Visual prototype · No audio</span></footer>
+</main>
+<script>
+const pages=['Back','Play','DCO','VCF','ENV','LFO','VCA / FX','Voice']
+// Core parameter order followed by mock performance and browser controls.
+const initial=[0,0,0,3,1,0,1,2,1,1,1,16,10,0,58,43,80,34,24,72,69,12,102,32,47,38,24,113,41,81,52,58,79,57,88,2,12,-8,0,6,0,0,32,0,0,0,0,0,0]
+let v=initial.slice(),page=location.hash==='#fx'?6:location.hash==='#env'?4:location.hash==='#vcf'?3:1,active=-1
+const names=['Pitch mode','Env mode','Amp mode','Pulse','Saw','Sub','Range','Sub level','Noise','HPF','Chorus','Pitch LFO','Pitch env','Pitch AT','PW depth','PWM rate','Cutoff','Resonance','LFO depth','Env depth','Key follow','Aftertouch','Level','Amp AT','Rate','Delay','T1','L1','T2','L2','T3','L3','T4','Key follow','Chorus rate','Bend','Brilliance','Env time','Mod rate','Mod depth','Glide time','Portamento','Mod sens','Bank','Tone','Assign','Chord','Octave','Transpose']
+const maps=[[],[43,44,45,46,36,37,38,39],[6,3,4,5,7,8,14,15],[9,16,17,18,1,19,20,21],[26,27,28,29,30,31,32,33],[24,25,42,35,0,11,12,13],[2,22,23,-1,10,34,-1,-1],[45,46,41,40,47,48,35,42]]
+const groups=[[],['Tone memory','Tone modify'],['DCO  /  Waveform','Mixer|Pulse width'],['HPF  /  VCF','Parameter  /  Value'],['Envelope','Parameter  /  Value'],['LFO  /  Performance','DCO  /  Pitch'],['VCA  /  Pressure','Stereo chorus'],['Key assign  /  Portamento','Performance']]
+const binary=['Off','On']
+const choices={0:['Normal','Inverse','Dyn +','Dyn −'],1:['Normal','Inverse','Dyn +','Dyn only'],2:['Env','Gate','Env dyn','Gate dyn'],6:['4′','8′','16′','32′'],10:binary,41:binary,43:['A','B'],45:['Poly','Mono'],46:['Off','On','Learn']}
+const min=id=>({47:-2,48:-12}[id]??(id>=36&&id<=39?-32:0))
+const max=id=>choices[id]?choices[id].length-1:({3:3,4:5,5:5,7:3,8:3,9:3,35:12,44:7,47:2,48:12}[id]??(min(id)<0?32:127))
+const fraction=id=>(v[id]-min(id))/(max(id)-min(id))
+const pad=n=>String(n).padStart(2,'0')
+const value=id=>choices[id]?.[v[id]]??(id===44?pad(v[id]+1):[3,4,5].includes(id)?pad(v[id]):(min(id)<0&&v[id]>0?'+':'')+v[id])
+// Preview data from soft-focus/prototype/library.js
+const tones=[["Soft Focus", "Pad", 24, 80, 34, 43, 79, 3, 1, 2, 88], ["Sub Transit", "Bass", 2, 44, 48, 0, 25, 1, 0, 3, 0], ["Glass Reed", "Lead", 5, 102, 24, 28, 36, 3, 0, 1, 31], ["Quiet Wire", "Keys", 1, 87, 18, 0, 53, 2, 1, 0, 52], ["Silk Brass", "Brass", 14, 95, 19, 12, 35, 1, 2, 1, 68], ["Daybreak", "Strings", 48, 94, 12, 32, 86, 0, 3, 1, 96], ["Jetty", "Bass", 1, 62, 76, 0, 12, 2, 1, 3, 0], ["Halation", "Pad", 39, 62, 22, 20, 103, 3, 4, 2, 79], ["Night Bus", "Keys", 2, 73, 51, 0, 39, 1, 0, 0, 49], ["Air Choir", "Pad", 56, 90, 43, 24, 107, 3, 2, 0, 70], ["Brass Line", "Brass", 8, 113, 29, 0, 20, 2, 1, 2, 37], ["Split Pea", "Bass", 2, 51, 42, 20, 15, 3, 0, 3, 0], ["Rosewood", "Keys", 3, 61, 29, 0, 28, 2, 2, 1, 18], ["Slow Bow", "Strings", 64, 79, 8, 12, 90, 0, 3, 1, 83], ["Pilot", "Lead", 4, 96, 49, 52, 32, 3, 1, 0, 0], ["Linen", "Pad", 34, 49, 7, 0, 96, 1, 2, 2, 40]]
+function loadTone(){
+ const [,type,attack,cut,res,rate,release,pulse,saw,sub,chorus]=tones[v[43]*8+v[44]]
+ const i=v[43]*8+v[44]
+ v.splice(0,40,...initial.slice(0,40))
+ if(i) Object.assign(v,{3:pulse,4:saw,6:type==='Bass'?2:1,7:sub,8:0,10:+!!chorus,14:35+i*11%79,15:rate,16:cut,17:res,19:18+i*13%60,26:attack,28:30+i*7%40,31:type==='Keys'?14:type==='Pad'?82:55,32:release,34:chorus,36:0,37:0,39:0})
+}
+const white='#f6f3e9',red='#ff714e',amber='#ffcf78',gray='#b4b5b6'
+const rect=(x,y,w,h,c,r=0)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${c}"/>`
+const text=(x,y,s,size=15,c=white,anchor='middle',font='Arial',weight=700)=>`<text x="${x}" y="${y}" text-anchor="${anchor}" font-family="${font},sans-serif" font-size="${size}" font-weight="${weight}" fill="${c}">${String(s).replaceAll('&','&amp;')}</text>`
+const line=(d,c,w=1)=>`<path d="${d}" stroke="${c}" stroke-width="${w}" fill="none"/>`
+const dot=(x,y,on)=>`<circle cx="${x}" cy="${y}" r="7" fill="url(#${on?'lit':'dark'})"/>`
+const gradients={metal:['#414143','#28282a','#222224'],cap:['#77777a','#303034','#19191c','#3c3c40'],lcd:['#ffdb8c','#edaf53'],key:['#e2dfd5','#999994'],slot:['#070709','#19191c']}
+const defs='<defs>'+Object.entries(gradients).map(([id,colors])=>`<linearGradient id="${id}" x2="0" y2="1">${colors.map((c,i)=>`<stop offset="${i/(colors.length-1)}" stop-color="${c}"/>`).join('')}</linearGradient>`).join('')+`
+<radialGradient id="lit"><stop stop-color="#ffefb5"/><stop offset=".42" stop-color="#ff4a26"/><stop offset="1" stop-color="#ff3815" stop-opacity=".1"/></radialGradient>
+<radialGradient id="dark"><stop stop-color="#692722"/><stop offset=".8" stop-color="#121013"/></radialGradient>
+<pattern id="dots" width="3" height="3" patternUnits="userSpaceOnUse"><path d="M0 3V0H3" stroke="#84552a" opacity=".26" fill="none"/></pattern></defs>`
+function fader(x,id,top=111,bottom=209){
+ let s=rect(x-7,top-5,14,bottom-top+12,'#585859',4)+rect(x-7,top-6,14,bottom-top+11,'url(#slot)',4)
+ const steps=max(id)<=3&&min(id)===0?max(id):10
+ for(let j=0;j<=steps;j++){
+  const y=top+(bottom-top)*j/steps,w=j%5&&steps===10?10:19
+  s+=line(`M${x-12} ${y}h-${w}M${x+12} ${y}h${w}`,gray,1.3)
+ }
+ const y=bottom-fraction(id)*(bottom-top)
+ return s+rect(x-22,y-11,44,28,'#09090b',3)+rect(x-21,y-11,42,24,'url(#cap)',2)+rect(x-20,y,40,2,white)
+}
+function selector(x,id){
+ let s=''
+ choices[id].forEach((str,i)=>{
+  const y=158+(i-(choices[id].length-1)/2)*29
+  s+=dot(x-36,y,i===v[id])+text(x-20,y+5,str,15,i===v[id]?white:gray,'start')
+ })
+ return s
+}
+function waveform(x,id){
+ const mode=v[id],paths=waves[id-3][mode]
+ let s=rect(x-54,110,108,68,'#111214',4)
+ for(const [a,b,c,d,dash] of paths)
+  s+=`<path d="M${x-46+92*a} ${127+b*34}L${x-46+92*c} ${127+d*34}" stroke="${amber}" stroke-width="2" stroke-linecap="round" stroke-dasharray="${dash?'2 4':'none'}"/>`
+ return s+text(x,207,id===5?(mode<4?'−1 OCT':'−2 OCT'):['OFF',id===3?'SQUARE':'SAW',id===3?'PULSE':'SAW 2','PW/PWM','SAW 4','SAW 5'][mode],13)
+}
+// Normalized segments from ios/Waveform.h
+const waves=[[[[0,0.5,1,0.5,0]],[[0,1,0.25,1,0],[0.25,1,0.25,0,0],[0.25,0,0.5,0,0],[0.5,0,0.5,1,0],[0.5,1,0.75,1,0],[0.75,1,0.75,0,0],[0.75,0,1,0,0],[1,0,1,1,0]],[[0,1,0.375,1,0],[0.375,1,0.375,0,0],[0.375,0,0.5,0,0],[0.5,0,0.5,1,0],[0.5,1,0.875,1,0],[0.875,1,0.875,0,0],[0.875,0,1,0,0],[1,0,1,1,0]],[[0,1,0.42,1,0],[0.42,1,0.42,0,0],[0.42,0,0.5,0,0],[0.5,0,0.5,1,0],[0.25,1,0.25,0,1],[0.25,0,0.42,0,1],[0.5,1,0.92,1,0],[0.92,1,0.92,0,0],[0.92,0,1,0,0],[1,0,1,1,0],[0.75,1,0.75,0,1],[0.75,0,0.92,0,1]]],[[[0,0.5,1,0.5,0]],[[0,1,0.5,0,0],[0.5,0,0.5,1,0],[0.5,1,1,0,0],[1,0,1,1,0]],[[0,1,0.125,1,0],[0.125,1,0.125,0.75,0],[0.125,0.75,0.25,0.5,0],[0.25,0.5,0.25,1,0],[0.25,1,0.375,1,0],[0.375,1,0.375,0.25,0],[0.375,0.25,0.5,0,0],[0.5,0,0.5,1,0],[0.5,1,0.625,1,0],[0.625,1,0.625,0.75,0],[0.625,0.75,0.75,0.5,0],[0.75,0.5,0.75,1,0],[0.75,1,0.875,1,0],[0.875,1,0.875,0.25,0],[0.875,0.25,1,0,0],[1,0,1,1,0]],[[0,1,0.18,0.64,1],[0,1,0.18,1,0],[0.18,1,0.18,0.64,0],[0.18,0.64,0.25,0.5,0],[0.25,0.5,0.25,1,0],[0.25,0.5,0.43,0.14,1],[0.25,1,0.43,1,0],[0.43,1,0.43,0.14,0],[0.43,0.14,0.5,0,0],[0.5,0,0.5,1,0],[0.5,1,0.68,0.64,1],[0.5,1,0.68,1,0],[0.68,1,0.68,0.64,0],[0.68,0.64,0.75,0.5,0],[0.75,0.5,0.75,1,0],[0.75,0.5,0.93,0.14,1],[0.75,1,0.93,1,0],[0.93,1,0.93,0.14,0],[0.93,0.14,1,0,0],[1,0,1,1,0]],[[0,1,0.0625,1,0],[0.0625,1,0.0625,0.9375,0],[0.0625,0.9375,0.125,0.875,0],[0.125,0.875,0.125,1,0],[0.125,1,0.1875,1,0],[0.1875,1,0.1875,0.8125,0],[0.1875,0.8125,0.25,0.75,0],[0.25,0.75,0.25,1,0],[0.25,1,0.3125,1,0],[0.3125,1,0.3125,0.6875,0],[0.3125,0.6875,0.375,0.625,0],[0.375,0.625,0.375,1,0],[0.375,1,0.4375,1,0],[0.4375,1,0.4375,0.5625,0],[0.4375,0.5625,0.5,0.5,0],[0.5,0.5,0.5,1,0],[0.5,1,0.5625,1,0],[0.5625,1,0.5625,0.4375,0],[0.5625,0.4375,0.625,0.375,0],[0.625,0.375,0.625,1,0],[0.625,1,0.6875,1,0],[0.6875,1,0.6875,0.3125,0],[0.6875,0.3125,0.75,0.25,0],[0.75,0.25,0.75,1,0],[0.75,1,0.8125,1,0],[0.8125,1,0.8125,0.1875,0],[0.8125,0.1875,0.875,0.125,0],[0.875,0.125,0.875,1,0],[0.875,1,0.9375,1,0],[0.9375,1,0.9375,0.0625,0],[0.9375,0.0625,1,0,0],[1,0,1,1,0]],[[0,1,0.125,1,0],[0.125,1,0.25,1,0],[0.25,1,0.3125,1,0],[0.3125,1,0.3125,0.6875,0],[0.3125,0.6875,0.375,0.625,0],[0.375,0.625,0.375,1,0],[0.375,1,0.4375,1,0],[0.4375,1,0.4375,0.5625,0],[0.4375,0.5625,0.5,0.5,0],[0.5,0.5,0.5,1,0],[0.5,1,0.625,1,0],[0.625,1,0.75,1,0],[0.75,1,0.8125,1,0],[0.8125,1,0.8125,0.1875,0],[0.8125,0.1875,0.875,0.125,0],[0.875,0.125,0.875,1,0],[0.875,1,0.9375,1,0],[0.9375,1,0.9375,0.0625,0],[0.9375,0.0625,1,0,0],[1,0,1,1,0]]],[[[0,1,0.25,1,0],[0.25,1,0.25,0,0],[0.25,0,0.5,0,0],[0.5,0,0.5,1,0],[0.5,1,0.75,1,0],[0.75,1,0.75,0,0],[0.75,0,1,0,0],[1,0,1,1,0]],[[0,1,0.375,1,0],[0.375,1,0.375,0,0],[0.375,0,0.5,0,0],[0.5,0,0.5,1,0],[0.5,1,0.875,1,0],[0.875,1,0.875,0,0],[0.875,0,1,0,0],[1,0,1,1,0]],[[0,1,0.3125,1,0],[0.3125,1,0.3125,0,0],[0.3125,0,0.375,0,0],[0.375,0,0.375,1,0],[0.375,1,0.4375,1,0],[0.4375,1,0.4375,0,0],[0.4375,0,0.5,0,0],[0.5,0,0.5,1,0],[0.5,1,0.8125,1,0],[0.8125,1,0.8125,0,0],[0.8125,0,0.875,0,0],[0.875,0,0.875,1,0],[0.875,1,0.9375,1,0],[0.9375,1,0.9375,0,0],[0.9375,0,1,0,0],[1,0,1,1,0]],[[0,1,0.28125,1,0],[0.28125,1,0.28125,0,0],[0.28125,0,0.3125,0,0],[0.3125,0,0.3125,1,0],[0.3125,1,0.34375,1,0],[0.34375,1,0.34375,0,0],[0.34375,0,0.375,0,0],[0.375,0,0.375,1,0],[0.375,1,0.40625,1,0],[0.40625,1,0.40625,0,0],[0.40625,0,0.4375,0,0],[0.4375,0,0.4375,1,0],[0.4375,1,0.46875,1,0],[0.46875,1,0.46875,0,0],[0.46875,0,0.5,0,0],[0.5,0,0.5,1,0],[0.5,1,0.78125,1,0],[0.78125,1,0.78125,0,0],[0.78125,0,0.8125,0,0],[0.8125,0,0.8125,1,0],[0.8125,1,0.84375,1,0],[0.84375,1,0.84375,0,0],[0.84375,0,0.875,0,0],[0.875,0,0.875,1,0],[0.875,1,0.90625,1,0],[0.90625,1,0.90625,0,0],[0.90625,0,0.9375,0,0],[0.9375,0,0.9375,1,0],[0.9375,1,0.96875,1,0],[0.96875,1,0.96875,0,0],[0.96875,0,1,0,0],[1,0,1,1,0]],[[0,1,0.5,1,0],[0.5,1,0.5,0,0],[0.5,0,1,0,0],[1,0,1,1,0]],[[0,1,0.75,1,0],[0.75,1,0.75,0,0],[0.75,0,1,0,0],[1,0,1,1,0]]]]
+function play(){
+ const ink='#412609',tone=tones[v[43]*8+v[44]]
+ let s=`<g transform="translate(18 84) scale(.68)"><path d="M109 0L50 59H14Q4 59 11 50L38 23Q45 16 52 23L88 59H108" stroke="${white}" stroke-width="13" fill="none"/></g>`
+ s+=text(104,124,'DCO',38,white,'start','Arial Black',900)
+ for(let i=0;i<3;i++)s+=rect(24,135+i*4,173,2,red)
+ s+=text(24,166,'POLYPHONIC',14,gray,'start')+text(24,184,'SYNTHESIZER',14,gray,'start')
+ s+=rect(209,84,257,104,'#101012',6)+rect(215,90,245,91,'url(#lcd)',3)
+ s+=text(337,126,value(43)+value(44)+' '+tone[0],24,ink,'middle','Courier New')+rect(226,137,222,1,'#9f7238')
+ s+=text(227,164,tone[1].toUpperCase(),16,ink,'start','Courier New')+text(447,164,v[45]?'MONO':'6 VOICES',16,ink,'end','Courier New')+rect(215,90,245,91,'url(#dots)')
+ for(let i=0;i<8;i++){
+  const x=16+i*57
+  s+=rect(x,202,49,24,'#111',2)+rect(x+1,202,47,21,'url(#key)',2)+text(x+13,217,i+1,13,'#171719')+dot(x+36,212,i===v[44])
+ }
+ return s
+}
+// Log interpolation and calibration points from core/SignalPath.h.
+function curve(n,steps,values){
+ const i=steps.findIndex(end=>end>=n)
+ if(i===0)return values[0]
+ return values[i-1]*(values[i]/values[i-1])**((n-steps[i-1])/(steps[i]-steps[i-1]))
+}
+function cutoffHz(){
+ return curve(v[16],[0,16,24,32,40,48,56,64,72,80,88,96,104,112,120,127],
+  [8,25.5,42.4,69.5,113.3,189.6,312.4,512.2,852.7,1427,2388,3855,6034,10800,17400,33000])
+}
+function filterGraph(focus){
+ const q=values=>curve(v[17],[0,32,64,96,112,127],values)
+ const a=q([.5411961,1.233,1.982,3.269,4.198,5.001])
+ const b=q([1.306563,1.341,1.996,3.304,4.307,4.918])
+ const gain=q([1,.688,.472,.242,.153,.157])
+ const fc=cutoffHz()*(1-.007*fraction(17))
+ // Unmodulated response, approximating the two filter sections in continuous time.
+ function response(hz){
+  const r=hz/fc,t=hz/340
+  const hp=[Math.hypot(2-t*t,2.36*t)/Math.hypot(1-t*t,1.68*t),1,hz/Math.hypot(hz,200),hz/Math.hypot(hz,800)][v[9]]
+  return 20*Math.log10(hp*gain/(Math.hypot(1-r*r,r/a)*Math.hypot(1-r*r,r/b)))
+ }
+ const x=hz=>24+432*Math.log(hz/8)/Math.log(33000/8)
+ const y=db=>Math.max(83,Math.min(170,108-db*1.65))
+ let s=rect(12,76,456,117,'#111315',3)
+ for(const hz of [10,20,50,100,200,500,1000,2000,5000,10000,20000]){
+  s+=rect(x(hz),83,1,88,'#37383b')
+  if([20,100,500,2000,10000].includes(hz))s+=text(x(hz),186,hz>=1000?hz/1000+'k':hz,12,gray)
+ }
+ for(const db of [12,0,-12,-24,-36])s+=rect(24,y(db),432,1,db?'#37383b':'#55565a')
+ // Illustrative spectrum of a saw chord. This mockup has no audio input.
+ for(const root of [65.41,98,164.81]){
+  for(let n=1;n<=128;n++){
+   const hz=n*root,top=y(response(hz)-7-13*Math.log10(n)-4*Math.sin(n*root))
+   if(top<170)s+=rect(x(hz)-1.5,top,3,170-top,'#8aa7b8aa')
+  }
+ }
+ let path=''
+ for(let i=0;i<=432;i++)path+=(i?'L':'M')+(24+i)+' '+y(response(8*(33000/8)**(i/432)))
+ const mark=focus===9?[340,0,200,800][v[9]]:fc
+ if(mark)s+=line('M'+x(mark)+' 83V170',red,1.5)
+ s+=line(path,amber,2.7)
+ if(mark)s+='<circle cx="'+x(mark)+'" cy="'+y(response(mark))+'" r="5" fill="'+red+'" stroke="'+white+'" stroke-width="1.5"/>'
+ return s
+}
+const panelFocus={3:1,4:6}
+function graphPanel(side){
+ const index=panelFocus[page],focus=maps[page][index]
+ const stages=page===3?['High pass','Cutoff','Resonance','LFO depth','Env mode','Env depth','Key follow','Aftertouch']:
+  ['Attack time','Peak level','Time 2','Level 2','Time 3','Sustain level','Release time','Key follow']
+ const hz=cutoffHz()
+ const detail=focus===16?(hz<1000?Math.round(hz)+' Hz':(hz/1000).toFixed(2)+' kHz'):
+  focus===9?['Boost','Flat','200 Hz','800 Hz'][v[9]]:focus===1?value(1):''
+ let s=''
+ if(side){
+  const ink='#3c260f'
+  s+=rect(12,76,456,117,'#0f1012',5)+rect(19,83,442,103,'url(#lcd)',3)
+  s+=text(34,108,value(43)+value(44)+'  '+tones[v[43]*8+v[44]][0].toUpperCase(),17,ink,'start','Courier New')
+  s+=rect(34,116,253,1,'#a27536')+text(34,145,stages[index].toUpperCase(),24,ink,'start','Courier New')
+  if(detail)s+=text(287,145,detail,19,ink,'end','Courier New')
+  s+=text(439,155,v[focus],76,ink,'end','Courier New')
+  for(let i=0;i<40;i++)s+=rect(34+10.35*i,164,8,8,i<Math.round(40*fraction(focus))?ink:'#c58f48')
+  s+=rect(19,83,442,103,'url(#dots)')
+ }else if(page===3){
+  s+=filterGraph(focus)
+ }else{
+  s+=rect(12,76,456,117,'#111315',3)
+  for(let i=0;i<=16;i++)s+=rect(24+27*i,84,1,100,'#37383b')
+  for(let i=0;i<5;i++)s+=rect(24,84+25*i,433,1,'#37383b')
+  const times=[v[26],v[28],v[30],52,v[32]].map(n=>n+4)
+  const total=times.reduce((a,b)=>a+b)
+  let x=24,y=184,points=''
+  times.forEach((t,i)=>{
+   const dx=t*432/total,level=[v[27],v[29],v[31],v[31],0][i]
+   const selected=[26,28,30,null,32][i]===focus
+   const next=184-level*100/127
+   if(selected)s+=rect(x,84,dx,100,'#ff704523')
+   s+=line('M'+x+' '+y+'l'+dx+' '+(next-y),selected?red:amber,selected?3.5:2.5)
+   x+=dx;y=next
+   if(i<4){
+    const hot=focus===27+2*i&&i<3
+    points+=line('M'+x+' '+y+'V184','#aaa7')+`<circle cx="${x}" cy="${y}" r="${hot?7:4}" fill="${hot?red:i===3?'#121212':amber}" stroke="${white}" stroke-width="1.5"/>`
+   }
+  })
+  s+=points
+ }
+ for(let i=0;i<4;i++){
+  const n=side*4+i,id=maps[page][n],x=60+120*i,selected=n===index
+  s+=rect(x-59,201,118,71,'#131417')+rect(x-59,201,118,3,selected?red:'#454547')
+  s+=text(x,224,names[id].toUpperCase(),14,selected?red:gray)
+  s+=text(x,259,value(id),id===1?20:31,selected?white:amber,'middle','Courier New')
+ }
+ return s
+}
+// A cycle of the two delay sweeps in core/SignalPath.h. The panel has
+// parameter data only, so the animation clock is independent of audio phase.
+function chorusHz(n){
+ return curve(n,[0,16,32,48,64,80,96,112,127],[.025,.037,.055,.110,.299,.836,2.13,4.93,9.99])
+}
+function sweep(t,right){
+ const m=.5+.5*Math.sin(2*Math.PI*t)
+ return 186-16*(.6+(right?3.2*(1-m):5.6*m*Math.sqrt(m)))
+}
+function chorusMeter(){
+ const on=v[10]===1
+ let s=rect(12,76,456,118,'#111315',3)
+ for(let i=0;i<=16;i++)s+=rect(24+i*27,83,1,104,'#37383b')
+ for(let i=0;i<=6;i++)s+=rect(24,90+16*i,433,1,'#37383b')
+ for(const right of [false,true]){
+  const color=right?red:amber
+  let d=''
+  for(let i=0;i<=144;i++)d+=(i?'L':'M')+(24+3*i)+' '+sweep(i/144,right).toFixed(2)
+  s+=line(d,on?color:'#535457',2.4)
+  s+=text(right?448:32,100,right?'R':'L',13,on?color:gray)
+ }
+ if(!on)s+=rect(187,120,106,30,'#111315')+text(240,141,'BYPASS',16,gray)
+ s+=text(60,222,'CHORUS',14,gray)+text(180,222,'RATE',14,gray)+text(360,222,'MODULATION',14,gray)
+ for(const x of [1,121,241])s+=rect(x,234,x===241?238:118,38,'#131417')
+ s+=text(60,260,value(10),21,amber)+text(180,260,v[34],21,amber)
+ s+=text(360,260,chorusHz(v[34]).toFixed(3)+' Hz',20,amber)
+ return s
+}
+function markers(){
+ if(!v[10])return ''
+ return '<g class="sweeps">'+[amber,red].map(c=>'<circle r="5" fill="'+c+'" stroke="#fff" stroke-width="1.5"/>').join('')+'</g>'
+}
+let phase=.25,lastTime=0,animation
+function animate(now){
+ if(page!==6||!v[10])return
+ if(lastTime)phase=(phase+(now-lastTime)*chorusHz(v[34])/1000)%1
+ lastTime=now
+ document.querySelectorAll('.sweeps circle').forEach((el,i)=>{
+  el.setAttribute('cx',24+432*phase)
+  el.setAttribute('cy',sweep(phase,i))
+ })
+ animation=requestAnimationFrame(animate)
+}
+function screen(side){
+ let s=rect(0,0,480,272,'url(#metal)')
+ for(let i=0;i<4;i++){
+  const n=4*side+i,x=120*i
+  s+=rect(x,0,119,34,n===page?red:'#18191c')+text(x+60,23,n?pages[n].toUpperCase():'‹  BACK',15,n===page?'#161619':white)
+ }
+ if(!page)return s+text(240,142,side?'Press PLAY to return':'MASCHINE+   /   PLUG-IN',20)
+ const sections=groups[page][side].split('|'),w=480/sections.length
+ sections.forEach((label,i)=>{
+  const x=w*i
+  s+=rect(x+8,43,w-16,23,'#202023')+rect(x+8,43,w-16,2,red)+text(x+w/2,60,label.toUpperCase(),13)
+ })
+ if(page===6&&side)return s+chorusMeter()+markers()
+ if(!side&&page===1)s+=play()
+ if(page in panelFocus)return s+graphPanel(side)
+ for(let i=0;i<4;i++){
+  const n=side*4+i,id=maps[page][n],x=60+120*i
+  if(id===-1){
+   s+=rect(x-60,73,1,151,'#ffffff25')
+   s+='<g transform="translate(381 130) scale(.68)"><path d="M109 0L50 59H14Q4 59 11 50L38 23Q45 16 52 23L88 59H108" stroke="#646466" stroke-width="13" fill="none"/></g>'
+   continue
+  }
+  const graphic=!side&&page===1
+  if(!graphic){
+   if(i)s+=rect(x-60,73,1,151,'#ffffff25')
+   s+=text(x,90,names[id],16)
+   s+=id>=3&&id<=5?waveform(x,id):choices[id]?selector(x,id):fader(x,id)
+  }
+  s+=rect(x-59,234,118,38,n===active?'url(#lcd)':'#131417')
+  if(graphic)s+=text(x-3,259,names[id],14,n===active?'#382718':gray,'end')
+  s+=text(graphic?x+4:x,260,value(id),graphic?17:21,n===active?'#26190a':amber,graphic?'start':'middle','Courier New')
+ }
+ return s
+}
+const buttons=document.querySelector('#buttons'),knobs=document.querySelector('#knobs')
+function render(){
+ document.querySelector('#glass').innerHTML=[0,1].map(side=>('<svg viewBox="0 0 480 272">'+defs+screen(side)+'</svg>').replaceAll('id="','id="s'+side).replaceAll('url(#','url(#s'+side)).join('')
+ cancelAnimationFrame(animation)
+ lastTime=0
+ if(page===6)animate(performance.now())
+ pages.forEach((_,i)=>{
+  buttons.children[i].setAttribute('aria-pressed',i===page)
+  const k=knobs.children[i],id=maps[page][i]
+  k.inert=!page||id===-1
+  k.style.opacity=k.inert ? .45 : 1
+  if(!k.inert)for(const [attr,val] of Object.entries({label:names[id],valuenow:v[id],valuetext:value(id),valuemin:min(id),valuemax:max(id)}))k.setAttribute('aria-'+attr,val)
+ })
+}
+pages.forEach((name,i)=>{
+ const b=document.createElement('button')
+ b.setAttribute('aria-label',name)
+ b.onclick=()=>{page=i;active=-1;render()}
+ buttons.append(b)
+ const k=document.createElement('div')
+ k.className='knob'
+ k.tabIndex=0
+ k.setAttribute('role','slider')
+ let start,base,id
+ function change(num){
+  v[id]=Math.max(min(id),Math.min(max(id),num))
+  if(id===43||id===44)loadTone()
+  render()
+ }
+ k.onpointerdown=e=>{
+  if(k.inert)return
+  k.setPointerCapture(e.pointerId)
+  if(page in panelFocus)panelFocus[page]=i
+  active=i;start=e.clientY;id=maps[page][i];base=v[id];render()
+ }
+ k.onpointermove=e=>{
+  if(active===i&&k.hasPointerCapture(e.pointerId))change(base+Math.round((start-e.clientY)/Math.max(1,110/(max(id)-min(id)))))
+ }
+ k.onlostpointercapture=()=>{active=-1;render()}
+ k.onkeydown=e=>{
+  if(k.inert)return
+  if(!e.key.startsWith('Arrow'))return
+  if(page in panelFocus)panelFocus[page]=i
+  e.preventDefault();id=maps[page][i];change(v[id]+(['ArrowUp','ArrowRight'].includes(e.key)?1:-1))
+ }
+ knobs.append(k)
+})
+render()
+</script>
+</html>

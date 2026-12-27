@@ -8,6 +8,8 @@ namespace juno {
 class Voice {
 public:
   void reset(double sampleRate) noexcept;
+  // Configure before reset. Mono retriggers one slot so portamento follows the last note.
+  void setMonophonic(bool enabled) noexcept { monophonic = enabled; }
   void setCutoff(int value) noexcept;
   void setParameter(ParameterId id, int value) noexcept;
   void setPatch(const Patch& values) noexcept;
@@ -61,6 +63,7 @@ private:
   std::array<int, 16> chordRoots{}; // Previous chord trigger, or -1. Sets glide origins.
   uint64_t age = 0;
   uint32_t noiseState = 1;
+  bool monophonic = false;
   int cursor = 0, programChange = -1;
   Patch patch;
   StereoChorus stereoChorus;

@@ -223,6 +223,18 @@ void portamentoTest() {
 }
 
 void polyphonyTest() {
+  {
+    Voice mono;
+    mono.setMonophonic(true);
+    isolate(mono, 48000, sawWave, 1);
+    CHECK(mono.midi(0, 0x90, 60, 120));
+    CHECK(mono.midi(128, 0x90, 67, 120));
+    CHECK(mono.midi(256, 0x80, 60, 0));
+    advance(mono, 4800);
+    auto slots = mono.cursors();
+    CHECK(slots[0].segment >= 0);
+    for (size_t i = 1; i < slots.size(); ++i) CHECK(slots[i].segment == -1);
+  }
   constexpr int rate = 48000;
   Voice voice;
   isolate(voice, rate, sawWave, 1);
