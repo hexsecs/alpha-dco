@@ -8,14 +8,14 @@
 | iPad (follow-up) | Same app and AUv3 extension, adapted for iPadOS | Check layout and repeat the AUv3 smoke test in Loopy Pro on a physical iPad. |
 | **macOS standalone** | Native `.app` that runs without a DAW | Launch directly, play using the on-screen keyboard or an external MIDI controller, select an audio output, and save and reopen a preset. |
 | Desktop plug-in | VST3 instrument for macOS first, with Windows x64 in the build matrix | Load in a desktop VST3 host, play MIDI, automate a parameter, and reopen the session to verify state recall. |
-| Maschine+ standalone | Separate, editor-free Linux x86-64 VST3 bundle, built against the NI SDK (glibc 2.35 or older) | On firmware 2.4.0 or later with Custom VSTs enabled, load from the SD card, play from the pads, turn the hardware knobs, and save/reopen a project. |
+| Maschine+ standalone | [Linux x86-64 VST3 and optional seven-page panel](../maschine/README.md), built with the Steinberg SDK (glibc 2.35 or older) | On firmware 2.4.0 or later with Custom VSTs enabled, load from the SD card, play from the pads, turn the hardware knobs, and save/reopen a project. |
 
 ## One engine, thin host adapters
 
 - Keep the C++ JU-1 voice engine, parameter definitions, and versioned patch state independent of iPlug2, VST3, Apple APIs, and the UI. Use stable parameter IDs and offline MIDI-to-audio tests.
 - Evaluate iPlug2 for the Mac standalone app, desktop VST3, and universal iOS/iPadOS AUv3/app wrappers. Keep it out of the Maschine+ path until its Linux assumptions have been tested. Use Steinberg's MIT-licensed VST3 SDK (3.8 or newer).
 - The Mac app and VST3 use the same engine and versioned patch format. Keep audio/MIDI device selection in the standalone app; let the plug-in host manage devices in VST3. Use the Mac app as a convenient hardware A/B test bench, not as a substitute for testing AUv3 on a physical iPhone.
-- For Maschine+, start with Native Instruments' CMake SDK example and expose the shared engine as a VST3 instrument without a custom editor. The host uses the eight knobs and hardware displays, so parameter order, names, units, and display strings matter. Start with Cutoff, Resonance, PWM, Env Amount, Attack, Decay, Sustain, and Release.
+- The Maschine+ adapter exposes seven groups of eight encoders in Play, DCO, VCF, ENV, LFO, VCA/FX and Voice order. Keep the standard VST3 path usable without Custom Resources. The panel draws from host parameters.
 - The Maschine+ bundle is not the Mac/Windows VST3 binary. Copy the compatible bundle into the SD card's `Native Instruments/VST/` folder and rescan in Settings > System > Advanced > Custom VSTs. Normal installation does not require SSH or a custom firmware image.
 
 ## First milestone: play and save on iPhone

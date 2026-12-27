@@ -41,7 +41,7 @@ const names=['Pitch mode','Env mode','Amp mode','Pulse','Saw','Sub','Range','Sub
 const maps=[[],[43,44,45,46,36,37,38,39],[6,3,4,5,7,8,14,15],[9,16,17,18,1,19,20,21],[26,27,28,29,30,31,32,33],[24,25,42,35,0,11,12,13],[2,22,23,21,10,34,14,15],[45,46,41,40,47,48,35,42]]
 const groups=[[],['Tone memory','Tone modify'],['DCO  /  Waveform','Mixer|Pulse width'],['HPF  /  VCF','Parameter  /  Value'],['Envelope','Parameter  /  Value'],['LFO  /  Performance','DCO  /  Pitch'],['VCA  /  Pressure','Chorus|PWM'],['Key assign  /  Portamento','Performance']]
 const binary=['Off','On']
-const choices={0:['Normal','Inverse','Dyn +','Dyn −'],1:['Normal','Inverse','Dyn +','Dyn only'],2:['Env','Gate','Env dyn','Gate dyn'],6:['4′','8′','16′','32′'],10:binary,41:binary,43:['A','B'],45:['Poly','Mono'],46:binary}
+const choices={0:['Normal','Inverse','Dyn +','Dyn −'],1:['Normal','Inverse','Dyn +','Dyn only'],2:['Env','Gate','Env dyn','Gate dyn'],6:['4′','8′','16′','32′'],10:binary,41:binary,43:['A','B'],45:['Poly','Mono'],46:['Off','On','Learn']}
 const min=id=>({47:-2,48:-12}[id]??(id>=36&&id<=39?-32:0))
 const max=id=>choices[id]?choices[id].length-1:({3:3,4:5,5:5,7:3,8:3,9:3,35:12,44:7,47:2,48:12}[id]??(min(id)<0?32:127))
 const fraction=id=>(v[id]-min(id))/(max(id)-min(id))

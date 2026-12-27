@@ -1,0 +1,68 @@
+# Alpha DCO for Maschine+
+
+Experimental standalone Linux x86-64 VST3. The plug-in renders six voices through the same C++ engine as the iPhone version. The optional Alpha Panel uses the two displays. The VST3 runs independently of the panel. Hardware testing is pending.
+
+## Install the instrument
+
+1. Back up the SD card and save your project. Start with Maschine+ NativeOS 2.4 and Maschine 3.7.3. See [Maschine Plus Lab](https://docs.native-instruments.com/online-guides/maschine-plus-manual/en/maschine-plus-lab).
+2. Unzip the build. With the card mounted on your computer, copy only `Native Instruments/VST/AlphaDCO.vst3` into the card's `Native Instruments/VST/` folder. Keep the whole bundle intact. Never replace the parent folder.
+3. Eject, boot, enable **Settings → System → Advanced → Custom VSTs** and press **RESCAN**. Load **Instrument → VST3 → Alpha DCO** in the first Sound slot. Try Keyboard mode. The standard parameter pages work without Custom Resources.
+4. To remove, delete only the AlphaDCO.vst3 bundle from the card and rescan. Back up projects first.
+
+## Optional dual-screen panel
+
+This version targets a clean **Maschine 3.7.3** resource export. It modifies the same three resource files as some other custom panels, including CreativeCave. If you already use an overlay, keep the standard VST view until the files have been merged separately.
+
+1. Use **Settings → System → Advanced → Custom Resources → EXPORT**. On your computer, open a terminal in the unzipped folder. Run the following command with Python 3, substituting your SD card name and a fresh output directory.
+
+```sh
+python3 prepare.py "/Volumes/CARD/Native Instruments/Maschine Resources/Built-in/3.7.3" "$HOME/AlphaDCO-panel"
+```
+
+2. The command only reads the export. Keep the generated files private because they include parts of NI's software. Back up any existing Custom folder. Copy the generated `Native Instruments/Maschine Resources/Custom/3.7.3` into the corresponding clean Custom folder on your card. Never copy the unprocessed Panel folder directly.
+3. Eject, reboot, enable Custom Resources and select **RELOAD**. On Alpha DCO's Plug-in view use button 4 for **PANEL**. Button 1 returns. SHIFT retains the normal Save action. To roll back disable Custom Resources, restore your backup and reload.
+
+## Play and edit
+
+Each row lists encoders 1–4 and 5–8 in physical order. The host draws the top 35 pixels of each 480 × 272 display. The panel supplies the 480 × 237 area below. On VCF and ENV, touch an encoder or change a value to focus the amber screen. The bottom row always shows eight values.
+
+| Button | Page | Left display | Right display |
+|---|---|---|---|
+| 1 | Back | Return to Plug-in view | |
+| 2 | Play | Bank, tone, assign, chord | Brilliance, envelope time, modulation rate, modulation depth |
+| 3 | DCO | Range, pulse, saw, sub | Sub level, noise, PW depth, PWM rate |
+| 4 | VCF | HPF, cutoff, resonance, LFO depth | Envelope mode, envelope depth, key follow, aftertouch |
+| 5 | ENV | T1, L1, T2, L2 | T3, L3, T4, key follow |
+| 6 | LFO | Rate, delay, modulation sensitivity, bend range | Pitch envelope mode, pitch LFO, pitch envelope depth, pitch aftertouch |
+| 7 | VCA/FX | Amp mode, level, amp aftertouch, filter aftertouch | Chorus, chorus rate, PW depth, PWM rate |
+| 8 | Voice | Assign, chord, portamento, glide time | Octave, transpose, bend range, modulation sensitivity |
+
+- Start with A01 Soft Focus. Bank selects A or B and tone selects 01–08. Changing either recalls the tone immediately, replacing edits. Save your project first. Assign, chord, transpose, octave, portamento, glide and modulation sensitivity survive tone changes.
+- Assign offers six voices or last-note mono. For a single-key chord, set Chord to Learn, play up to six notes together relative to MIDI 60, release, then set Chord to On. Learn captures each new group until you leave it. The initial chord is C major. Chord mode takes priority over mono. Switching assign, chord or transposition clears sounding notes.
+- VCF plots the base response from cutoff, resonance and HPF. Cutoff shows the original value and nominal frequency. Tone Modify and per-voice modulation can change the audible cutoff. The graph does not show a live FFT. ENV shows the programmed contour with a fixed visual hold interval and highlights the selected time or level. There is no live voice telemetry. The [interactive study](https://github.com/hexsecs/alpha-dco/blob/codex/glide-and-midi-performance/docs/design/maschine-plus.html) uses an illustrative spectrum.
+- The host receives 56 visible parameter slots. IDs 0–42 keep the shared patch order. IDs 43–48 are performance and browser controls. IDs 49–55 link repeated controls. Automate one copy of a linked control at a time. Four hidden MIDI assignments handle pitch bend, modulation wheel, channel pressure and sustain across channels. The plug-in also handles poly pressure. Audio is stereo, 32-bit float.
+- Project data begins with the shared AJ patch, then six performance/browser bytes, a chord count and six note bytes. The plug-in does not read an iPhone user library or import SysEx.
+
+## Build from the repository root
+
+Use Docker with Linux amd64 execution, Git, Node.js 18+, Python 3.10+, Lua 5.3+ and zip. The first build downloads the Steinberg VST3 SDK tag `v3.8.0_build_66` into the ignored build directory. Set `VST3_SDK` to an absolute path to an existing checkout of that tag to reuse it. The container compiles the instrument, runs Steinberg's validator and loads the output in a test host. The probe checks both sample rates, all 16 tones, event timing, linked parameters, chord capture, edited state recall and invalid state rejection.
+
+```sh
+maschine/build.sh
+python3 -m venv build-maschine/venv
+. build-maschine/venv/bin/activate
+python -m pip install playwright
+python -m playwright install chromium
+maschine/package.sh
+```
+
+Use `CHROME_CHANNEL=chrome` for an installed Chrome. Packaging renders the backgrounds and sprites from the design study, tests the panel with Lua host doubles, and creates `build-maschine/AlphaDCO-MaschinePlus.zip`. The ZIP includes the standalone VST bundle, panel resources and local preparation tool. Keep generated NI exports out of the repo.
+
+## Hardware acceptance checklist
+
+1. Scan without the panel first. Confirm stereo output from A01, six-note chords, note release, mono glide and sustained notes. Test the busiest patch for CPU headroom.
+2. Enable the panel. Verify button 4, Back, SHIFT Save, all seven pages and encoder assignments, including the two linked copies of PWM rate.
+3. Sweep HPF, cutoff and resonance. Verify the curve and selected readout. Edit each ENV time and level. Check the button row and text for clipping and verify navigation after switching slots.
+4. Learn a minor chord, select On, edit a patch, save the project, restart and confirm the sound, graph values and learned chord return.
+
+The panel follows the [JN-106](https://github.com/photogeen/maschine-vst-jn-106) page layout, the [DCO-2 editor](https://fredconte-code.github.io/dco-2/) visual direction and [inMusic's MIT panel example as used by CreativeCave](https://github.com/photogeen/creativecave-plugins/tree/6ae04351b8a9e46cc0e8a291c381ab3358919fa4/panel). See Panel-LICENSE.txt and the SDK notice in the package.

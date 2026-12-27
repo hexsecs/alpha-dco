@@ -6,6 +6,8 @@ namespace juno {
 class Voice {
 public:
   void reset(double sampleRate) noexcept;
+  // Configure before reset. Mono retriggers one slot so portamento follows the last note.
+  void setMonophonic(bool enabled) noexcept { monophonic = enabled; }
   void setCutoff(int value) noexcept;
   void setParameter(ParameterId id, int value) noexcept;
   void setPatch(const Patch& values) noexcept;
@@ -51,6 +53,7 @@ private:
   std::array<Channel, 16> channels{};
   uint64_t age = 0;
   uint32_t noiseState = 1;
+  bool monophonic = false;
   int cursor = 0, programChange = -1;
   Patch patch;
   StereoChorus stereoChorus;
