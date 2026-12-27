@@ -1,7 +1,7 @@
 {
   "displayname": "Alpha DCO",
   "author": "hexsecs",
-  "what": "Six-voice subtractive synth with 16 original patches and 16 user slots. Sweep four parameters with one macro, watch the live envelope and spectrum, and play chords or record a 16-step sequence.",
+  "what": "A six-voice synth inspired by Roland's Alpha Juno: pulse, saw, sub and noise into a resonant filter, multi-stage envelope and chorus. Imports Alpha Juno and MKS-50 SysEx tones. Adds 16 original patches, a four-target macro and a 16-step sequencer. Independent project, not affiliated with Roland.",
   "kinds": ["synth"],
   "play": "https://hexsecs.github.io/alpha-dco/emu/",
   "image": "fm1/card.png",
