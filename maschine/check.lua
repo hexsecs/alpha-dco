@@ -52,5 +52,25 @@ for _,n in ipairs({0,1,.2,.4,.5,.6,.8,.33,.67}) do
         p:refresh(false)
     end
 end
+p:go(6)
+local turned={}
+PageMaschine.onScreenEncoder=function(_,i) turned[i]=true end
+for i=1,8 do p:onScreenEncoder(i,1) end
+for i=1,8 do assert((turned[i] or false)==(i<=3 or i==5 or i==6)) end
+AlphaPanel.matches=function() return true end
+value=1
+p:refresh(true)
+local phase=p.phase
+p:onControllerTimer()
+assert(math.abs(p.phase-(phase+9.99/50)%1)<.000001)
+value=0
+p:refresh(true)
+phase=p.phase
+p:onControllerTimer()
+assert(not p.chorusStep and p.phase==phase)
+p:go(2)
+p:onScreenEncoder(7,1)
+p:onScreenEncoder(8,1)
+assert(turned[7] and turned[8])
 p:onShow(false)
 print("Seven panel pages and graph focus passed with mock host")

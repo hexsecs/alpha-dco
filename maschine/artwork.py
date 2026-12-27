@@ -48,6 +48,7 @@ def lua_array(items):
 
 config = ('local pages = '+lua_array(data['maps'][1:])+'\n'
           'local tones = '+lua_array(data['tones'])+'\n'
+          'local chorusHz = '+lua_array(data['chorus'])+'\n'
           'local cutoff = '+lua_array(data['cutoffs'])+'\n'
           'local frames = {'+', '.join(f'[{k}]={v}' for k,v in data['controls'].items())+'}\n')
 (scripts / 'AlphaPanel.lua').write_text(config+(here / 'AlphaPanel.lua').read_text())

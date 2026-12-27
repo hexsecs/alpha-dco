@@ -23,6 +23,9 @@
   asset('accent',0,0,118,3,rect(0,0,118,3,red))
   asset('bar',0,0,8,8,rect(0,0,8,8,'#3c260f'))
   // All live elements are supplied by AlphaPanel.lua.
+  markers=()=>''
+  for(const [name,c] of [['left',amber],['right',red]])
+    asset(name,0,0,12,12,'<circle cx="6" cy="6" r="5" fill="'+c+'" stroke="#fff" stroke-width="1.5"/>')
   const oldText=text,oldFader=fader,oldDot=dot
   text=(x,y,...args)=>{
     if(y>=230 || (page===1 && x>200 && y>=90 && y<=184))return ''
@@ -60,5 +63,8 @@
   for(page=1;page<=7;page++){
     for(let side=0;side<2;side++)asset('p'+page+'s'+side,0,35,480,237,screen(side))
   }
-  return {images,controls,maps,tones:tones.map(t=>t[0]),cutoffs:Array.from({length:128},(_,n)=>{v[16]=n;return cutoffHz()})}
+  page=6
+  v[10]=0
+  asset('p6off',0,35,480,237,screen(1))
+  return {images,controls,maps,chorus:Array.from({length:128},(_,n)=>chorusHz(n)),tones:tones.map(t=>t[0]),cutoffs:Array.from({length:128},(_,n)=>{v[16]=n;return cutoffHz()})}
 }

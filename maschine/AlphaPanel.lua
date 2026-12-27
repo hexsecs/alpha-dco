@@ -36,6 +36,7 @@ function AlphaPanel:__init(controller)
     self.focus={[3]=2,[4]=7}
     self.widgets={{},{}}
     self.tick=0
+    self.phase=.25
 end
 
 -- Reuse labels across redraws. Skip image, position and text changes if identical.
@@ -114,15 +115,40 @@ function AlphaPanel:filter(v,index)
     end
 end
 
+-- The controller ticks at 50 Hz. Use the DSP delay laws, with a local phase
+-- because Maschine exposes control values, not the audio thread's oscillator.
+function AlphaPanel:moveChorus()
+    local m=.5+.5*math.sin(2*math.pi*self.phase)
+    local x=round(24+432*self.phase)-6
+    self.leftDot:setPos(x,round(180-16*(.6+5.6*m*math.sqrt(m))))
+    self.rightDot:setPos(x,round(180-16*(.6+3.2*(1-m))))
+end
+
 function AlphaPanel:draw(pg,values,strings)
     self.used={0,0}
-    for side=1,2 do self:put(side,"p"..pg.."s"..(side-1),0,35) end
+    self:put(1,"p"..pg.."s0",0,35)
+    local bypass=pg==6 and values[5]<.5
+    self:put(2,bypass and "p6off" or "p"..pg.."s1",0,35)
+    self.chorusStep=nil
     local index=self.focus[pg]
     if pg==1 then
         local slot=round(values[2]*7)
         self:put(1,"Title",215,94,tones[round(values[1])*8+slot+1])
         self:put(1,"Detail",215,139,strings[1]..strings[2].."    /    "..strings[3])
         self:put(1,"led",45+57*slot,205)
+    elseif pg==6 then
+        local hz=chorusHz[round(values[6]*127)+1]
+        self:put(2,"Value",1,235,strings[5])
+        self:put(2,"Value",121,235,strings[6])
+        self:put(2,"Value",301,235,string.format("%.3f Hz",hz))
+        if not bypass then
+            self.chorusStep=hz/50
+            self:put(2,"left",18,90)
+            self.leftDot=self.widgets[2][self.used[2]].label
+            self:put(2,"right",18,90)
+            self.rightDot=self.widgets[2][self.used[2]].label
+            self:moveChorus()
+        end
     elseif index then
         local v={}
         for i=1,8 do
@@ -142,6 +168,7 @@ function AlphaPanel:draw(pg,values,strings)
         for i=1,round(40*values[index]) do self:put(2,"bar",34+(i-1)*10.35,164) end
     end
     for i,id in ipairs(pages[pg]) do
+        if pg==6 and i>3 then break end
         local side,x=i<=4 and 1 or 2,60+120*((i-1)%4)
         local text=strings[i]
         if index then
@@ -182,7 +209,7 @@ function AlphaPanel:refresh(force)
     for i=1,8 do
         local p=cache.getParameterByPosition(App,i-1)
         if not p then return end
-        parameters[i]=p
+        if pages[pg][i]>=0 then parameters[i]=p end
         values[i]=math.min(1,math.max(0,MaschineHelper.getModulatedValueNormalized(p) or 0))
         strings[i]=NI.GUI.ParameterWidgetHelper.getValueString(p,MaschineHelper.isAutoWriting()) or ""
         if self.last and self.last[i]~=values[i] then
@@ -191,6 +218,9 @@ function AlphaPanel:refresh(force)
         end
     end
     if force or self.pg~=pg then
+        -- Bypass automatic host bindings for this page so legacy VST slots
+        -- 4, 7 and 8 cannot edit filter aftertouch or PWM behind the graph.
+        NHLController:setEncoderMode(pg==6 and NI.HW.ENC_MODE_NONE or NI.HW.ENC_MODE_CONTROL)
         self.ParameterHandler.NumPages=7
         self.ParameterHandler.PageIndex=pg
         self.ParameterHandler:setParameters(parameters,true)
@@ -207,7 +237,6 @@ end
 function AlphaPanel:onShow(show)
     if show then
         if not pages[current()] then self:go(1) end
-        NHLController:setEncoderMode(NI.HW.ENC_MODE_CONTROL)
         if NI.HW.FEATURE.PADS then NHLController:setPadMode(NI.HW.PAD_MODE_SOUND) end
         self:refresh(true)
     else
@@ -216,7 +245,14 @@ function AlphaPanel:onShow(show)
     end
     PageMaschine.onShow(self,show)
 end
+function AlphaPanel:onScreenEncoder(i,inc)
+    if current()==6 then
+        if not pages[6][i] or pages[6][i]<0 then return end
+    end
+    return PageMaschine.onScreenEncoder(self,i,inc)
+end
 function AlphaPanel:onCapTouched(i,down)
+    if current()==6 and pages[6][i]==-1 then return end
     if self.focus[current()] and i>=1 and i<=8 then
         if down then self.touch=i self.focus[current()]=i self:refresh(true)
         elseif self.touch==i then self.touch=nil end
@@ -235,6 +271,10 @@ function AlphaPanel:onScreenButton(i,pressed)
 end
 function AlphaPanel:onControllerTimer()
     self.tick=self.tick+1
+    if self.chorusStep and self.pg==6 then
+        self.phase=(self.phase+self.chorusStep)%1
+        self:moveChorus()
+    end
     if self.tick%2~=0 then return end
     if not AlphaPanel.matches() then
         local stack=NHLController:getPageStack()

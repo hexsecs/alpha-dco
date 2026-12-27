@@ -36,10 +36,10 @@ svg{width:48.98%;display:block}
 const pages=['Back','Play','DCO','VCF','ENV','LFO','VCA / FX','Voice']
 // Core parameter order followed by mock performance and browser controls.
 const initial=[0,0,0,3,1,0,1,2,1,1,1,16,10,0,58,43,80,34,24,72,69,12,102,32,47,38,24,113,41,81,52,58,79,57,88,2,12,-8,0,6,0,0,32,0,0,0,0,0,0]
-let v=initial.slice(),page=location.hash==='#env'?4:location.hash==='#vcf'?3:1,active=-1
+let v=initial.slice(),page=location.hash==='#fx'?6:location.hash==='#env'?4:location.hash==='#vcf'?3:1,active=-1
 const names=['Pitch mode','Env mode','Amp mode','Pulse','Saw','Sub','Range','Sub level','Noise','HPF','Chorus','Pitch LFO','Pitch env','Pitch AT','PW depth','PWM rate','Cutoff','Resonance','LFO depth','Env depth','Key follow','Aftertouch','Level','Amp AT','Rate','Delay','T1','L1','T2','L2','T3','L3','T4','Key follow','Chorus rate','Bend','Brilliance','Env time','Mod rate','Mod depth','Glide time','Portamento','Mod sens','Bank','Tone','Assign','Chord','Octave','Transpose']
-const maps=[[],[43,44,45,46,36,37,38,39],[6,3,4,5,7,8,14,15],[9,16,17,18,1,19,20,21],[26,27,28,29,30,31,32,33],[24,25,42,35,0,11,12,13],[2,22,23,21,10,34,14,15],[45,46,41,40,47,48,35,42]]
-const groups=[[],['Tone memory','Tone modify'],['DCO  /  Waveform','Mixer|Pulse width'],['HPF  /  VCF','Parameter  /  Value'],['Envelope','Parameter  /  Value'],['LFO  /  Performance','DCO  /  Pitch'],['VCA  /  Pressure','Chorus|PWM'],['Key assign  /  Portamento','Performance']]
+const maps=[[],[43,44,45,46,36,37,38,39],[6,3,4,5,7,8,14,15],[9,16,17,18,1,19,20,21],[26,27,28,29,30,31,32,33],[24,25,42,35,0,11,12,13],[2,22,23,-1,10,34,-1,-1],[45,46,41,40,47,48,35,42]]
+const groups=[[],['Tone memory','Tone modify'],['DCO  /  Waveform','Mixer|Pulse width'],['HPF  /  VCF','Parameter  /  Value'],['Envelope','Parameter  /  Value'],['LFO  /  Performance','DCO  /  Pitch'],['VCA  /  Pressure','Stereo chorus'],['Key assign  /  Portamento','Performance']]
 const binary=['Off','On']
 const choices={0:['Normal','Inverse','Dyn +','Dyn −'],1:['Normal','Inverse','Dyn +','Dyn only'],2:['Env','Gate','Env dyn','Gate dyn'],6:['4′','8′','16′','32′'],10:binary,41:binary,43:['A','B'],45:['Poly','Mono'],46:['Off','On','Learn']}
 const min=id=>({47:-2,48:-12}[id]??(id>=36&&id<=39?-32:0))
@@ -201,6 +201,49 @@ function graphPanel(side){
  }
  return s
 }
+// A cycle of the two delay sweeps in core/SignalPath.h. The panel has
+// parameter data only, so the animation clock is independent of audio phase.
+function chorusHz(n){
+ return curve(n,[0,16,32,48,64,80,96,112,127],[.025,.037,.055,.110,.299,.836,2.13,4.93,9.99])
+}
+function sweep(t,right){
+ const m=.5+.5*Math.sin(2*Math.PI*t)
+ return 186-16*(.6+(right?3.2*(1-m):5.6*m*Math.sqrt(m)))
+}
+function chorusMeter(){
+ const on=v[10]===1
+ let s=rect(12,76,456,118,'#111315',3)
+ for(let i=0;i<=16;i++)s+=rect(24+i*27,83,1,104,'#37383b')
+ for(let i=0;i<=6;i++)s+=rect(24,90+16*i,433,1,'#37383b')
+ for(const right of [false,true]){
+  const color=right?red:amber
+  let d=''
+  for(let i=0;i<=144;i++)d+=(i?'L':'M')+(24+3*i)+' '+sweep(i/144,right).toFixed(2)
+  s+=line(d,on?color:'#535457',2.4)
+  s+=text(right?448:32,100,right?'R':'L',13,on?color:gray)
+ }
+ if(!on)s+=rect(187,120,106,30,'#111315')+text(240,141,'BYPASS',16,gray)
+ s+=text(60,222,'CHORUS',14,gray)+text(180,222,'RATE',14,gray)+text(360,222,'MODULATION',14,gray)
+ for(const x of [1,121,241])s+=rect(x,234,x===241?238:118,38,'#131417')
+ s+=text(60,260,value(10),21,amber)+text(180,260,v[34],21,amber)
+ s+=text(360,260,chorusHz(v[34]).toFixed(3)+' Hz',20,amber)
+ return s
+}
+function markers(){
+ if(!v[10])return ''
+ return '<g class="sweeps">'+[amber,red].map(c=>'<circle r="5" fill="'+c+'" stroke="#fff" stroke-width="1.5"/>').join('')+'</g>'
+}
+let phase=.25,lastTime=0,animation
+function animate(now){
+ if(page!==6||!v[10])return
+ if(lastTime)phase=(phase+(now-lastTime)*chorusHz(v[34])/1000)%1
+ lastTime=now
+ document.querySelectorAll('.sweeps circle').forEach((el,i)=>{
+  el.setAttribute('cx',24+432*phase)
+  el.setAttribute('cy',sweep(phase,i))
+ })
+ animation=requestAnimationFrame(animate)
+}
 function screen(side){
  let s=rect(0,0,480,272,'url(#metal)')
  for(let i=0;i<4;i++){
@@ -213,10 +256,16 @@ function screen(side){
   const x=w*i
   s+=rect(x+8,43,w-16,23,'#202023')+rect(x+8,43,w-16,2,red)+text(x+w/2,60,label.toUpperCase(),13)
  })
+ if(page===6&&side)return s+chorusMeter()+markers()
  if(!side&&page===1)s+=play()
  if(page in panelFocus)return s+graphPanel(side)
  for(let i=0;i<4;i++){
   const n=side*4+i,id=maps[page][n],x=60+120*i
+  if(id===-1){
+   s+=rect(x-60,73,1,151,'#ffffff25')
+   s+='<g transform="translate(381 130) scale(.68)"><path d="M109 0L50 59H14Q4 59 11 50L38 23Q45 16 52 23L88 59H108" stroke="#646466" stroke-width="13" fill="none"/></g>'
+   continue
+  }
   const graphic=!side&&page===1
   if(!graphic){
    if(i)s+=rect(x-60,73,1,151,'#ffffff25')
@@ -232,11 +281,15 @@ function screen(side){
 const buttons=document.querySelector('#buttons'),knobs=document.querySelector('#knobs')
 function render(){
  document.querySelector('#glass').innerHTML=[0,1].map(side=>('<svg viewBox="0 0 480 272">'+defs+screen(side)+'</svg>').replaceAll('id="','id="s'+side).replaceAll('url(#','url(#s'+side)).join('')
+ cancelAnimationFrame(animation)
+ lastTime=0
+ if(page===6)animate(performance.now())
  pages.forEach((_,i)=>{
   buttons.children[i].setAttribute('aria-pressed',i===page)
   const k=knobs.children[i],id=maps[page][i]
-  k.inert=!page
-  if(page)for(const [attr,val] of Object.entries({label:names[id],valuenow:v[id],valuetext:value(id),valuemin:min(id),valuemax:max(id)}))k.setAttribute('aria-'+attr,val)
+  k.inert=!page||id===-1
+  k.style.opacity=k.inert ? .45 : 1
+  if(!k.inert)for(const [attr,val] of Object.entries({label:names[id],valuenow:v[id],valuetext:value(id),valuemin:min(id),valuemax:max(id)}))k.setAttribute('aria-'+attr,val)
  })
 }
 pages.forEach((name,i)=>{
@@ -255,6 +308,7 @@ pages.forEach((name,i)=>{
   render()
  }
  k.onpointerdown=e=>{
+  if(k.inert)return
   k.setPointerCapture(e.pointerId)
   if(page in panelFocus)panelFocus[page]=i
   active=i;start=e.clientY;id=maps[page][i];base=v[id];render()
@@ -264,6 +318,7 @@ pages.forEach((name,i)=>{
  }
  k.onlostpointercapture=()=>{active=-1;render()}
  k.onkeydown=e=>{
+  if(k.inert)return
   if(!e.key.startsWith('Arrow'))return
   if(page in panelFocus)panelFocus[page]=i
   e.preventDefault();id=maps[page][i];change(v[id]+(['ArrowUp','ArrowRight'].includes(e.key)?1:-1))
