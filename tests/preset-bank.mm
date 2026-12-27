@@ -17,7 +17,7 @@ int main() {
     assert(factoryA && factoryA->id == "factory.sub-transit" && factoryA->patch.get(cutoff) == 44);
     assert(factoryB && factoryB->id == "factory.night-bus" && factoryB->patch.get(cutoff) == 73);
     const auto lastFactory = bank.program("", 127);
-    assert(lastFactory && lastFactory->id == "factory.last-train");
+    assert(lastFactory && lastFactory->id == "factory.turbine");
     assert(!bank.program("", 0) && !bank.program("", 63) && !bank.program("", 128));
     auto* primary = [root URLByAppendingPathComponent:@"bank.json"];
     Patch patch;

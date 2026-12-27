@@ -97,6 +97,7 @@ assert.equal(run('sounds.length'),64)
 assert.equal(run('new Set(sounds.map(b=>b.name)).size'),64)
 assert(run('sounds.every(b=>b.patch.length===36&&b.mods.length===4&&types.includes(b.type))'))
 assert.equal(run('sounds.at(-1).code'),'H08')
+assert.equal(run('sounds[56].name+sounds[56].code'),'Hoover RiseH01')
 const metrics=new Set()
 for(let i=0;i<64;i++){
 let out=run('clip('+i+')')

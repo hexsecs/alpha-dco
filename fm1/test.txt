@@ -300,15 +300,15 @@ turn PRESET -4
 wait 60
 expect slot 63
 shot factory-h08.png
-turn PRESET -47
+turn PRESET -7
 wait 60
-expect slot 16
+expect slot 56
 shot hoover.png
-# C01 has no matching user slot, so SAVE asks where to put it.
+# H01 has no matching user slot, so SAVE asks where to put it.
 tap SAVE
 wait 80
 expect page 18
-turn K1 1
+turn K1 -7
 tap SAVE
 wait 80
 expect slot 65
