@@ -15,7 +15,7 @@ Alpha DCO is a six-voice synthesizer for iPhone inspired by the Roland Alpha Jun
 
 ## Maschine+ preview
 
-[Build and install Alpha DCO for Maschine+](maschine/README.md) as a standalone Linux VST3. The optional two-screen panel has seven pages, eight encoders and parameter-driven filter and envelope graphs. The plug-in has passed Linux host tests. Physical Maschine+ verification is pending.
+[Build and install Alpha DCO for Maschine+](maschine/README.md) as a standalone Linux VST3. The optional two-screen panel has seven pages, eight encoders and a live filter spectrum and six envelope voice markers. Both displays were checked on Maschine+ using a separate silent plug-in instance.
 
 ## Build and follow development
 

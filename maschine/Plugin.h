@@ -1,5 +1,5 @@
 #pragma once
-#include "Panel.h"
+#include "Monitor.h"
 #include "public.sdk/source/vst/vstsinglecomponenteffect.h"
 #include "pluginterfaces/base/ibstream.h"
 #include "pluginterfaces/base/ustring.h"
@@ -34,6 +34,7 @@ struct Snapshot {
 
 class Plugin final : public SingleComponentEffect, public IMidiMapping {
   Voice voice;
+  Monitor monitor;
   ChordMemory memory;
   Panel audio;
   Snapshot published, incoming;
@@ -54,6 +55,7 @@ class Plugin final : public SingleComponentEffect, public IMidiMapping {
     voice.setPatch(audio.patch);
     voice.setMonophonic(audio.get(mono) && !audio.get(chord));
     voice.reset(processSetup.sampleRate);
+    monitor.reset();
   }
   void restorePending() {
     unsigned version=incoming.sequence.load();
@@ -205,7 +207,8 @@ public:
     return !ins && outs==1 && out && *out==SpeakerArr::kStereo?kResultOk:kResultFalse;
   }
   tresult PLUGIN_API setActive(TBool active) override {
-    if(active) { restorePending(); resetVoice(); }
+    if(active) { restorePending(); resetVoice(); monitor.start(); }
+    else monitor.stop();
     return kResultOk;
   }
   tresult PLUGIN_API setProcessing(TBool running) override {
@@ -298,12 +301,14 @@ public:
       while(pending && e.sampleOffset<=frame) { event(e); pending=nextEvent(); }
       if(frame<data.numSamples) {
         const auto sample=voice.tickStereo();
+        monitor.push(float(.5*(sample.left+sample.right)));
         if(out) {
           out->channelBuffers32[0][frame]=float(sample.left);
           out->channelBuffers32[1][frame]=float(sample.right);
         }
       }
     }
+    if(data.numSamples>0) monitor.publish(voice,audio.patch,processSetup.sampleRate);
     if(dirty) published.store(audio);
     return kResultOk;
   }

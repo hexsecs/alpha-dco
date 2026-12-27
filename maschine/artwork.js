@@ -63,6 +63,10 @@
   for(page=1;page<=7;page++){
     for(let side=0;side<2;side++)asset('p'+page+'s'+side,0,35,480,237,screen(side))
   }
+  page=3
+  asset('axis',0,170,480,102,screen(0))
+  asset('spectrum',0,0,3,84,rect(0,0,3,84,'#83afc49c'))
+  asset('voice',0,0,10,10,'<circle cx="5" cy="5" r="4.2" fill="'+red+'" stroke="#fff" stroke-width="1.6"/>')
   page=6
   v[10]=0
   asset('p6off',0,35,480,237,screen(1))

@@ -74,3 +74,35 @@ p:onScreenEncoder(8,1)
 assert(turned[7] and turned[8])
 p:onShow(false)
 print("Seven panel pages and graph focus passed with mock host")
+
+-- Six voices on Hold, then an early release straight to the T4 boundary.
+value=.5
+p:go(4)
+local function packet(voices,levels)
+    return "ADC\1\8"..string.rep("\64",16)..voices..levels
+end
+local zero=string.rep("\0",90)
+p:liveGraph(packet(string.rep("\4\128",6),zero))
+for i,dot in ipairs(p.dots) do
+    assert(dot.visible)
+    if i>1 then assert(dot.x>p.dots[i-1].x) end
+end
+p:liveGraph(packet("\5\0"..string.rep("\0",10),zero))
+assert(p.dots[1].x==math.floor(p.segments[5].x+.5)-5 and not p.dots[2].visible)
+p:liveGraph(nil)
+assert(not p.dots[1].visible)
+p:go(3)
+local displayed="ADC\1\10"..p.displayKey..string.rep("\0",20)..string.rep("\32",90)
+assert(p.displayKey~=p.signature)
+p:liveGraph(displayed)
+assert(p.bars[1].y==138 and p.bars[1].visible)
+local vcf="ADC\1\9"..p.signature..string.rep("\0",20)..string.rep("\42",90)
+p:liveGraph(vcf)
+assert(p.bars[1].y==128 and p.bars[90].visible)
+p:liveGraph(vcf..vcf:sub(6))
+assert(not p.bars[1].visible)
+p:liveGraph(vcf:sub(1,-2))
+assert(not p.bars[1].visible)
+for i=1,7 do p:liveGraph(vcf) end
+assert(not p.bars[1].visible)
+print("FFT, overlapping voices, release, ambiguous and stale frames passed")

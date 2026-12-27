@@ -61,7 +61,85 @@ function AlphaPanel:put(side,style,x,y,text)
     if text and text~=item.text then label:setText(text) item.text=text end
 end
 
+-- The plug-in publishes only reduced display data in RAM. Match the current
+-- page's eight knob values. Never mix traces from indistinguishable instances.
+local function readLive()
+    if not io or not io.open then return end
+    local file=io.open("/dev/shm/alpha-dco-live-v1","rb")
+    if not file then return end
+    local packet=file:read(5+118*64+1)
+    file:close()
+    return packet
+end
+function AlphaPanel:liveFrame(packet)
+    if not packet or #packet>5+118*64 or (#packet-5)%118~=0
+        or packet:sub(1,4)~="ADC\1" then return end
+    local seq=packet:byte(5)
+    if seq~=self.sequence then self.sequence=seq self.age=0
+    else self.age=self.age+1 end
+    if self.age>=6 then return end
+    local offset=self.pg==3 and 0 or 8
+    local found
+    for start=6,#packet,118 do
+        local key=packet:sub(start+offset,start+offset+7)
+        if key==self.signature or key==self.displayKey then
+            if found then return end
+            found=packet:sub(start+16,start+117)
+        end
+    end
+    return found
+end
+
+-- A label can be reused for other controls when switching pages. Keep its
+-- cached geometry and visibility in sync with the live position.
+local function move(item,x,y)
+    local visible=x~=nil
+    if item.visible~=visible then
+        item.label:setVisible(visible)
+        item.visible=visible
+    end
+    if not visible then return end
+    x,y=round(x),round(y)
+    if item.x~=x or item.y~=y then
+        item.label:setPos(x,y)
+        item.x,item.y=x,y
+    end
+end
+function AlphaPanel:liveGraph(packet)
+    local data=self:liveFrame(packet)
+    if self.pg==3 then
+        for i,item in ipairs(self.bars) do
+            local height=data and math.min(84,data:byte(12+i)) or 0
+            move(item,height>0 and (72+(i-1)*4) or nil,170-height)
+        end
+    elseif self.pg==4 then
+        for i,item in ipairs(self.dots) do
+            local stage=data and data:byte(2*i-1) or 0
+            local seg=self.segments[stage]
+            if seg then
+                local progress=data:byte(2*i)
+                local count,rank=0,0
+                for j=1,6 do
+                    if data:byte(2*j-1)==stage and math.abs(data:byte(2*j)-progress)<=2 then
+                        count=count+1
+                        if j<i then rank=rank+1 end
+                    end
+                end
+                -- Spread simultaneous voices along the line, including Hold.
+                local t=progress/255
+                if count>1 then
+                    local spacing=math.min(8/math.sqrt(seg.dx^2+seg.dy^2),1/(count-1))
+                    local span=spacing*(count-1)
+                    t=math.max(0,math.min(1-span,t-span/2))+rank*spacing
+                end
+                move(item,seg.x+t*seg.dx-5,seg.y+t*seg.dy-5)
+            else move(item) end
+        end
+    end
+end
+
 function AlphaPanel:envelope(v,index)
+    self.segments={}
     local times={v[1]+4,v[3]+4,v[5]+4,56,v[7]+4}
     local levels={v[2],v[4],v[6],v[6],0}
     local total=0
@@ -69,6 +147,7 @@ function AlphaPanel:envelope(v,index)
     local x,y=24,184
     for i,t in ipairs(times) do
         local dx,dy=432*t/total,184-levels[i]*100/127-y
+        self.segments[i]={x=x,y=y,dx=dx,dy=dy}
         local count=math.ceil(math.max(dx,math.abs(dy))/3)
         local hot=(i<4 and index==2*i-1) or (i==5 and index==7)
         for j=0,count-1 do
@@ -155,7 +234,36 @@ function AlphaPanel:draw(pg,values,strings)
             local limit=(pg==3 and (i==1 or i==5)) and 3 or 127
             v[i]=round(values[i]*limit)
         end
-        if pg==3 then self:filter(v,index) else self:envelope(v,index) end
+        self.signature=string.char(v[1],v[2],v[3],v[4],v[5],v[6],v[7],v[8])
+        -- Maschine may retain a previous preset's normalized values in its
+        -- parameter cache. Keep a second key from the VST display strings.
+        local shown={}
+        local modes={Normal=0,Inverse=1,["Dyn +"]=2,["Dyn only"]=3}
+        for i=1,8 do
+            local limit=(pg==3 and (i==1 or i==5)) and 3 or 127
+            local n=tonumber(strings[i])
+            if pg==3 and i==5 then n=modes[strings[i]] end
+            shown[i]=n and n>=0 and n<=limit and n%1==0 and n or v[i]
+        end
+        self.displayKey=string.char(shown[1],shown[2],shown[3],shown[4],shown[5],shown[6],shown[7],shown[8])
+        v=shown
+        if pg==3 then
+            self.bars={}
+            for i=1,90 do
+                self:put(1,"spectrum",72+(i-1)*4,170)
+                self.bars[i]=self.widgets[1][self.used[1]]
+            end
+            -- Crop the sliding bars at the baseline before drawing the curve.
+            self:put(1,"axis",0,170)
+            self:filter(v,index)
+        else
+            self:envelope(v,index)
+            self.dots={}
+            for i=1,6 do
+                self:put(1,"voice",24,184)
+                self.dots[i]=self.widgets[1][self.used[1]]
+            end
+        end
         local detail=pg==3 and "VCF" or "ENVELOPE"
         if pg==3 and index==2 then
             local hz=cutoff[v[2]+1]
@@ -165,7 +273,8 @@ function AlphaPanel:draw(pg,values,strings)
         self:put(2,"Detail",32,84,detail)
         self:put(2,"Param",30,118,params[pg][index])
         self:put(2,"Big",300,85,tostring(v[index]))
-        for i=1,round(40*values[index]) do self:put(2,"bar",34+(i-1)*10.35,164) end
+        local limit=(pg==3 and (index==1 or index==5)) and 3 or 127
+        for i=1,round(40*v[index]/limit) do self:put(2,"bar",34+(i-1)*10.35,164) end
     end
     for i,id in ipairs(pages[pg]) do
         if pg==6 and i>3 then break end
@@ -212,7 +321,7 @@ function AlphaPanel:refresh(force)
         if pages[pg][i]>=0 then parameters[i]=p end
         values[i]=math.min(1,math.max(0,MaschineHelper.getModulatedValueNormalized(p) or 0))
         strings[i]=NI.GUI.ParameterWidgetHelper.getValueString(p,MaschineHelper.isAutoWriting()) or ""
-        if self.last and self.last[i]~=values[i] then
+        if self.last and (self.last[i]~=values[i] or self.lastText[i]~=strings[i]) then
             if self.pg==pg and self.focus[pg] and not self.touch then self.focus[pg]=i end
             changed=true
         end
@@ -228,7 +337,8 @@ function AlphaPanel:refresh(force)
         self:updateScreenButtons()
     end
     if changed then self:draw(pg,values,strings) end
-    self.pg,self.last=pg,values
+    self.pg,self.last,self.lastText=pg,values,strings
+    if pg==3 or pg==4 then self:liveGraph(readLive()) end
 end
 function AlphaPanel:updateParameters(force)
     self:refresh(true)

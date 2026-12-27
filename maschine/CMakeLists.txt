@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(AlphaDCO VERSION 0.1.0 LANGUAGES CXX C)
+project(AlphaDCO VERSION 0.2.0 LANGUAGES CXX C)
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64")
   message(FATAL_ERROR "Use the Maschine+ Linux x86-64 toolchain")
 endif()
@@ -22,11 +22,11 @@ add_library(instrument STATIC ../core/Voice.cpp
   "${public_sdk_SOURCE_DIR}/source/vst/vstsinglecomponenteffect.cpp")
 target_include_directories(instrument PUBLIC ../core "${CMAKE_BINARY_DIR}" .)
 target_link_libraries(instrument PUBLIC sdk)
-add_library(AlphaDCO MODULE Plugin.cpp "${public_sdk_SOURCE_DIR}/source/main/linuxmain.cpp")
-target_link_libraries(AlphaDCO PRIVATE instrument -static-libstdc++ -static-libgcc)
+add_library(AlphaDCO MODULE Plugin.cpp Monitor.cpp "${public_sdk_SOURCE_DIR}/source/main/linuxmain.cpp")
+target_link_libraries(AlphaDCO PRIVATE instrument -pthread -static-libstdc++ -static-libgcc)
 set_target_properties(AlphaDCO PROPERTIES PREFIX ""
   LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/AlphaDCO.vst3/Contents/x86_64-linux")
 
 add_executable(probe probe.cpp "${public_sdk_SOURCE_DIR}/source/common/memorystream.cpp")
 target_include_directories(probe PRIVATE ../core "${CMAKE_BINARY_DIR}")
-target_link_libraries(probe PRIVATE sdk_hosting dl)
+target_link_libraries(probe PRIVATE sdk_hosting dl -static-libstdc++ -static-libgcc)

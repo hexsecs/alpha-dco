@@ -12,6 +12,7 @@ src=docs/design/soft-focus/prototype
 node ios/factory-programs.cjs "$src/state.js" "$src/library.js" "$out/FactoryPrograms.h"
 docker build --platform linux/amd64 -t alpha-dco-build:22.04 - < maschine/Dockerfile
 docker run --rm --platform linux/amd64 --network none \
+  -v "$PWD/ios/PlayMonitor.h:/src/ios/PlayMonitor.h:ro" \
   -v "$PWD/ios/ChordMemory.h:/src/ios/ChordMemory.h:ro" \
   -v "$PWD/core:/src/core:ro" -v "$PWD/maschine:/src/maschine:ro" \
   -v "$sdk:/sdk:ro" -v "$out:/out" alpha-dco-build:22.04 sh -ec '

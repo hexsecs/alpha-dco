@@ -6,6 +6,7 @@
 #include "pluginterfaces/vst/ivsteditcontroller.h"
 #include "pluginterfaces/vst/ivstaudioprocessor.h"
 #include <dlfcn.h>
+#include <unistd.h>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -67,6 +68,56 @@ void run(IPluginFactory* factory,double rate) {
     std::memcpy(bytes.data(),s.getData(),bytes.size());
     return bytes;
   };
+  // Hold six notes in a long attack and release before L1. Poll real packets
+  // from the worker while rendering successive blocks, including FFT history.
+  set(juno::t1,105);
+  set(juno::t4,92);
+  set(juno::envelopeKeyFollow,0);
+  set(juno::cutoff,109);
+  auto six=[&](bool on) {
+    for(int pitch:{48,55,60,64,67,72}) {
+      Event note{};
+      if(on) {
+        note.type=Event::kNoteOnEvent;
+        note.noteOn.pitch=pitch;
+        note.noteOn.velocity=.8f;
+      } else {
+        note.type=Event::kNoteOffEvent;
+        note.noteOff.pitch=pitch;
+      }
+      events.addEvent(note);
+    }
+  };
+  auto waitFrame=[&](int stage) {
+    for(int block=0;block<160;++block) {
+      render();
+      usleep(5000);
+      std::array<unsigned char,123> packet{};
+      FILE* f=std::fopen("/dev/shm/alpha-dco-live-v1","rb");
+      if(!f) continue;
+      const auto n=std::fread(packet.data(),1,packet.size(),f);
+      std::fclose(f);
+      if(n!=packet.size() || packet[6]!=109 || packet[13]!=105) continue;
+      CHECK(!std::memcmp(packet.data(),"ADC\1",4));
+      bool all=true;
+      for(int i=0;i<6;++i) all&=packet[21+2*i]==stage;
+      auto peak=*std::max_element(packet.begin()+33,packet.end());
+      if(all && peak>5 && packet[22]>0) {
+        CHECK(peak<=84);
+        std::printf("%.0f Hz: 6 voices stage %d, progress %u/255, peak %u/84\n",
+                    rate,stage,unsigned(packet[22]),unsigned(peak));
+        return;
+      }
+    }
+    CHECK(false);
+  };
+  six(true);
+  waitFrame(1);
+  six(false);
+  waitFrame(5);
+  CHECK(processor->setProcessing(false)==kResultOk && processor->setProcessing(true)==kResultOk);
+  for(int i=0;i<16;++i) set(alpha::slots[i+16],alpha::spec(alpha::slots[i+16]).initial);
+  render();
   for(int i=0;i<16;++i) {
     // Include zero-length parameter flushes and ensure selecting a tone updates all values.
     data.numSamples=0;
