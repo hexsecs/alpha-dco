@@ -6,5 +6,6 @@
   "play": "https://hexsecs.github.io/alpha-dco/emu/",
   "image": "fm1/card.png",
   "color": "#EE4B20",
-  "sounds": "own: 16 original Alpha DCO synthesis parameter presets"
+  "sounds": "own: 16 original Alpha DCO synthesis parameter presets",
+  "verify": "hub-96a48ff4"
 }
