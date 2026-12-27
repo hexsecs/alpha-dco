@@ -14,16 +14,16 @@ The installer loads the hardware `.fwsc` automatically. The `.rfm1` file is for 
 
 ### Hardware install checks
 
-Checked on 2026-12-27 on one FM-1 over USB from macOS, using the release 0.1.5 `.fwsc` and `tools/fm1_install.py` from fm1-base `6701f09`. After each restart the FM-1 reported the expected firmware identity.
+Checked on 2026-12-27 on one FM-1 over USB from macOS, using the release 0.1.6 `.fwsc` and `tools/fm1_install.py` from fm1-base `6701f09`. After each restart the FM-1 reported the expected firmware identity.
 
 | From | To | Result |
 | --- | --- | --- |
-| RemoteFM1 0.4.1 | Alpha DCO 0.1.5 | Passed |
-| Alpha DCO 0.1.5 | M-VAVE stock V15 | Passed |
-| M-VAVE stock V15 | Alpha DCO 0.1.5 | Passed |
-| Alpha DCO 0.1.5 | RemoteFM1 0.4.1 | Passed |
+| RemoteFM1 0.4.1 | Alpha DCO 0.1.6 | Passed |
+| Alpha DCO 0.1.6 | M-VAVE stock V15 | Passed |
+| M-VAVE stock V15 | Alpha DCO 0.1.6 | Passed |
+| Alpha DCO 0.1.6 | RemoteFM1 0.4.1 | Passed |
 
-After the V15 to Alpha DCO install, a note and a chord sent over USB MIDI sounded and released in a 44.1 kHz recording of the FM-1's USB audio output. The screen, knobs, keys and browser installer were not part of this check.
+After the V15 to Alpha DCO install, a note and a chord sent over USB MIDI sounded and released in a 44.1 kHz recording of the FM-1's USB audio output. The screen, knobs, keys and browser installer were not part of this check. Release 0.1.5 passed the same four installs. It has the same synth code under a longer firmware identity.
 
 ## Build
 
