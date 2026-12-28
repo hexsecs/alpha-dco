@@ -2,7 +2,7 @@
 
 ## Current prototype
 
-Start with [Soft Focus](soft-focus/README.md) for the five-page iPhone landscape editor, preset browser, keyboard layouts, and companion designs. [Download the offline HTML](soft-focus/Alpha-Juno-Presets.html?raw=1) to audition the 16 example sounds or [open the linked PDF](soft-focus/Alpha-Juno-Presets.pdf) for a visual walkthrough.
+Start with [Soft Focus](soft-focus/README.md) for the five-page iPhone landscape editor, preset browser, keyboard layouts, and companion designs. [Download the offline HTML](soft-focus/Alpha-Juno-Presets.html?raw=1) to audition the 64 example sounds or [open the linked PDF](soft-focus/Alpha-Juno-Presets.pdf) for a visual walkthrough.
 
 [![Soft Focus preset browser](soft-focus/presets/Presets.png)](soft-focus/README.md)
 

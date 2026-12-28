@@ -8,7 +8,7 @@
   <a href="https://hexsecs.github.io/alpha-dco/"><img src="docs/readme/homepage-button.png" height="46" alt="Visit the homepage"></a>
 </p>
 
-Alpha DCO is a free, open-source six-voice synth inspired by the Roland Alpha Juno-1, Alpha Juno-2 and MKS-50. It has their unusual pulse-width modulated saw, a multi-stage envelope and a wide stereo chorus. Bring your own Juno SysEx tones or start with 16 original patches.
+Alpha DCO is a free, open-source six-voice synth inspired by the Roland Alpha Juno-1, Alpha Juno-2 and MKS-50. It has their unusual pulse-width modulated saw, a multi-stage envelope and a wide stereo chorus. Bring your own Juno SysEx tones or start with 64 original patches, including a bank of Hoovers.
 
 ## Get it
 
@@ -16,7 +16,7 @@ Alpha DCO is a free, open-source six-voice synth inspired by the Roland Alpha Ju
 | --- | --- | --- |
 | **Browser** | The FM-1 instrument, with nothing to install | [Play now](https://hexsecs.github.io/alpha-dco/emu/) |
 | **iPhone** | Standalone app and AUv3, with touch editing and MIDI Learn | [Build with Xcode](docs/first-build.md#build-the-app-and-auv3) |
-| **M‑VAVE&nbsp;FM‑1** | Beta firmware with a macro knob, arpeggiator and 16-step sequencer | [Install over USB](https://hexsecs.github.io/alpha-dco/install/) or [get it for RemoteFM1](https://github.com/hexsecs/alpha-dco/releases/tag/v0.1.6) |
+| **M‑VAVE&nbsp;FM‑1** | Beta firmware with a macro knob, arpeggiator and 16-step sequencer | [Install over USB](https://hexsecs.github.io/alpha-dco/install/) or [get it for RemoteFM1](https://github.com/hexsecs/alpha-dco/releases/tag/v0.1.7) |
 | **Maschine+** | Preview VST3 with an optional dual-screen panel | [Build and install](maschine/README.md) |
 
 Back up your FM-1 or Maschine+ SD card before installing. The USB installer needs desktop Chrome or Edge. For RemoteFM1, download the `.rfm1` and choose **Add firmware**.

@@ -70,6 +70,6 @@ node prototype/build.cjs
 node prototype/test.cjs
 ```
 
-The tests simulate input, exercise the parameter ranges and menus, check edit protection and inspect all 16 preview buffers. The tests use stand-ins for the DOM and Web Audio. Validate touch behavior on an iPhone, host resizing in AUv3 and timbre against a real JU-1 before using the study as a hardware fidelity reference.
+The tests simulate input, exercise the parameter ranges and menus, check edit protection and inspect all 64 preview buffers. The tests use stand-ins for the DOM and Web Audio. Validate touch behavior on an iPhone, host resizing in AUv3 and timbre against a real JU-1 before using the study as a hardware fidelity reference.
 
 **Shortcuts** — P opens the browser. K toggles the keyboard. In the browser, slash focuses search, arrows select sounds, Space previews and Enter loads. Escape closes the current panel. In the editor, 1–5 select tabs.

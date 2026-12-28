@@ -1,10 +1,10 @@
 {
   "$schema": "https://raw.githubusercontent.com/Quixotic7/RemoteFM1FW/main/docs/RemoteFM1Metadata.schema.json",
   "schema": 1,
-  "target": "v0.1.6",
+  "target": "v0.1.7",
   "card": {
     "tag": "six-voice subtractive synth",
-    "what": "Play 16 original patches or save your own. Turn MACRO to sweep up to four parameters in different directions. Hold HOME to switch between the live envelope, spectrum and scope. Includes chord memory, an arpeggiator and a 16-step sequencer.",
+    "what": "Play 64 original patches or save your own. Turn MACRO to sweep up to four parameters in different directions. Hold HOME to switch between the live envelope, spectrum and scope. Includes chord memory, an arpeggiator and a 16-step sequencer.",
     "category": "Synth",
     "site": "https://hexsecs.github.io/alpha-dco/emu/",
     "image": "fm1/card.png"
