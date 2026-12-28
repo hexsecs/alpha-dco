@@ -16,7 +16,9 @@ int main() {
     const auto factoryB = bank.program("", 72);
     assert(factoryA && factoryA->id == "factory.sub-transit" && factoryA->patch.get(cutoff) == 44);
     assert(factoryB && factoryB->id == "factory.night-bus" && factoryB->patch.get(cutoff) == 73);
-    assert(!bank.program("", 0) && !bank.program("", 80) && !bank.program("", 128));
+    const auto lastFactory = bank.program("", 127);
+    assert(lastFactory && lastFactory->id == "factory.turbine");
+    assert(!bank.program("", 0) && !bank.program("", 63) && !bank.program("", 128));
     auto* primary = [root URLByAppendingPathComponent:@"bank.json"];
     Patch patch;
     assert(patch.set(cutoff, 44) && patch.set(brilliance, 12) && patch.set(glide, 61));
@@ -136,6 +138,31 @@ int main() {
     assert([reopened.read()[@"favorites"] isEqual:@[@"factory.soft-focus"]]);
     assert([reopened.read()[@"recent"] count] == 0);
     assert(bank.importTones(tones, @"Factory A"));
+
+    // Files with more than 64 tones become banks of 64, each reachable by Program Change.
+    std::vector<sysex::Tone> large(130, {"Many", patch});
+    for (size_t i = 0; i < large.size(); ++i) assert(large[i].patch.set(resonance, int(i % 128)));
+    large[129].name = "Final";
+    result = bank.importTones(large, @"A bank name that takes up all forty places");
+    assert([result[@"imported"][@"tones"] isEqual:@130] && [result[@"imported"][@"banks"] isEqual:@3]);
+    folders = result[@"bank"][@"banks"];
+    const auto added = folders.count;
+    assert([folders[added - 3][@"name"] isEqual:@"Imported SysEx 1"]);
+    assert([folders[added - 1][@"name"] isEqual:@"Imported SysEx 3"]);
+    NSDictionary* lastTone = [result[@"bank"][@"user"] lastObject];
+    assert([lastTone[@"bank"] isEqual:folders[added - 1][@"id"]]);
+    assert(reopened.program([lastTone[@"id"] UTF8String], 1)->name == "Final");
+    assert(!reopened.program([lastTone[@"id"] UTF8String], 2));
+    assert(reopened.program([result[@"saved"] UTF8String], 63)->patch.get(resonance) == 63);
+    assert([bank.importTones(large, @"Again")[@"duplicate"] boolValue]);
+    // Only the part that is missing comes back.
+    NSArray* finalPair = [[result[@"bank"][@"user"] valueForKey:@"id"] subarrayWithRange:
+      NSMakeRange([result[@"bank"][@"user"] count] - 2, 2)];
+    assert(bank.edit(@"delete-many", nil, nil, nullptr, finalPair));
+    result = bank.importTones(large, @"0123456789012345678901234567890123456789");
+    assert(!result[@"duplicate"] && [result[@"bank"][@"banks"] count] == added);
+    assert([result[@"imported"][@"tones"] isEqual:@2]);
+    assert([[result[@"bank"][@"banks"] lastObject][@"name"] isEqual:@"01234567890123456789012345678901234567 3"]);
 
     assert([@"{\"version\":99,\"user\":[]}" writeToURL:primary atomically:YES
                                                  encoding:NSUTF8StringEncoding error:nullptr]);

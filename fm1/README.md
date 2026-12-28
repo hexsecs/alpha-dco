@@ -1,6 +1,6 @@
 # Alpha DCO for M-VAVE FM-1
 
-[Play in your browser](https://hexsecs.github.io/alpha-dco/emu/) or download the [RemoteFM1 beta](https://github.com/hexsecs/alpha-dco/releases/tag/v0.1.6). In RemoteFM1, open the firmware picker, choose **Add firmware**, and select the downloaded `.rfm1`. This runs on the host without flashing a hardware synth.
+[Play in your browser](https://hexsecs.github.io/alpha-dco/emu/) or download the [RemoteFM1 beta](https://github.com/hexsecs/alpha-dco/releases/tag/v0.1.7). In RemoteFM1, open the firmware picker, choose **Add firmware**, and select the downloaded `.rfm1`. This runs on the host without flashing a hardware synth.
 
 ## Install on an M-VAVE FM-1
 
@@ -24,6 +24,8 @@ Checked on 2026-12-27 on one FM-1 over USB from macOS, using the release 0.1.6 `
 | Alpha DCO 0.1.6 | RemoteFM1 0.4.1 | Passed |
 
 After the V15 to Alpha DCO install, a note and a chord sent over USB MIDI sounded and released in a 44.1 kHz recording of the FM-1's USB audio output. The screen, knobs, keys and browser installer were not part of this check. Release 0.1.5 passed the same four installs. It has the same synth code under a longer firmware identity.
+
+Release 0.1.7 has not been installed on a physical FM-1 yet. Its device build passed the simulator, stack and memory checks, and a pre-release build of the same synth was played in RemoteFM1.
 
 ## Build
 
@@ -50,17 +52,17 @@ The host test writes screenshots and a note recording to `build-fm1/`. The demo 
 Activate Emscripten (tested with 7.0.5) and run these commands from the checked-out release commit. The RemoteFM1 build stages its sources under `build-fm1/remote` so that the embedded source URL identifies this repository and commit. The web build uses the fm1-base emulator and the colors in `RemoteFM1Metadata.json`.
 
 ```sh
-fm1/build.sh --rfm1 --release 0.1.6
-node "$FM1_BASE/tests/rfm1_test.mjs" build-fm1/alpha-dco-0.1.6.rfm1
-fm1/build.sh --web --release 0.1.6
+fm1/build.sh --rfm1 --release 0.1.7
+node "$FM1_BASE/tests/rfm1_test.mjs" build-fm1/alpha-dco-0.1.7.rfm1
+fm1/build.sh --web --release 0.1.7
 python3 -m http.server 8000 --directory build-fm1/site --bind 127.0.0.1
 ```
 
-Open [the local player](http://127.0.0.1:8000/emu/), switch on, then play with Q–I or A–K. The hardware build uses `fm1/build.sh --release 0.1.6`. Before submitting a release to The Firmware Hub, verify its identity against the live hub registry and repeat the [hardware install checks](#hardware-install-checks). Tag the release `vX.Y.Z`, such as `v0.1.6`. The Hub reads the version from the first digit in the tag, so `fm1-v0.1.6` was listed as `1-v0.1.6`. Set `target` in `RemoteFM1Metadata.json` to the same tag, because RemoteFM1 skips betas otherwise.
+Open [the local player](http://127.0.0.1:8000/emu/), switch on, then play with Q–I or A–K. The hardware build uses `fm1/build.sh --release 0.1.7`. Before submitting a release to The Firmware Hub, verify its identity against the live hub registry and repeat the [hardware install checks](#hardware-install-checks). Tag the release `vX.Y.Z`, such as `v0.1.7`. The Hub reads the version from the first digit in the tag, so `fm1-v0.1.6` was listed as `1-v0.1.6`. Set `target` in `RemoteFM1Metadata.json` to the same tag, because RemoteFM1 skips betas otherwise.
 
 ## Play
 
-MASTER sets output level. PRESETS cycles A01–B08 and U01–U16. Changing presets discards unsaved edits. SAVE writes the corresponding user slot, including the macro, chord and sequence. **Saving A01 overwrites U01**, for example. Hold SAVE to choose a different destination with K1, then press SAVE to replace it or HOME to cancel. The last saved slot loads at startup.
+MASTER sets output level. PRESETS cycles A01–H08 and U01–U16. Changing presets discards unsaved edits. SAVE writes the corresponding user slot, including the macro, chord and sequence. **Saving A01 overwrites U01**, for example. C01–H08 have no matching user slot, so SAVE asks for one. Hold SAVE to choose a different destination with K1, then press SAVE to replace it or HOME to cancel. The last saved slot loads at startup.
 
 Turn ALGORITHM to sweep cutoff. Hold SEL and turn a page knob to add its parameter to the macro. Hold SEL and turn ALGORITHM to open the editor, then use the same gesture to select one of four rows. Release SEL and turn K1–K4 to set the target, start, end and curve. Start above end for reverse motion. Select Off before the first target to clear a route. A full macro replaces the selected row on assignment. Double-tap HOME to return the macro to its saved position.
 
@@ -83,16 +85,16 @@ SELECT scrolls pages. Hold SEL and press black keys from left to right for oscil
 
 ### Preset browser and imported banks
 
-Hold HOME and turn PRESETS to open the browser. Turn SELECT to cycle Factory A, Factory B, User, and imported banks. Turn PRESETS to highlight a patch, press PLAY to load, or press HOME to close. If the current patch has edits, PLAY asks before discarding them. Outside the browser, PRESETS still cycles the built-in and user slots.
+Hold HOME and turn PRESETS to open the browser. Turn SELECT to cycle Factory, User, and imported banks. Imported tones are numbered 11–88 by bank and sound digit, as on the Juno. Turn PRESETS to highlight a patch, press PLAY to load, or press HOME to close. If the current patch has edits, PLAY asks before discarding them. Outside the browser, PRESETS cycles the factory and user slots, or the tones of the imported bank you loaded from. Load a factory or user patch in the browser to leave an imported bank.
 
-After building the browser player, open `/presets/` on the same server in desktop Chrome or Edge. Connect an FM-1 running this build over USB, or switch on the player in another tab. Choose an Alpha Juno or MKS-50 tone `.syx`, name the bank, connect and import. The FM-1 has four slots of up to 64 tones each. Importing the same tones and names again skips the duplicate. Import leaves the current patch loaded and won't replace any occupied bank.
+After building the browser player, open `/presets/` on the same server in desktop Chrome or Edge. Connect an FM-1 running this build over USB, or switch on the player in another tab. Choose an Alpha Juno or MKS-50 tone `.syx`, name the bank, connect and import. The FM-1 has four slots of up to 64 tones each. A file with 65–256 tones is split into numbered banks and needs a free slot for each. Importing the same tones and names again skips the duplicate. Import leaves the current patch loaded and won't replace any occupied bank.
 
 To back up or clear a bank slot, use the SDK's [companion CLI](https://github.com/charlesvestal/fm1-base/blob/6701f09b64f5ae2ec0f1a79f69b8b72af5f19bd5/docs/COMPANION.md) with files named `bank1` through `bank4`. Press SAVE on an imported tone to choose a user slot, then press SAVE again to store the copy. The new user copy is labeled “Imported tone.” SysEx imports tones only. MKS-50 patch and chord messages are skipped.
 
 ## Implementation limits
 
-The single-precision C engine has six voices at 44.1 kHz. It imports the 16 factory programs, parameter limits and calibration tables from the desktop and iOS sources at build time. Oscillator edges, linear envelope segments, filter tracking, glide, chorus and control-rate modulation differ from the C++ engine. The filter curve is illustrative, with a live 256-point FFT behind it. The display reads from a monitor buffer. No FFT or drawing runs in the render interrupt.
+The single-precision C engine has six voices at 44.1 kHz. It imports the 64 factory programs, parameter limits and calibration tables from the desktop and iOS sources at build time. Oscillator edges, linear envelope segments, filter tracking, glide, chorus and control-rate modulation differ from the C++ engine. The filter curve is illustrative, with a live 256-point FFT behind it. The display reads from a monitor buffer. No FFT or drawing runs in the render interrupt.
 
 USB and TRS MIDI input support notes, pressure, pitch bend, modulation and panic. No Bluetooth, external clock sync, or MIDI performance output in this build. The app stores its own versioned bank on the FM-1. It leaves the shared preset serialization and iPhone targets unchanged.
 
-To stage the installer alongside the player after both builds, run `python3 fm1/installer.py "$FM1_BASE" 0.1.6 build-fm1/site`.
+To stage the installer alongside the player after both builds, run `python3 fm1/installer.py "$FM1_BASE" 0.1.7 build-fm1/site`.

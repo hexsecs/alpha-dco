@@ -6,10 +6,10 @@ const file = byId('file'), bankName = byId('name'), preview = byId('preview');
 const status = byId('status'), send = byId('send'), connect = byId('connect'), devices = byId('devices');
 const maxBytes = 256 * 1024;
 const decoder = createDecoder();
-let payload, client, busy;
+let payloads, client, busy;
 
 function refresh() {
-    send.disabled = !payload || !client || busy;
+    send.disabled = !payloads || !client || busy;
     connect.disabled = Boolean(busy);
     file.disabled = bankName.disabled = Boolean(busy);
 }
@@ -22,7 +22,7 @@ function select(device) {
 }
 file.addEventListener('change', async () => {
     const chosen = file.files[0];
-    payload = undefined;
+    payloads = undefined;
     refresh();
     if (!chosen)
         return;
@@ -34,15 +34,18 @@ file.addEventListener('change', async () => {
         if (file.files[0] !== chosen)
             return;
         wasm.HEAPU8.set(bytes, wasm._bank_input());
-        const length = wasm._decode_bank(bytes.length);
-        if (length < 0)
+        const count = wasm._decode_bank(bytes.length);
+        if (count < 0)
             throw Error({[-1]:'No supported Roland tones were found.', [-2]:'The SysEx file is malformed.',
-                         [-3]:'This bank has more than 64 tones.'}[length]);
-        payload = wasm.HEAPU8.slice(wasm._bank_output(), wasm._bank_output() + length);
+                         [-3]:'This file has more than 256 tones.'}[count]);
+        const size = wasm._bank_size();
+        payloads = Array.from({length:count}, (_, i) =>
+            wasm.HEAPU8.slice(wasm._bank_output() + i * size, wasm._bank_output() + (i + 1) * size));
+        const patches = payloads.reduce((sum, payload) => sum + payload[29], 0);
         bankName.value = chosen.name.replace(/\.syx$/i, '').slice(0, 24);
-        preview.textContent = payload[29] + ' patches ready to import. Existing banks are kept.';
+        preview.textContent = patches + ' patches ready to import' + (count > 1 ? ' as ' + count + ' banks' : '') + '. Existing banks are kept.';
         status.textContent = '';
-        send.textContent = 'Import ' + payload[29] + ' patches';
+        send.textContent = 'Import ' + patches + ' patches';
     } catch (error) {
         if (file.files[0] === chosen)
             preview.textContent = error.message;
@@ -92,7 +95,7 @@ connect.addEventListener('click', async () => {
     }
 });
 send.addEventListener('click', async () => {
-    if (!client || !payload || busy)
+    if (!client || !payloads || busy)
         return;
     busy = true;
     refresh();
@@ -100,22 +103,33 @@ send.addEventListener('click', async () => {
         const name = bankName.value.trim().replace(/[^ -~]/g, '-');
         if (!name)
             throw Error('Enter a bank name.');
-        payload.fill(0, 4, 29);
-        payload.set(new TextEncoder().encode(name), 4);
+        payloads.forEach((payload, i) => {
+            const suffix = payloads.length > 1 ? ' ' + (i + 1) : '';
+            payload.fill(0, 4, 29);
+            payload.set(new TextEncoder().encode(name.slice(0, 24 - suffix.length).trimEnd() + suffix), 4);
+        });
         const banks = (await client.files()).filter(f => /^bank[1-4]$/.test(f.name));
-        for (const bank of banks.filter(f => f.size === payload.length)) {
-            const existing = await client.read(bank.index);
-            if (existing.subarray(29).every((byte, i) => byte === payload[i + 29])) {
-                status.textContent = 'This bank is already on the FM-1.';
-                return;
-            }
+        const stored = [];
+        for (const bank of banks.filter(f => f.size === payloads[0].length))
+            stored.push(await client.read(bank.index));
+        // Skip parts that are already there, whatever they are called.
+        const missing = payloads.filter(payload =>
+            !stored.some(existing => existing.subarray(29).every((byte, i) => byte === payload[i + 29])));
+        if (!missing.length) {
+            status.textContent = payloads.length > 1 ? 'These banks are already on the FM-1.' : 'This bank is already on the FM-1.';
+            return;
         }
-        const destination = banks.find(f => f.size === 0 && f.room >= payload.length);
-        if (!destination)
-            throw Error(banks.length ? 'All four bank slots are full.' : 'Install a build with preset import support first.');
-        status.textContent = 'Sending bank…';
-        await client.write(destination.index, payload);
-        status.textContent = name + ' added. The current sound is still loaded.';
+        const free = banks.filter(f => f.size === 0 && f.room >= payloads[0].length);
+        if (!banks.length)
+            throw Error('Install a build with preset import support first.');
+        if (free.length < missing.length)
+            throw Error(free.length ? 'This file needs ' + missing.length + ' bank slots and ' + free.length + (free.length === 1 ? ' is' : ' are') + ' free.' :
+                                      'All four bank slots are full.');
+        for (const [i, payload] of missing.entries()) {
+            status.textContent = missing.length > 1 ? 'Sending bank ' + (i + 1) + ' of ' + missing.length + '…' : 'Sending bank…';
+            await client.write(free[i].index, payload);
+        }
+        status.textContent = name + ' added' + (missing.length > 1 ? ' as ' + missing.length + ' banks' : '') + '. The current sound is still loaded.';
     } catch (error) {
         status.textContent = error.message;
     } finally {

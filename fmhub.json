@@ -1,11 +1,11 @@
 {
   "displayname": "Alpha DCO",
   "author": "hexsecs",
-  "what": "A six-voice synth inspired by Roland's Alpha Juno: pulse, saw, sub and noise into a resonant filter, multi-stage envelope and chorus. Imports Alpha Juno and MKS-50 SysEx tones. Adds 16 original patches, a four-target macro and a 16-step sequencer. Independent project, not affiliated with Roland.",
+  "what": "A six-voice synth inspired by Roland's Alpha Juno: pulse, saw, sub and noise into a resonant filter, multi-stage envelope and chorus. Imports Alpha Juno and MKS-50 SysEx tones. Adds 64 original patches, a four-target macro and a 16-step sequencer. Independent project, not affiliated with Roland.",
   "kinds": ["synth"],
   "play": "https://hexsecs.github.io/alpha-dco/emu/",
   "image": "fm1/card.png",
   "color": "#EE4B20",
-  "sounds": "own: 16 original Alpha DCO synthesis parameter presets",
+  "sounds": "own: 64 original Alpha DCO synthesis parameter presets",
   "verify": "hub-96a48ff4"
 }

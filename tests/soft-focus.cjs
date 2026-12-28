@@ -85,9 +85,9 @@ evaluate("browseAction('cancel')")
 assert.equal(evaluate('p[16]'), working)
 assert.equal(messages.at(-1).preset, 'close')
 evaluate("browseAction('open')")
-assert.deepEqual(Array.from(evaluate('[groups[collection], types[kind], query]')), ['Bank A', 'Bass', 'transit'])
+assert.deepEqual(Array.from(evaluate('[groups[collection], types[kind], query]')), ['Factory', 'Bass', 'transit'])
 evaluate("browseAction('showkeys')")
-assert.equal(evaluate('groups[collection]'), 'Bank A')
+assert.equal(evaluate('groups[collection]'), 'Factory')
 assert.equal(evaluate('keyAt(9, 110, ...compactKeyboard)'), 0)
 assert.equal(evaluate('keyAt(53, 20, ...compactKeyboard)'), 1)
 evaluate("browseAction('all')")
@@ -166,7 +166,7 @@ evaluate(`window.softFocusBank({
  favorites:['user.fixture'], recent:[]
 }); window.softFocusSession({id:'user.fixture',name:'Patch <Bright>',baseline:[...original,0,0,0,0]})`)
 assert.match(evaluate('render()'), /Patch &lt;Bright&gt;/)
-assert.deepEqual(messages.at(-1), {preset:'code', id:'user.fixture', code:'U01'})
+assert.deepEqual(messages.at(-1), {preset:'code', id:'user.fixture', code:'11'})
 evaluate("window.softFocusSaved(['user.fixture'])")
 assert.equal(evaluate('collectionBank().name'), 'My Presets')
 assert.equal(evaluate('sounds[selected].id'), 'user.fixture')
@@ -176,6 +176,14 @@ assert.equal(evaluate('sounds[loaded].detached'), true)
 assert.deepEqual(messages.at(-1), {preset:'code', id:'user.fixture', code:''})
 evaluate('window.softFocusSession({id:factory[1].id,name:factory[1].name,baseline:[...factory[1].patch,...factory[1].mods]})')
 assert.deepEqual(messages.at(-1), {preset:'code', id:'factory.sub-transit', code:'A02'})
+
+// Codes restart in each bank and follow the Juno's bank and sound digits.
+evaluate(`window.softFocusBank({
+ user:Array.from({length:67}, (_, i) => ({id:'user.' + i, bank:i < 66 ? 'bank.many' : 'personal', name:'Tone ' + i, values:[...original, 0, 0, 0, 0]})),
+ banks:[{id:'bank.many', name:'Many'}], favorites:[], recent:[]})`)
+assert.deepEqual(Array.from(evaluate("[0, 7, 8, 63, 64, 66].map(i => sounds.find(tone => tone.id === 'user.' + i).code)")),
+                 ['11', '18', '21', '88', '#65', '11'])
+assert.equal(evaluate('results(factoryCollection).length'), 64)
 
 // Exact duplicates are handled inside each bank, and imports reveal their bank.
 evaluate(`

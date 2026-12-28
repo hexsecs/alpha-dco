@@ -11,7 +11,7 @@ template <class Function> void table(const char *name, Function f) {
     std::puts("};");
 }
 int main() {
-    static_assert(parameters.size() == 43 && std::size(factoryPrograms) == 16);
+    static_assert(parameters.size() == 43 && std::size(factoryPrograms) == 64);
     std::puts("static const char *const names[]={");
     for (auto &p : factoryPrograms)
         std::printf("\"%s\",", p.name);

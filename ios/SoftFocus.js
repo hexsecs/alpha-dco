@@ -21,6 +21,7 @@ const compactSearch = byId('compact-search'), compactList = byId('compact-list')
 const compactKeys = byId('compact-keys'), compactKeyToggle = byId('compact-key-toggle')
 const bankSelect = byId('compact-bank'), typeSelect = byId('compact-type')
 const dialog = byId('preset-dialog'), form = byId('preset-form'), nameField = byId('preset-name')
+const factoryCollection = groups.indexOf('Factory')
 const userCollection = groups.length
 groups.push('All User Presets')
 let userBanks = [], dialogTarget = '', deleteIds = [], duplicateSets = []
@@ -41,8 +42,10 @@ const compactBankOptions = () => {
 const bankRows = id => library.user.filter(row => row.bank === id)
 const countPresets = count => `${count} preset${count === 1 ? '' : 's'}`
 function restoreBrowserFilters() {
- const group = groups.indexOf(browserFilters.collection)
- collection = group >= 0 ? group : browserFilters.collection ? bankIndex(browserFilters.collection) : 0
+ // Older versions split the factory sounds into Bank A and Bank B.
+ const saved = ['Bank A', 'Bank B'].includes(browserFilters.collection) ? 'Factory' : browserFilters.collection
+ const group = groups.indexOf(saved)
+ collection = group >= 0 ? group : saved ? bankIndex(saved) : 0
  kind = Math.max(0, types.indexOf(browserFilters.type))
  query = typeof browserFilters.query === 'string' ? browserFilters.query : ''
  fitList(loaded)
@@ -74,13 +77,17 @@ results = (group = collection) => {
  return list.filter(i => {
   const tone = sounds[i]
   if (!tone || tone.detached || (group === 1 && !stars.has(i))) return false
-  if (group === 3 && !tone.code.startsWith('A') || group === 4 && !tone.code.startsWith('B') ||
+  if (group === factoryCollection && !tone.id.startsWith('factory.') ||
       group === userCollection && !tone.id.startsWith('user.') ||
       group > userCollection && tone.bank !== userBanks[group - userCollection - 1]?.id) return false
   if (kind && tone.type !== types[kind]) return false
   return [tone.name, tone.code, tone.type].join(' ').toLowerCase().includes(query.trim().toLowerCase())
  })
 }
+
+// Juno numbering: bank 1-8, then sound 1-8. MIDI Program Change reaches these 64 slots.
+// Later presets in a larger bank show their position instead.
+const slotCode = index => index < 64 ? `${(index >> 3) + 1}${index % 8 + 1}` : `#${index + 1}`
 
 function refreshLibrary() {
  rowsDirty = true
@@ -95,12 +102,17 @@ function refreshLibrary() {
  if (selectedBank) collection = bankIndex(selectedBank)
  compactBankOptions()
  sounds.splice(0, sounds.length, ...factory)
- library.user.forEach((row, i) => sounds.push({
-  id: row.id, bank: row.bank, name: row.name, code: 'U' + String(i + 1).padStart(2, '0'),
-  type: 'User', desc: userBanks.find(bank => bank.id === row.bank)?.name || '', patch: row.values.slice(0, 36),
-  mods: [...row.values.slice(36, toneValueCount),
-         ...defaultPerformance.map((value, i) => row.values[toneValueCount + i] ?? value)]
- }))
+ const positions = new Map()
+ library.user.forEach(row => {
+  const position = positions.get(row.bank) ?? 0
+  positions.set(row.bank, position + 1)
+  sounds.push({
+   id: row.id, bank: row.bank, name: row.name, code: slotCode(position),
+   type: 'User', desc: userBanks.find(bank => bank.id === row.bank)?.name || '', patch: row.values.slice(0, 36),
+   mods: [...row.values.slice(36, toneValueCount),
+          ...defaultPerformance.map((value, i) => row.values[toneValueCount + i] ?? value)]
+  })
+ })
  loaded = sounds.findIndex(tone => tone.id === session.id)
  if (loaded < 0) {
   loaded = sounds.length

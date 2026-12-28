@@ -93,8 +93,13 @@ tap(467,230);const cutoff=run('p[16]');assert.notEqual(cutoff,80);press('keyboar
 handlers.keydown({key:'k'});assert(run('editor'))
 press('tab',0);tap(640,230);assert.equal(run('tab'),4)
 console.log('Visibility, edit persistence, menu continuity, expanded mode, key hit testing, hotkey and graph link passed')
+assert.equal(run('sounds.length'),64)
+assert.equal(run('new Set(sounds.map(b=>b.name)).size'),64)
+assert(run('sounds.every(b=>b.patch.length===36&&b.mods.length===4&&types.includes(b.type))'))
+assert.equal(run('sounds.at(-1).code'),'H08')
+assert.equal(run('sounds[56].name+sounds[56].code'),'Hoover RiseH01')
 const metrics=new Set()
-for(let i=0;i<16;i++){
+for(let i=0;i<64;i++){
 let out=run('clip('+i+')')
 assert(out.length===79200&&out.every(Number.isFinite))
 let peak=0,rms=0
@@ -102,5 +107,5 @@ for(let x of out){peak=Math.max(peak,Math.abs(x));rms+=x*x}
 assert(peak<.4&&peak>.15&&Math.sqrt(rms/out.length)>.011)
 metrics.add(rms)
 }
-assert.equal(metrics.size,16)
-console.log('All 16 synthesized patches generated unique, non-silent, finite 3.3s buffers')
+assert.equal(metrics.size,64)
+console.log('All 64 synthesized patches generated unique, non-silent, finite 3.3s buffers')

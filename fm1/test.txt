@@ -36,7 +36,7 @@ expect dirty 0
 expect store_writes 1
 reboot
 wait 800
-expect slot 16
+expect slot 64
 expect macro 90
 turn ALGO -15
 wait 90
@@ -80,7 +80,7 @@ expect active 6
 key 7 up
 wait 80
 expect active 0
-turn PRESET -16
+turn PRESET -64
 wait 60
 expect slot 0
 tap REC
@@ -158,10 +158,10 @@ release SAVE
 turn K1 3
 tap SAVE
 wait 80
-expect slot 19
+expect slot 67
 reboot
 wait 800
-expect slot 19
+expect slot 67
 expect macro 127
 expect cutoff 0
 # Inspect the temporary value readout and its return to the graph.
@@ -291,3 +291,29 @@ wait 80
 expect browse 0
 expect dirty 0
 shot browser-loaded.png
+# The factory bank runs A01-H08, with the user bank after it. The last load was from
+# the browser, so find the slot by reloading the saved one.
+reboot
+wait 800
+expect slot 67
+turn PRESET -4
+wait 60
+expect slot 63
+shot factory-h08.png
+turn PRESET -7
+wait 60
+expect slot 56
+shot hoover.png
+# H01 has no matching user slot, so SAVE asks where to put it.
+tap SAVE
+wait 80
+expect page 18
+turn K1 -7
+tap SAVE
+wait 80
+expect slot 65
+reboot
+wait 800
+expect slot 65
+expect cutoff 104
+shot saved-hoover.png

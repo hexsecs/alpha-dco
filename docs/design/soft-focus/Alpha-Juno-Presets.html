@@ -23,7 +23,8 @@ function setup(x,y){pos(x,y);for(let i=0;i<3;i++){let yy=(i-1)*7,xx=[4,-4,2][i];
 function signal(x,y){pos(x,y);for(let i=0;i<4;i++)box(i*4.4,5-3*i,3.2,4+3*i,C,.9);end()}
 function wifi(x,y){pos(x,y);path('M-8 -2Q0 -9 8 -2L6.2 0Q0 -5  -6.2 0ZM-5 1.5Q0 -2.7 5 1.5L3.3 3.5Q0 .9 -3.3 3.5ZM-2.2 5Q0 3 2.2 5L0 7.7Z','none',0,C);end()}
 function battery(x,y){box(x,y-5.5,23,11,'none',3.2,M,1);box(x+1.6,y-3.9,19.8,7.8,C,1.8);path(`M${x+24.5} ${y-2}q3 2 0 4Z`,'none',0,M)}
-function brand(x,y,h=19){txt(x,y,'Alpha Juno',h,1,ink,'start',-h*.065)}
+function productName(){return typeof appProductName==='string'?appProductName:'Alpha Juno'}
+function brand(x,y,h=19){txt(x,y,productName(),h,1,ink,'start',-h*.065)}
 function reset(x,y){pos(x,y);path('M-7 -3A8 8 0 1 1 -7.5 3M-7.5 -8.5V-2.5H-1.5',C,1.65);end()}
 function slider(x,y,h,v,big=false,max=127,select=false){
 let cy=y+h*(big?.5-v/64:1-v/max),hw=big?23:14,hh=big?14:8
@@ -39,10 +40,13 @@ box(x-hw,cy-hh,2*hw,hh*2,select?accent:ink,big?3:2)
 if(big){for(let k of [-9,-6,6,9])line(x-13,cy+k,x+13,cy+k,'#42443f',.8)}
 line(x-hw+(big?3:2),cy,x+hw-(big?3:2),cy,big&&v?'#ff6034':paper,big?2.5:1.6)
 }
+// Schematic units, shared by the envelope plot and its live voice overlay.
+function envelopeWidths(){
+ return [p[26],p[28],p[30],52,p[32]].map(t=>Math.max(20,t))
+}
 function graph(x,y,w,h,small=false){
 pos(x,y)
-const duration = (typeof softFocusEnvelopeTimes === 'function' && softFocusEnvelopeTimes()) ||
- [p[26],p[28],p[30],52,p[32]].map(t=>Math.max(20,t))
+const duration = envelopeWidths()
 let X=[0];for(let t of duration)X.push(X.at(-1)+t);X=X.map(a=>a/X.at(-1)*w);const Y=[0,p[27],p[29],p[31],p[31],0].map(a=>h*(1-a/127))
 for(let i=0;i<=4;i++)line(0,i*h/4,w,i*h/4,i==4?fine:light,.75)
 for(let i=0;i<=(small?8:16);i++){let xx=w*i/(small?8:16);line(xx,0,xx,h,light,.65)}
@@ -54,8 +58,11 @@ if(!small){
 let d=X.map((xx,i)=>(i?'L':'M')+xx+' '+Y[i]).join(' ')
 path(d+'Z','none',0,'#242622','butt','opacity=".055"')
 path(d,C,small?1.65:2.2)
-for(let i=1;i<5;i++)dot(X[i],Y[i],small?2.95:5.1,i===4?bg:accent,i===4?C:bg,small?1:1.7)
+const live=typeof followEnvelope==='function' && followEnvelope(x,y,X,Y,small)
+for(let i=1;i<5;i++)dot(X[i],Y[i],small?2.95:5.1,i===4||live?bg:accent,i===4||live?C:bg,small?1:1.7)
 end()
+if(live)drawMonitorOverlay()
+if(!small && typeof envelopeHandles==='function')envelopeHandles(x,y,w,h,X,Y,duration)
 }
 function keys(x,y,w,h,count,phone=false){
 pos(x,y);let u=w/count
@@ -77,8 +84,21 @@ end()
 }
 const pages=['PLAY','OSC','FILTER','AMP/FX','ENV']
 const edges=[245,303,354,421,494,546]
+function pageEdges(){
+ return typeof standaloneAvailable !== 'undefined' && standaloneAvailable
+  ? [245,295,343,397,464,505] : edges
+}
+// The header has room for about eight characters under Chord.
+function chordCaption(notes,limit=8){
+ const names=notes.map(note=>note.replace(/-?\d+$/,''))
+ for(let shown=names.length;shown>0;shown--){
+  const text=names.slice(0,shown).join(' ')+(shown<names.length?' +'+(names.length-shown):'')
+  if(text.length<=limit)return text
+ }
+ return ''
+}
 function header(i){
-start(874,402,3,'Alpha Juno · iPhone 16 Pro · '+pages[i]+' · '+sounds[loaded].code+' '+sounds[loaded].name)
+start(874,402,3,productName()+' · iPhone 16 Pro · '+pages[i]+' · '+sounds[loaded].code+' '+sounds[loaded].name)
 group('ios-landscape')
 box(11,138,36,126,'#080907',19)
 box(370,389,134,5,C,2.5)
@@ -90,33 +110,76 @@ chev(228,26,'down',5)
 end()
 group('navigation')
 line(65,51,809,51,fine,1)
+const nav=pageEdges()
 for(let j=0;j<pages.length;j++){
- let x=edges[j],w=edges[j+1]-x
+ let x=nav[j],w=nav[j+1]-x
  mid(x+w/2,31,pages[j],12.5,1,i===j?C:M,.25)
  if(i===j)box(x,48,w,3.5,accent)
 }
 end()
 
 group('keyboard-controls')
-if(editor&&!expanded){
- txt(709,31,'Show keys',14,1,C,'end',-.4)
- hit(618,0,146,52,'keyboard',0)
+const d=nav===edges?0:-39
+if(typeof chordAvailable!=='undefined'&&chordAvailable){
+ // The app gives 39 px at the right to Settings. The plug-in uses that space.
+ const e=d?0:39
+ const learning=chordState===3,on=chordState===2
+ if(editor&&!expanded){
+  txt(682+e,31,'Show keys',12.5,1,C,'end',-.4)
+  hit(613+e,0,113,52,'keyboard',0)
+ }else{
+  plus(518+e,26,false,4);mid(551+e,30.5,'Oct '+(octave>0?'+'+octave:octave),11.5,1,C,-.2);plus(583+e,26,true,4)
+  dot(602+e,26,3.2,held?accent:bg,held?accent:M,1.4);txt(610+e,30.5,'Hold',11.5,1,learning?M:C,'start',-.4)
+  hit(505+e,0,29,52,'oct',-1);hit(570+e,0,25,52,'oct',1)
+  if(!learning)hit(595+e,0,43,52,'hold',0)
+  hit(684+e,0,42,52,'keyboard',0)
+ }
+ const x=(editor&&!expanded?559:658)+e
+ const notes=chordNotes.length?', '+chordNotes.join(' '):''
+ const status=['empty, tap to learn','off','on','learning, tap to cancel'][chordState]
+ add(`<g id="chord" role="button" aria-label="${xmlText('Chord Memory '+status+notes)}">`)
+ if(learning)mid(x,30.5,'Learn',11.5,1,accent,-.2)
+ else{
+  dot(x-16,26,3.2,on?accent:bg,on?accent:M,1.4)
+  txt(x-8,30.5,'Chord',11.5,1,C,'start',-.35)
+  if(notes)mid(x+1,43,chordCaption(chordNotes),8.5,0,M)
+ }
+ end()
+ hit(x-20,0,42,52,'chord',0)
+}else if(editor&&!expanded){
+ txt(709+d,31,'Show keys',14,1,C,'end',-.4)
+ hit(618+d,0,146,52,'keyboard',0)
 }else{
- plus(568,26,false,5);mid(604,30.5,'Oct '+(octave>0?'+'+octave:octave),12,1,C,-.2);plus(639,26,true,5)
- dot(664,26,3.6,held?accent:bg,held?accent:M,1.5);txt(674,31,'Hold',13.5,1,C,'start',-.45)
- hit(546,0,44,52,'oct',-1);hit(617,0,44,52,'oct',1)
- hit(661,0,52,52,'hold',0);hit(715,0,50,52,'keyboard',0)
+ plus(568+d,26,false,5);mid(604+d,30.5,'Oct '+(octave>0?'+'+octave:octave),12,1,C,-.2);plus(639+d,26,true,5)
+ dot(664+d,26,3.6,held?accent:bg,held?accent:M,1.5);txt(674+d,31,'Hold',13.5,1,C,'start',-.45)
+ hit(546+d,0,44,52,'oct',-1);hit(617+d,0,44,52,'oct',1)
+ hit(661+d,0,52,52,'hold',0);hit(715+d,0,50,52,'keyboard',0)
 }
-line(765,15,765,37,fine)
-pos(738,25)
+line(765+d,15,765+d,37,fine)
+pos(738+d,25)
 box(-12,-9,24,14,'none',1.3,C,1.45)
 for(let j=1;j<=4;j++){let x=j*4.8-12;line(x,-9,x,5,C,1);if(j!=3)box(x-1.8,-9,3.6,8,C,.25)}
 path(editor&&!expanded?'M-4 12L0 9L4 12':'M-4 9L0 12L4 9',C,1.5)
 end()
-hit(766,0,46,52,'expand',0)
-pos(789,26)
+hit(766+d,0,d?39:46,52,'expand',0)
+pos(789+d,26)
 path(expanded?'M-10 -3H-4V-9M4 -9V-3H10M-10 3H-4V9M4 9V3H10':'M-10 -3V-9H-4M4 -9H10V-3M-10 3V9H-4M4 9H10V3',C,1.7)
-end();end()
+end()
+if(d){
+ line(765,15,765,37,fine)
+ group('settings')
+ pos(789,26)
+ const radii=[7.5,10,10,7.5]
+ const gear=Array.from({length:32},(_,i)=>{
+  const angle=i*Math.PI/16,r=radii[i%4]
+  return (i?'L':'M')+(r*Math.cos(angle)).toFixed(2)+' '+(r*Math.sin(angle)).toFixed(2)
+ }).join('')
+ path(gear+'Z',C,1.45)
+ dot(0,0,3.3,'none',C,1.45)
+ end();end()
+ hit(766,0,46,52,'settings',0)
+}
+end()
 }
 function heading(x,title){txt(x,78,title,19,1,C,'start',-.85)}
 function mode(r,v){
@@ -141,13 +204,12 @@ function macro(x,y,label,v,absolute=false){
  box(at-13,-14,26,31,'#c7c8bf',2.8)
  box(at-13,-15.5,26,31,ink,2.8)
  for(let k of [-9,-6,6,9])line(at+k,-9,at+k,9,'#42443f',.8)
- line(at,-13,at,13,v?'#ff6034':paper,2.2)
+ line(at,-13,at,13,!absolute&&v?'#ff6034':paper,2.2)
  end()
 }
-function response(){
+function response(cutoff=p[16], x=66, y=editor?135:95, w=289, h=editor?202:93){
  group('frequency-response')
- pos(66,editor?135:95)
- let w=289, h=editor?202:93
+ pos(x,y)
  const hz=f=>w*Math.log10(f/20)/3
  for(let i=0;i<5;i++)line(0,h*i/4,w,h*i/4,i===4?fine:light,.75)
  const grid=[20,30,40,50,70,100,200,300,400,500,700,1000,2000,3000,4000,5000,7000,10000,20000]
@@ -158,7 +220,7 @@ function response(){
  ;[[20,'20 Hz','start'],[100,'100','middle'],[1000,'1k','middle'],[5000,'5k','middle'],[20000,'20k','end']].forEach(([f,l,a])=>txt(hz(f),h+21,l,editor?12:11.5,1,M,a,-.25))
  // Schematic response with a small resonance peak. Frequencies are illustrative.
 
- const peak=14+259*p[16]/127
+ const peak=14+259*cutoff/127
  function at(xx){
   let distance=xx-peak
   let highPass=(p[9]-1)*23*Math.pow(Math.max(0,1-xx/90),1.6)
@@ -167,21 +229,21 @@ function response(){
   return Math.max(1,Math.min(93,y))*h/93
  }
  let py=at(peak), d=''
- for(let xx=0;xx<=289;xx++){d+=(xx?'L':'M')+xx+' '+at(xx).toFixed(2)}
+ for(let xx=0;xx<=289;xx++){d+=(xx?'L':'M')+(xx*w/289)+' '+at(xx).toFixed(2)}
  path(d+'V'+h+'H0Z','none',0,C,'butt','opacity=".055"')
- path('M'+peak+' '+py+'V'+h,'#858981',1,'none','butt','stroke-dasharray="3 3"')
+ path('M'+(peak*w/289)+' '+py+'V'+h,'#858981',1,'none','butt','stroke-dasharray="3 3"')
  path(d,C,2.2)
- dot(peak,py,5.3,accent,bg,1.7)
+ dot(peak*w/289,py,5.3,accent,bg,1.7)
+ if(typeof filterHandle==='function')filterHandle(x+peak*w/289,y+py,w,h)
  end()
  end()
 }
-function chorusGraphic(){
+function chorusGraphic(left=editor?457:461, top=editor?136:95, w=editor?246:347, h=editor?200:48){
  group('chorus-modulation')
- pos(editor?457:461,editor?136:95)
- const w=editor?246:347,h=editor?200:48
+ pos(left,top)
  for(let i=0;i<=16;i++)line(w*i/16,0,w*i/16,h,light,.65)
  for(let i=0;i<=4;i++)line(0,h*i/4,w,h*i/4,i===2?fine:light,.75)
- const f=(x,phase)=>h/2-(editor?55:17)*Math.sin(x/w*(1.4+p[34]/25)*Math.PI+phase)
+ const f=(x,phase)=>h/2-(h===48?17:h*55/200)*Math.sin(x/w*(1.4+p[34]/25)*Math.PI+phase)
  for(let p of [1.55,0]){
  let d=''
  for(let x=0;x<=w;x+=1)d+=(x?'L':'M')+x+' '+f(x,p).toFixed(2)
@@ -277,13 +339,13 @@ function chooser(k){
  })
  end()
 }
-function bank(x,w,items,focus=-1){
+function bank(x,w,items){
  const u=w/items.length
  items.forEach((i,j)=>{
  let px=x+(j+.5)*u, max=[7,8,9].includes(i)?3:127, off=(i===14||i===15)&&!enabled()
  if(off)add('<g opacity=".44">')
  mid(px,103,i===14?(p[15]?'Depth':'Width'):i===15?'Rate':labels[i],12.5,1,C,-.35)
- slider(px,122,62,p[i],false,max,!off&&(active<0?focus:active)===i)
+ slider(px,122,62,p[i],false,max,!off&&active===i)
  num(px,209,p[i],15)
  if(off)end()
  else hit(x+u*j,96,u,124,'slide',i,{max,top:122,span:62})
@@ -302,6 +364,7 @@ function controls(i){
  if(i===0){
  group('tone-modify')
  heading(65,'Tone Modify')
+  if(typeof softFocusGlide==='function')softFocusGlide(260,74)
  txt(757,77,'0 = preset',13,0,M,'end',-.2);reset(789,72)
  hit(767,52,44,44,'reset',0)
  horiz(65,105,-1,'Brilliance');horiz(460,105,-2,'Envelope Time')
@@ -319,14 +382,14 @@ function controls(i){
  chev(185,cy,'down',3.5,M,1.5)
  hit(65,cy-22,134,44,'open',j+3)
  })
- mid(395,77,'PW/PWM',13,1,enabled()?C:M,-.2);for(let edge of [334,457])line(edge,89,edge,210,fine,.8);bank(211,431,[7,8,14,15,11,12,13],14)
+ mid(395,77,'PW/PWM',13,1,enabled()?C:M,-.2);for(let edge of [334,457])line(edge,89,edge,210,fine,.8);bank(211,431,[7,8,14,15,11,12,13])
  end()
  rule(660);group('lfo');heading(680,'LFO')
  pos(789,71);path('M-19 0c6 -15 13 -15 19 0s13 15 19 0',C,1.7);end()
  bank(674,135,[24,25]);end()
  }else if(i===2){
  group('filter');heading(65,'Filter');selector(1,808,'Env  '+shortMode[1][p[1]],178)
- response();bank(370,442,[9,16,17,19,18,20,21],16);end()
+ response();bank(370,442,[9,16,17,19,18,20,21]);end()
  }else if(i===3){
  group('amplifier');heading(65,'Amplifier');selector(2,414,'Mode  '+shortMode[2][p[2]],171)
  horiz(65,105,22,'Level');horiz(65,168,23,'Aftertouch');end()
@@ -346,12 +409,14 @@ function controls(i){
 }
 function render(){
  hits=[];if(browsing)return browserScreen();header(tab)
- pages.forEach((label,i)=>hit(edges[i],0,edges[i+1]-edges[i],52,'tab',i))
+ const nav=pageEdges()
+ pages.forEach((label,i)=>hit(nav[i],0,nav[i+1]-nav[i],52,'tab',i))
 
  if(!expanded){
   if(editor){if(menu>=0)largeChooser(menu);else fullEditor(tab)}
   else{if(menu>=0)chooser(menu);else controls(tab)}
  }
+ if(!expanded && menu<0 && typeof panelGraphButton==='function')panelGraphButton()
  if(expanded||!editor){group('keyboard-C3-C5');keys(65,expanded?64:224,744,expanded?312:152,15);end()}
  add('</svg>');return s
 }
@@ -365,10 +430,10 @@ function selectLarge(i,right,w,t){
  chev(right-6,84,'down',4.4,M,1.5)
  hit(right-w,58,w,48,'open',i)
 }
-function tallSlider(x,width,i,caption,focus=-1){
+function tallSlider(x,width,i,caption){
  let relative=i<0, val=relative?offsets[-i-1]:p[i],max=relative?32:[7,8,9].includes(i)?3:127,off=[14,15].includes(i)&&!enabled()
  const t=relative?162:161,length=166,at=t+(relative?.5-val/64:1-val/max)*length
- const selected=!relative&&!off&&(active<0?focus:active)===i
+ const selected=!relative&&!off&&active===i
  const cap=relative?23:width>=110?22:width>=57?17:15
  const half=relative||width>=110?13:10.5
  if(off)add('<g opacity=".42">')
@@ -392,18 +457,20 @@ function tallSlider(x,width,i,caption,focus=-1){
  if(off)end()
  else hit(x-width/2,109,width,265,'slide',i,{top:t,span:length,max,min:relative?-32:0})
 }
-function tallBank(x,w,ids,names=[],focus=-1){
+function tallBank(x,w,ids,names=[]){
  let step=w/ids.length
- ids.forEach((id,j)=>tallSlider(x+step*(j+.5),step,id,names[j],focus))
+ ids.forEach((id,j)=>tallSlider(x+step*(j+.5),step,id,names[j]))
 }
 function fullEditor(i){
  if(i===0){
  group('tone-modify')
  titleLine(65,419,'Tone Modify')
- txt(430,88,'0 = preset',13,0,M,'end',-.25);reset(462,83)
+ if(typeof softFocusGlide==='function' && softFocusGlide(190,84))reset(462,83)
+ else {txt(430,88,'0 = preset',13,0,M,'end',-.25);reset(462,83)}
  hit(440,57,44,48,'reset',0)
  tallBank(65,419,[-1,-2,-3,-4],['Brilliance','Envelope|Time','Modulation|Rate','Modulation|Depth'])
  end()
+ if(typeof softFocusPlay==='function' && softFocusPlay())return
  group('env-preview');titleLine(508,301,'Envelope')
  path('M785 91L798 78M787 78H798V89',C,1.8)
  graph(509,135,299,202)
@@ -422,7 +489,7 @@ function fullEditor(i){
  icon(j+3,p[j+3],77,y+37,102,23,true)
  hit(65,y,127,74,'open',j+3)
  })
- tallBank(201,444,[7,8,14,15,11,12,13],['Sub level','Noise',p[15]?'Depth':'Width','Rate','LFO','Env','Touch'],14)
+ tallBank(201,444,[7,8,14,15,11,12,13],['Sub level','Noise',p[15]?'Depth':'Width','Rate','LFO','Env','Touch'])
  for(let x of [328,455])line(x,122,x,365,light,.8)
  end()
  group('lfo');titleLine(665,144,'LFO')
@@ -431,7 +498,7 @@ function fullEditor(i){
  }else if(i===2){
  group('filter');titleLine(65,744,'Filter')
  selectLarge(1,809,197,'Env  '+shortMode[1][p[1]])
- response();tallBank(372,441,[9,16,17,19,18,20,21],['HPF','Cutoff','Res','Env','LFO','Key','Touch'],16);end()
+ response();tallBank(372,441,[9,16,17,19,18,20,21],['HPF','Cutoff','Res','Env','LFO','Key','Touch']);end()
  }else if(i===3){
  group('amp');titleLine(65,322,'Amplifier')
  selectLarge(2,387,184,'Mode  '+shortMode[2][p[2]])
@@ -442,7 +509,7 @@ function fullEditor(i){
  hit(723,57,88,48,'toggle',10)
  if(!p[10])add('<g opacity=".4">')
  pos(-37,0);chorusGraphic();end()
- tallBank(693,116,[34],['Rate'],34)
+ tallBank(693,116,[34],['Rate'])
  if(!p[10])end()
  end()
  }else{
@@ -505,17 +572,21 @@ function moveFader(h,x,y){
  else offsets[-1-h.id]=value
 }
 function findHit(x,y){return hits.find(h=>x>=h.x&&x<h.x+h.w&&y>=h.y&&y<h.y+h.h)}
-function noteAt(x,y){
- if(browsing&&(!browseKeys||confirmLoad||picker))return -1; if(!browsing&&editor&&!expanded)return -1
- let start=!browsing&&expanded?64:224,w=744/15
- if(x<65||x>=809||y<start||y>376)return -1
- if(y-start<(376-start)*.605){
- for(let i=1;i<15;i++){
+function keyAt(x,y,left,top,width,height,count){
+ const w=width/count
+ if(x<left||x>=left+width||y<top||y>top+height)return -1
+ if(y-top<height*.605){
+ for(let i=1;i<count;i++){
  if([3,0].includes(i%7))continue
  let step=i+[0,-.055,.055,0,-.08,0,.08][i%7]
- if(Math.abs((x-65)/w-step)<.29)return 2*i-1
+ if(Math.abs((x-left)/w-step)<.29)return 2*i-1
  }}
- return 2*Math.floor((x-65)/w)
+ return 2*Math.floor((x-left)/w)
+}
+function noteAt(x,y){
+ if(browsing&&(!browseKeys||confirmLoad||picker))return -1; if(!browsing&&editor&&!expanded)return -1
+ let top=!browsing&&expanded?64:224
+ return keyAt(x,y,65,top,744,376-top,15)
 }
 
 const catalog=[
@@ -535,13 +606,66 @@ const catalog=[
  ['Slow Bow','Strings','A gradual swell and a long, smooth release.',64,79,8,12,90,0,3,1,83],
  ['Pilot','Lead','A clean, bright lead with a pulsing top note.',4,96,49,52,32,3,1,0,0],
  ['Linen','Pad','A hazy, low chord with muted upper harmonics.',34,49,7,0,96,1,2,2,40]]
+// C01-H08 list every value in PG-300 order: envelope modes, oscillator switches,
+// oscillator, filter, amplifier, LFO, envelope, then chorus rate and bend range.
+const extended=[
+ ['Edge Light','Lead','A cutting saw lead with a steady vibrato.',[[0,0,0],[3,1,0,1,1,0,1,1],[24,0,20,40,60],[88,40,0,28,70,30],[89,30],[87,70],[4,127,50,108,48,104,34,0],[84,2]]],
+ ['Tin Whistle','Lead','A pure, breathy whistle with a late vibrato.',[[0,0,0],[1,0,0,0,0,1,2,0],[24,0,20,0,0],[60,34,0,6,120,20],[107,30],[86,74],[34,127,46,112,48,110,34,0],[60,2]]],
+ ['Cane Reed','Lead','A narrow reed tone with a woody center.',[[0,0,0],[2,0,2,1,1,0,2,0],[20,0,20,0,0],[78,28,0,16,72,30],[127,30],[85,72],[28,120,46,108,48,106,28,0],[60,2]]],
+ ['Ghost Signal','Lead','A hollow metallic lead with a slow width sweep.',[[0,0,0],[3,4,0,1,0,0,2,1],[16,0,20,110,66],[90,54,0,20,80,30],[115,30],[84,60],[8,127,54,106,50,100,46,0],[88,2]]],
+ ['Square Dance','Lead','A plain, cheerful square with a quick blip.',[[2,0,1],[1,0,0,1,0,0,1,0],[18,34,20,0,0],[86,12,0,20,64,20],[113,30],[88,68],[0,127,26,0,0,0,10,0],[60,2]]],
+ ['Laser Rain','Lead','A falling zap for fills and transitions.',[[0,0,0],[3,1,0,0,0,0,1,1],[0,127,0,60,80],[70,60,0,50,64,0],[109,0],[60,60],[0,127,52,40,48,0,44,30],[98,12]]],
+ ['Wind Tunnel','Pad','Filtered noise that rises and falls like weather.',[[0,0,0],[0,0,0,1,0,3,1,1],[0,0,0,0,0],[58,84,44,24,60,20],[127,20],[50,0],[80,127,80,104,70,110,78,0],[72,2]]],
+ ['Last Train','Keys','A repeating pulse chord that recedes into the dark.',[[0,0,0],[1,3,0,1,1,0,1,1],[0,0,0,50,54],[56,40,64,34,60,0],[93,0],[88,0],[2,127,66,84,78,0,66,0],[80,2]]],
+ ['Dub Plate','Bass','A round, deep sub with almost no edge.',[[0,0,0],[1,0,0,2,3,0,0,0],[0,0,0,0,0],[46,0,0,18,40,0],[81,0],[40,60],[0,127,56,104,56,96,18,0],[60,2]]],
+ ['Acid Rain','Bass','A squelching saw line with sharp resonance.',[[0,2,0],[1,1,0,2,1,0,0,0],[0,0,0,0,0],[48,88,0,72,64,30],[127,0],[40,60],[0,127,52,52,40,38,12,0],[60,12]]],
+ ['Rubber Stamp','Bass','A springy pulse bass with a quick bounce.',[[0,0,2],[2,0,0,2,2,0,1,0],[0,0,0,0,0],[60,50,0,56,56,0],[127,0],[40,60],[0,127,44,58,38,24,18,20],[60,2]]],
+ ['Moped','Bass','A buzzing width-swept bass that never sits still.',[[0,0,0],[3,0,4,2,2,0,1,0],[0,0,0,104,82],[72,26,0,26,56,24],[127,0],[60,60],[2,127,48,100,48,90,16,0],[60,2]]],
+ ['Wire Cutter','Bass','A thin, metallic saw with a biting attack.',[[0,0,2],[0,5,1,2,2,0,1,1],[0,0,0,0,0],[68,44,0,54,64,0],[127,0],[40,60],[0,127,40,76,42,56,14,10],[74,2]]],
+ ['Slate','Bass','A square bass with a firm, even hold.',[[0,0,1],[1,0,4,2,2,0,1,0],[0,0,0,0,0],[64,16,0,30,52,20],[127,0],[40,60],[0,127,44,70,40,52,14,0],[60,2]]],
+ ['Loose String','Bass','A plucked bass with a small pitch slip.',[[2,0,2],[1,1,0,2,1,0,1,1],[0,14,0,0,0],[58,24,0,46,60,0],[101,0],[84,80],[0,127,50,64,54,0,26,24],[66,2]]],
+ ['Undertow','Bass','A slow filter swell beneath a wide detuned low end.',[[0,0,0],[3,1,0,2,2,0,0,1],[0,0,0,60,58],[44,32,0,48,44,20],[57,0],[40,60],[52,127,72,84,60,76,38,0],[78,2]]],
+ ['Paper Piano','Keys','A light, woody piano with a gentle fade.',[[0,0,2],[2,1,0,1,0,0,1,1],[0,0,0,0,0],[58,8,0,50,72,0],[107,0],[40,60],[0,127,58,78,64,0,36,50],[62,2]]],
+ ['Toy Bell','Keys','A small, high chime with a ringing decay.',[[0,0,2],[0,4,0,0,0,0,2,1],[0,0,0,0,0],[70,60,0,34,100,0],[125,0],[40,60],[0,127,56,70,66,0,60,50],[80,2]]],
+ ['Clip Clav','Keys','A tight, nasal pluck for fast rhythms.',[[0,0,2],[2,5,0,1,0,0,2,0],[0,0,0,0,0],[74,50,0,48,70,0],[127,0],[40,60],[0,127,42,74,50,0,12,40],[60,2]]],
+ ['Blue Harp','Keys','A bright picked string with a shimmering edge.',[[0,0,2],[0,2,0,0,0,0,2,1],[0,0,0,0,0],[82,12,0,38,84,0],[127,0],[40,60],[0,127,52,66,60,0,40,50],[88,2]]],
+ ['Organ Loft','Keys','A steady pulse organ with a slow stereo turn.',[[0,3,1],[1,0,1,0,3,0,1,1],[0,0,0,0,0],[84,0,0,10,64,24],[73,24],[86,60],[0,127,0,127,0,127,10,0],[92,2]]],
+ ['Vibe Room','Keys','Soft struck bars with a slow filter shimmer.',[[0,0,2],[1,0,0,0,1,0,1,1],[0,0,0,0,0],[56,20,28,36,90,0],[123,0],[84,0],[0,127,60,84,66,0,54,40],[72,2]]],
+ ['Music Box','Keys','A tiny, glassy pluck with a clean tail.',[[0,0,2],[1,0,0,0,0,0,2,1],[0,0,0,0,0],[72,76,0,20,110,0],[127,0],[40,60],[0,127,50,60,60,0,54,56],[58,2]]],
+ ['Worn Tape','Keys','A mellow electric piano with uneven pitch.',[[0,0,2],[3,0,0,1,1,1,1,1],[18,0,0,50,48],[54,14,0,46,70,0],[123,0],[74,0],[0,127,60,80,68,0,40,30],[70,2]]],
+ ['Amber Section','Strings','Warm ensemble strings with an easy attack.',[[0,0,0],[0,3,0,1,1,0,1,1],[10,0,0,70,70],[84,4,0,20,60,24],[113,30],[84,68],[56,127,60,112,56,108,54,0],[92,2]]],
+ ['Tall Windows','Strings','High, airy strings with the low end cleared away.',[[0,0,0],[3,3,0,0,0,0,3,1],[10,0,0,64,74],[92,0,0,14,64,20],[79,30],[85,66],[60,127,62,116,56,112,60,0],[94,2]]],
+ ['Cellar Bows','Strings','Dark, low strings with a rough bowed edge.',[[0,0,0],[0,2,0,2,2,0,0,1],[8,0,0,0,0],[70,12,0,28,50,24],[77,30],[82,70],[50,127,60,106,58,100,48,0],[86,2]]],
+ ['Plucked Row','Strings','A dry, short pizzicato with a wooden body.',[[0,0,2],[0,1,0,1,1,0,1,1],[0,0,0,0,0],[64,16,0,50,64,0],[127,0],[40,60],[0,127,42,48,36,0,32,40],[84,2]]],
+ ['Gold Leaf','Brass','A proud, open fanfare with a quick rise.',[[0,0,0],[0,1,0,1,1,0,1,1],[8,0,0,0,0],[54,14,0,66,60,30],[127,30],[85,74],[38,127,54,98,50,92,32,0],[80,2]]],
+ ['Felt Horn','Brass','A soft, rounded horn for slow lines.',[[0,0,2],[3,0,0,1,1,0,1,1],[10,0,0,30,0],[50,10,0,40,66,30],[109,30],[84,74],[46,120,56,104,54,98,40,0],[74,2]]],
+ ['Short Order','Brass','A clipped section hit with a hard front.',[[0,2,2],[3,1,0,1,2,0,1,1],[0,0,0,60,66],[56,22,0,72,60,20],[101,20],[60,60],[18,127,44,72,38,50,22,0],[90,2]]],
+ ['Tin Parade','Brass','A thin, buzzing brass tone with a tight chorus.',[[0,0,0],[2,5,0,1,0,0,2,1],[10,0,0,0,0],[72,34,0,42,64,30],[109,30],[86,72],[34,127,50,100,48,94,28,0],[96,2]]],
+ ['Glacier','Pad','A cold, very slow pad that brightens as it holds.',[[0,0,0],[3,3,0,1,1,0,2,1],[6,0,0,84,60],[52,30,12,52,60,20],[83,20],[66,60],[84,127,80,112,70,118,80,0],[82,2]]],
+ ['Warm Static','Pad','A hushed chord wrapped in soft noise.',[[0,0,0],[3,0,0,1,1,2,1,1],[6,0,0,70,58],[60,12,0,20,50,20],[95,20],[76,60],[68,127,70,112,60,108,68,0],[74,2]]],
+ ['Sea Glass','Pad','A hollow, drifting pulse with a watery sweep.',[[0,0,0],[3,0,1,0,2,0,2,1],[0,0,0,104,66],[66,48,30,22,64,20],[103,20],[60,40],[62,127,66,110,60,106,70,0],[86,2]]],
+ ['Nave','Pad','A broad organ-like pad with a deep floor.',[[0,0,0],[1,3,4,1,3,0,0,1],[0,0,0,60,56],[70,6,0,14,50,20],[43,20],[60,60],[64,127,60,120,60,118,74,0],[78,2]]],
+ ['Polar Night','Pad','A dark, distant pad with a faint high ring.',[[0,1,0],[3,4,0,1,1,0,1,1],[8,0,0,90,54],[88,66,10,34,56,20],[59,20],[62,60],[76,127,76,110,66,112,78,0],[70,2]]],
+ ['Long Exhale','Pad','A bright chord that closes slowly after the attack.',[[0,0,0],[3,1,0,1,1,0,1,1],[6,0,0,66,62],[44,36,0,82,60,20],[83,20],[70,60],[50,127,96,66,80,60,72,0],[84,2]]],
+ ['Opal','Pad','A silky, high pad with two slow layers of motion.',[[0,0,0],[3,5,0,0,1,0,3,1],[6,0,0,98,64],[82,18,20,14,70,20],[91,20],[56,30],[66,127,66,114,60,112,74,0],[90,2]]],
+ ['Heat Haze','Pad','A blurred, wavering chord with a loose center.',[[0,0,0],[3,3,2,1,1,0,1,1],[24,0,0,80,70],[62,26,20,28,56,20],[83,20],[80,30],[58,127,64,108,60,102,66,0],[104,2]]],
+ ['Hoover Rise','Lead','A pulsing rave lead that lunges up into each note.',[[1,0,1],[3,3,0,1,3,0,1,1],[0,81,20,100,86],[104,14,0,20,64,20],[71,30],[84,60],[0,127,50,66,38,0,20,0],[106,12]]],
+ ['Dust Devil','Lead','A hoover that climbs an octave, then falls away on release.',[[0,0,0],[3,3,0,2,3,0,1,1],[0,81,30,112,90],[92,20,0,26,70,24],[77,30],[86,60],[46,127,0,127,0,127,50,0],[102,12]]],
+ ['Rave Siren','Lead','A swirling hoover with a fast, restless pitch wobble.',[[0,0,2],[3,3,2,1,2,0,2,1],[40,0,0,92,80],[108,24,18,14,64,16],[99,20],[93,39],[4,127,40,120,40,116,40,0],[110,12]]],
+ ['Vacuum Bass','Bass','A growling hoover bass over a sub two octaves down.',[[1,0,1],[3,3,4,2,3,0,0,1],[0,58,0,108,82],[82,30,0,34,48,20],[53,24],[60,60],[0,127,42,60,30,0,16,0],[98,2]]],
+ ['Hoover Choir','Pad','Slow hoover chords with a soft edge and a long tail.',[[0,0,0],[3,3,0,1,2,0,1,1],[10,0,0,96,72],[74,18,8,26,64,20],[81,20],[78,72],[66,127,70,108,60,104,66,0],[98,2]]],
+ ['Night Raid','Lead','A hard hoover stab that dives down a fifth to the note.',[[0,0,1],[3,3,3,1,3,0,1,1],[0,58,24,84,94],[98,52,0,40,64,24],[89,30],[86,60],[0,127,40,48,30,0,12,0],[112,12]]],
+ ['Barn Stab','Keys','A short warehouse chord stab with a bright snap.',[[0,0,2],[3,3,1,1,2,0,2,1],[0,0,0,70,76],[62,38,0,74,56,0],[119,0],[60,60],[0,127,46,44,34,0,34,30],[94,2]]],
+ ['Turbine','Pad','A dark, churning hoover drone that opens slowly.',[[0,0,0],[3,3,5,2,3,1,0,1],[0,0,0,118,68],[46,46,22,58,40,20],[69,20],[52,0],[74,127,84,96,70,100,64,0],[90,2]]]]
+const code=i=>'ABCDEFGH'[i>>3]+'0'+(i%8+1)
 const sounds=catalog.map(([name,type,desc,attack,cut,res,rate,release,pulse,saw,sub,chorus],i)=>{
  let patch=original.slice()
  if(i){Object.assign(patch,{3:pulse,4:saw,6:type==='Bass'?2:1,7:sub,8:0,10:+!!chorus,14:35+(i*11)%79,15:rate,16:cut,17:res,19:18+(i*13)%60,26:attack,28:30+(i*7)%40,31:type==='Keys'?14:type==='Pad'?82:55,32:release,34:chorus})}
- return {code:(i<8?'A':'B')+'0'+(i%8+1),name,type,desc,patch,mods:i?[0,0,0,0]:[12,-8,0,6]}
-})
+ return {code:code(i),name,type,desc,patch,mods:i?[0,0,0,0]:[12,-8,0,6]}
+}).concat(extended.map(([name,type,desc,values],i)=>
+ ({code:code(catalog.length+i),name,type,desc,patch:values.flat(),mods:[0,0,0,0]})))
 let stars=new Set([0,3,6,9,14]),recent=[0],loaded=0,selected=0,collection=0,kind=0,query='',first=0,browsing=true,browseKeys=false,picker='',confirmLoad=false,playing=-1,soundError=false,homeMode=null
-const types=['All types','Pad','Bass','Lead','Keys','Brass','Strings'],groups=['All presets','Favorites','Recent','Bank A','Bank B']
+const types=['All types','Pad','Bass','Lead','Keys','Brass','Strings'],groups=['All presets','Favorites','Recent','Factory']
 function nameSize(t){return Math.min(19,177/t.length)}
 function dirty(){return p.some((v,i)=>v!==sounds[loaded].patch[i])||offsets.some((v,i)=>v!==sounds[loaded].mods[i])}
 function savedPrefs(){
@@ -552,7 +676,7 @@ function savePrefs(){try{localStorage.setItem('aj-preset-browser-v1',JSON.string
 const perPage=()=>browseKeys?3:6
 function results(g=collection){
  return (g===2?recent:sounds.map((_,i)=>i)).filter(i=>{let b=sounds[i]
- return (g!==1||stars.has(i))&&(g<3||b.code[0]===(g===3?'A':'B'))&&(!kind||b.type===types[kind])&&[b.name,b.code,b.type].join(' ').toLowerCase().includes(query.trim().toLowerCase())})
+ return (g!==1||stars.has(i))&&(!kind||b.type===types[kind])&&[b.name,b.code,b.type].join(' ').toLowerCase().includes(query.trim().toLowerCase())})
 }
 function fitList(prefer=selected){
  const ids=results()
@@ -593,7 +717,7 @@ function keyboardBadge(x,y,up){
 }
 function caps(x,y,t){txt(x,y,t,10.6,1,M,'start',1.1)}
 function bsHeader(){
- start(874,402,3,'Alpha Juno · Presets')
+ start(874,402,3,productName()+' · Presets')
  box(11,138,36,126,'#080907',19);box(370,389,134,5,C,2.5)
  txt(65,35,'Presets',23,1,C,'start',-1.1)
  box(224,11,200,34,'#e7e6de',4)
@@ -610,26 +734,46 @@ function bsHeader(){
  line(65,56,809,56,fine)
 }
 function filters(){
- let compact=browseKeys
- if(!compact){caps(65,84,'LIBRARY');line(65,96,201,96,M,1);caps(65,264,'BANKS');line(65,276,201,276,M,1)}
+ const compact=browseKeys
+ const scrollable=typeof wideList!=='undefined'&&wideList
+ if(compact&&scrollable){
+  const title=collectionBank()?.name||groups[collection]
+  txt(65,137,title.length>18?title.slice(0,17)+'…':title,13,1,M)
+  return
+ }
+ if(!compact){
+  const bankHeader=scrollable?234:264
+  caps(65,84,'LIBRARY');line(65,96,201,96,M,1)
+  caps(65,bankHeader,'BANKS');line(65,bankHeader+12,201,bankHeader+12,M,1)
+ }
+ const spacing=scrollable?38:45
+ const libraryTop=compact?93:scrollable?117:119, bankTop=scrollable?270:299
  groups.forEach((l,i)=>{
  if(compact&&i>2)return
- let y=compact?93+i*45:i>2?299+(i-3)*45:119+i*45
- let sel=collection===i
+ let y=i>2?bankTop+(i-3)*spacing:libraryTop+i*spacing
+ let sel=collection===i || (i===4 && collection>i)
  if(sel)box(65,y-10,3.5,20,accent,.8)
- txt(77,y+5,l,14,sel?1:0,sel?C:M,'start',-.28)
+ txt(77,y+5,l,i===4?12:14,sel?1:0,sel?C:M,'start',-.28)
  num(197,y+5,results(i).length,13,M,'end')
- hit(65,y-22,136,44,'collection',i)
+ const height=spacing-1
+ hit(65,y-(scrollable?height/2:22),136,height,'collection',i)
  })
 }
 function list(){
+ const scrollable = typeof wideList !== 'undefined' && wideList
  let ids=results(),N=perPage(),top=browseKeys?77:96
  if(!browseKeys){
- caps(224,84,'SOUNDS')
+ const title = typeof collectionTitle === 'function' ? collectionTitle().toUpperCase() : 'SOUNDS'
+ caps(224,84,title.length > 19 ? title.slice(0,18)+'…' : title)
+ if(scrollable)num(529,84,ids.length,12.5,M,'end')
+ else{
  num(427,84,ids.length?(first+1)+'–'+Math.min(first+N,ids.length)+' / '+ids.length:'0 / 0',12.5,M,'end')
  chev(464,79,'left',4.5,first?C:fine);chev(507,79,'right',4.5,first+N<ids.length?C:fine)
- hit(442,56,43,40,'page',-1);hit(485,56,43,40,'page',1);line(224,96,529,96,M)
+ hit(442,56,43,40,'page',-1);hit(485,56,43,40,'page',1)
+ }
+ line(224,96,529,96,M)
  }else{top=71}
+ if(scrollable)return
  for(let k=0;k<N;k++){
  let i=ids[first+k]
  if(i===undefined)break
@@ -676,7 +820,7 @@ function details(){
  }
  lines.forEach((t,i)=>txt(555,263+20*i,t,13.5,0,M,'start',-.14))
  }else{
- if(results().length>3){
+ if(!(typeof wideList !== 'undefined' && wideList) && results().length>3){
  chev(568,135,'left',4,first?C:fine)
  mid(626,139,(first+1)+'–'+Math.min(first+3,results().length)+' of '+results().length,12.5,0,M)
  chev(685,135,'right',4,first+3<results().length?C:fine)
@@ -684,8 +828,8 @@ function details(){
  }
  }
  if(soundError)txt(c?808:555,c?139:306,'No audio',12,1,M,c?'end':'start')
- button(555,c?163:321,121,playing===selected?'Stop':'Preview',false,'preview',true)
- button(686,c?163:321,123,now?'Done':'Load',true,'load')
+ if(!(typeof wideList!=='undefined'&&wideList))button(555,c?163:321,121,playing===selected?'Stop':'Preview',false,'preview',true)
+ if(typeof collectionTitle !== 'function')button(686,c?163:321,123,now?'Done':'Load',true,'load')
 }
 function typeList(){
  txt(65,92,'Sound type',20,1,C,'start',-.7)
@@ -698,7 +842,7 @@ function typeList(){
 }
 function browserScreen(){
  bsHeader()
- if(confirmLoad){
+ if(confirmLoad&&!(typeof dialog!=='undefined'&&dialog)){
  hits=hits.filter(h=>h.action==='cancel')
  let y=browseKeys?0:60
  txt(65,94+y,'Replace your edits?',21,1,C,'start',-.9)
@@ -717,6 +861,7 @@ function synth(i,midi=-1){
  const bass=b.type==='Bass',mono=bass||b.type==='Lead',pluck=b.type==='Keys'
  const notes=isKey?[midi]:mono?(bass?[36,43,39,36]:[60,63,67,70]):[48,55,62,63,70]
  const length=isKey?1.7:3.3
+ let seed=1
  const out=new Float32Array(sr*length)
  let ramp=.014+Math.pow(q[26]/100,1.6)*1.45,release=.08+q[32]*.012
  for(let j=0;j<notes.length;j++){
@@ -735,6 +880,7 @@ function synth(i,midi=-1){
  raw+=(phase%1<width?1-width:-width)*.7
  }
  if(q[4]){let u=(phase*(q[10]?1.003:1))%1;raw+=(2*u-1)*.52*(q[4]===1?1:q[4]===3?(u>.16+lfo*.55):q[4]===2?(u<.5||u>.75):(u*4%1>.5))}
+ if(q[8]){seed=(seed*16807)%2147483647;raw+=q[8]*.2*(seed/1073741823.5-1)}
  raw+=q[7]*.104*(phase*.5%1>.5?-1:1)
  let cutoff=130*Math.pow(2,q[16]/23)*(1+1.7*q[19]/90*Math.exp(-t*5))
  const f=1-Math.exp(-6.283185*cutoff/sr)

@@ -25,6 +25,12 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Test preset bank persistence
+        run: |
+          mkdir -p build/factory-programs
+          node ios/factory-programs.cjs docs/design/soft-focus/prototype/state.js docs/design/soft-focus/prototype/library.js build/factory-programs/FactoryPrograms.h
+          xcrun --sdk macosx clang++ -std=c++17 -fobjc-arc -Icore -Ibuild/factory-programs -framework Foundation ios/PresetBank.mm tests/preset-bank.mm -o build/preset-bank-tests
+          build/preset-bank-tests
       - run: cmake -S . -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0
       - run: cmake --build build-ios --config Release --target AlphaJuno-ios-app
       - run: python3 tools/check_bundle.py build-ios/out/Release/AlphaJuno.app

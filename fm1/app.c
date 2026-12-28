@@ -54,6 +54,16 @@ static const char *const label[] = {
     "T4",       "Key",     "Ch Rate",  "Bend",     "Bright",  "Time",     "Rate",  "Depth",
     "Glide",    "Porta",   "Mod Sens", "Mono",     "Channel", "Octave",   "Semi",  "BPM",
     "Down",     "Octaves", "Gate",     "Length",   "Step",    "Note",     "Speed", "Chord"};
+// Slots 0-63 are the factory bank and 64-79 the user bank. Browser banks follow the same order.
+enum { FACTORY = sizeof names / sizeof *names, USERS = 16, SLOTS = FACTORY + USERS };
+enum { BROWSE_FACTORY, BROWSE_USER, BROWSE_IMPORT, BROWSE_BANKS = BROWSE_IMPORT + IMPORT_BANKS };
+// Saved patches store the factory patch they came from. Firmware 0.1.6 had 16 factory
+// patches and used 16 for imported tones, so later factory patches start at 17.
+enum { IMPORTED = 16 };
+static int sourceOf(int factoryIndex) { return factoryIndex + (factoryIndex >= IMPORTED); }
+static const char *sourceName(int source) {
+    return source == IMPORTED ? "Imported tone" : names[source - (source > IMPORTED)];
+}
 typedef struct {
     int8_t id, lo, hi, curve;
 } Route;
@@ -64,8 +74,8 @@ typedef struct {
 } Program;
 static struct {
     uint32_t magic;
-    Program slot[16];
-    uint8_t current;
+    Program slot[USERS];
+    uint8_t current; // 0-15 factory or 16-31 user, unchanged since 0.1.5
 } bank;
 static Program edit;
 static ImportedBank imports[IMPORT_BANKS];
@@ -104,12 +114,12 @@ static void publish(void) {
 static void selectProgram(int index) {
     slot = index;
     loadedBank = -1;
-    if (index >= 16)
-        edit = bank.slot[index - 16];
+    if (index >= FACTORY)
+        edit = bank.slot[index - FACTORY];
     else {
         static const Program blank;
         edit = blank;
-        edit.source = index;
+        edit.source = sourceOf(index);
         for (int i = 0; i < 43; i++)
             edit.sound.p[i] = factory[index][i];
         int8_t *p = edit.sound.p;
@@ -132,7 +142,7 @@ static void selectProgram(int index) {
 }
 static int validProgram(const Program *program) {
     const Sound *s = &program->sound;
-    if (program->source > 16 || program->pos > 127 || s->count > 6)
+    if (program->source > FACTORY || program->pos > 127 || s->count > 6)
         return 0;
     for (int i = 0; i < NP; i++)
         if (s->p[i] < minimum(i) || s->p[i] > maximum(i))
@@ -181,17 +191,17 @@ void app_file_changed(uint32_t obj) {
     }
     if (!valid)
         b->count = 0;
-    if (browseBank == 3 + (int)(obj - OBJ_IMPORT1)) {
+    if (browseBank == BROWSE_IMPORT + (int)(obj - OBJ_IMPORT1)) {
         browseTone = 0;
         discardPrompt = 0;
         if (!b->count)
-            browseBank = 0;
+            browseBank = BROWSE_FACTORY;
     }
 }
 int app_file_busy(void) { return monitor.active || controlsUI.play || recording; }
 
 static int browseCount(int index) {
-    return index < 2 ? 8 : index == 2 ? 16 : imports[index - 3].count;
+    return index == BROWSE_FACTORY ? FACTORY : index == BROWSE_USER ? USERS : imports[index - BROWSE_IMPORT].count;
 }
 static void browseStep(int *index, int amount, int count) {
     *index = ((*index + amount) % count + count) % count;
@@ -202,48 +212,69 @@ static void browseMove(int role, int delta) {
     if (role == EN_SELECT) {
         int step = delta < 0 ? -1 : 1;
         for (; delta; delta -= step) {
-            do { browseStep(&browseBank, step, 3 + IMPORT_BANKS); } while (!browseCount(browseBank));
+            do { browseStep(&browseBank, step, BROWSE_BANKS); } while (!browseCount(browseBank));
         }
         browseTone = 0;
     } else if (role == EN_PRESET)
         browseStep(&browseTone, delta, browseCount(browseBank));
 }
+static void loadImported(int source, int index) {
+    const ImportedTone *tone = &imports[source - BROWSE_IMPORT].tones[index];
+    selectProgram(0);
+    for (int i = 0; i < IMPORT_PARAMS; i++)
+        edit.sound.p[i] = tone->params[i];
+    for (int i = IMPORT_PARAMS; i < 40; i++)
+        edit.sound.p[i] = 0;
+    edit.pos = savedPos = edit.sound.p[16];
+    memcpy(importedName, tone->name, sizeof importedName);
+    loadedBank = source;
+    loadedTone = index;
+    edit.source = IMPORTED;
+}
 static void browseLoad(void) {
-    if (browseBank < 3)
-        selectProgram(8 * browseBank + browseTone);
-    else {
-        const ImportedTone *tone = &imports[browseBank - 3].tones[browseTone];
-        selectProgram(0);
-        for (int i = 0; i < IMPORT_PARAMS; i++)
-            edit.sound.p[i] = tone->params[i];
-        for (int i = IMPORT_PARAMS; i < 40; i++)
-            edit.sound.p[i] = 0;
-        edit.pos = savedPos = edit.sound.p[16];
-        memcpy(importedName, tone->name, sizeof importedName);
-        loadedBank = browseBank;
-        loadedTone = browseTone;
-        edit.source = 16;
-    }
+    if (browseBank >= BROWSE_IMPORT)
+        loadImported(browseBank, browseTone);
+    else
+        selectProgram((browseBank == BROWSE_USER ? FACTORY : 0) + browseTone);
     browsing = discardPrompt = 0;
+}
+// Factory A01-H08, User U01-U16, and Juno bank and tone digits 11-88 for imports.
+static const char *slotCode(int source, int index) {
+    static char code[4];
+    char *out = code;
+    if (source == BROWSE_USER) {
+        *out++ = 'U';
+        *out++ = '0' + (index + 1) / 10;
+        *out++ = '0' + (index + 1) % 10;
+    } else {
+        if (source == BROWSE_FACTORY) {
+            *out++ = 'A' + index / 8;
+            *out++ = '0';
+        } else
+            *out++ = '1' + index / 8;
+        *out++ = '1' + index % 8;
+    }
+    *out = 0;
+    return code;
 }
 void app_init(void) {
     if (plat_store_load(OBJ_SETTINGS, &bank, sizeof bank) != sizeof bank || bank.magic != 0x41444331 ||
-        bank.current >= 32) {
+        bank.current >= 16 + USERS) {
         bank.magic = 0x41444331;
         bank.current = 0;
-        for (int i = 0; i < 16; i++) {
+        for (int i = 0; i < USERS; i++) {
             selectProgram(i);
             bank.slot[i] = edit;
         }
     }
-    for (int i = 0; i < 16; i++)
+    for (int i = 0; i < USERS; i++)
         if (!validProgram(&bank.slot[i])) {
             selectProgram(i);
             bank.slot[i] = edit;
         }
     for (int i = 0; i < IMPORT_BANKS; i++)
         app_file_changed(OBJ_IMPORT1 + i);
-    selectProgram(bank.current);
+    selectProgram(bank.current < 16 ? bank.current : FACTORY + bank.current - 16);
     publish();
 }
 void app_say(const char *a, const char *b) {
@@ -263,7 +294,7 @@ static void saveProgram(int dest) {
         app_say("SAVE FAILED", "");
         return;
     }
-    slot = bank.current;
+    slot = FACTORY + dest;
     loadedBank = -1;
     dirty = 0;
     savedPos = edit.pos;
@@ -339,8 +370,8 @@ static void encoder(int role, int delta, uint32_t btn) {
         browsing = 1;
         discardPrompt = 0;
         browseBank = loadedBank >= 0 && browseCount(loadedBank) > loadedTone ? loadedBank :
-                     slot < 16 ? slot / 8 : 2;
-        browseTone = browseBank >= 3 ? loadedTone : slot < 16 ? slot % 8 : slot - 16;
+                     slot < FACTORY ? BROWSE_FACTORY : BROWSE_USER;
+        browseTone = browseBank >= BROWSE_IMPORT ? loadedTone : slot % FACTORY;
         return;
     }
     if (browsing) {
@@ -356,8 +387,14 @@ static void encoder(int role, int delta, uint32_t btn) {
     if (role == EN_SELECT) {
         page = ((page + delta) % MACRO + MACRO) % MACRO;
     } else if (role == EN_PRESET) {
-        int index = (slot + delta) % 32;
-        selectProgram(index < 0 ? index + 32 : index);
+        // An imported bank keeps the knob until another bank is chosen in the browser.
+        int count = loadedBank >= 0 ? browseCount(loadedBank) : 0;
+        int index = count ? loadedTone : slot;
+        browseStep(&index, delta, count ? count : SLOTS);
+        if (count)
+            loadImported(loadedBank, index);
+        else
+            selectProgram(index);
         if (page == SAVE_AS)
             page = HOME;
     } else if (role == EN_ALGO) {
@@ -378,7 +415,7 @@ static void encoder(int role, int delta, uint32_t btn) {
         int k = role - EN_K1;
         if (page == SAVE_AS) {
             if (k == 0)
-                saveSlot = bound(saveSlot + delta, 0, 15);
+                saveSlot = bound(saveSlot + delta, 0, USERS - 1);
             return;
         }
         if (page == MACRO) {
@@ -463,11 +500,12 @@ static void handleButton(int b, int held, uint32_t keys) {
             lastHome = now;
         break;
     case B_SAVE:
-        if (held || (loadedBank >= 0 && page != SAVE_AS)) {
+        // A01-B08 save straight to U01-U16. Other sounds have no matching user slot, so ask.
+        if (held || (page != SAVE_AS && (loadedBank >= 0 || (slot >= USERS && slot < FACTORY)))) {
             page = SAVE_AS;
-            saveSlot = slot % 16;
+            saveSlot = slot % USERS;
         } else
-            saveProgram(page == SAVE_AS ? saveSlot : slot % 16);
+            saveProgram(page == SAVE_AS ? saveSlot : slot % USERS);
         break;
     case B_ARP:
         if (held)
@@ -868,8 +906,8 @@ static void drawMiddle(void) {
     cv_blit(0, 32);
 }
 static void drawBrowser(void) {
-    const char *name = browseBank == 0 ? "Factory A" : browseBank == 1 ? "Factory B" :
-                       browseBank == 2 ? "User" : imports[browseBank - 3].name;
+    const char *name = browseBank == BROWSE_FACTORY ? "Factory" : browseBank == BROWSE_USER ? "User" :
+                       imports[browseBank - BROWSE_IMPORT].name;
     cv_begin(240, 32, PAPER);
     cv_text(8, 6, &FONT_M, "PRESETS", INK);
     cv_rect(8, 28, 224, 2, ORANGE);
@@ -884,15 +922,15 @@ static void drawBrowser(void) {
         int start = bound(browseTone - 2, 0, count > 5 ? count - 5 : 0);
         for (int i = start; i < count && i < start + 5; i++) {
             int y = 22 + 19 * (i - start);
-            const char *tone = browseBank < 2 ? names[browseBank * 8 + i] :
-                               browseBank == 2 ? (bank.slot[i].source < 16 ? names[bank.slot[i].source] : "Imported tone") :
-                               imports[browseBank - 3].tones[i].name;
+            const char *tone = browseBank == BROWSE_FACTORY ? names[i] :
+                               browseBank == BROWSE_USER ? sourceName(bank.slot[i].source) :
+                               imports[browseBank - BROWSE_IMPORT].tones[i].name;
             cv_rect(8, y, 224, 1, RULE);
             if (browseTone == i) {
                 cv_rect(8, y + 1, 224, 18, RGB(236, 224, 211));
                 cv_rect(8, y + 1, 3, 18, ORANGE);
             }
-            cv_text(17, y + 1, &FONT_B, number(i + 1), INK);
+            cv_text(13, y + 1, &FONT_B, slotCode(browseBank, i), INK);
             cv_text(45, y + 1, &FONT_B, tone, INK);
         }
     }
@@ -910,12 +948,9 @@ static void drawPanel(void) {
         drawBrowser();
         return;
     }
-    const char *patchName = loadedBank >= 0 ? importedName : edit.source < 16 ? names[edit.source] : "Imported tone";
-    char code[] = {slot >= 16  ? 'U'
-                   : slot >= 8 ? 'B'
-                               : 'A',
-                   '0' + (slot >= 16 ? (slot - 15) / 10 : 0),
-                   '0' + (slot >= 16 ? (slot - 15) % 10 : slot % 8 + 1), 0};
+    const char *patchName = loadedBank >= 0 ? importedName : sourceName(edit.source);
+    const char *code = loadedBank >= 0 ? slotCode(loadedBank, loadedTone) :
+                       slot < FACTORY ? slotCode(BROWSE_FACTORY, slot) : slotCode(BROWSE_USER, slot - FACTORY);
     cv_begin(240, 32, PAPER);
     cv_text(7, 9, &FONT_XS, code, INK);
     int w = text_w(&FONT_B, title[page]);
@@ -966,7 +1001,7 @@ static void drawPanel(void) {
             if (hi == 1)
                 value = v ? "On" : "Off";
             if (id == 6) {
-                static const char *const ranges[] = {"16'", "8'", "4'", "2'"};
+                static const char *const ranges[] = {"4'", "8'", "16'", "32'"};
                 value = ranges[v];
             }
         }
@@ -1008,6 +1043,8 @@ int app_expect(const char *what, int *got) {
         *got = (int)lit_btn;
     else if (!strcmp(what, "macro"))
         *got = edit.pos;
+    else if (!strcmp(what, "tone"))
+        *got = loadedTone;
     else if (!strcmp(what, "slot"))
         *got = slot;
     else if (!strcmp(what, "target"))

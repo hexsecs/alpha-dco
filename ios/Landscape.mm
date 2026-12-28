@@ -345,8 +345,13 @@ private:
     }
     Call("softFocusBank", saved[@"bank"]);
     Call("softFocusSaved", @[saved[@"saved"]]);
-    NSString* status = [saved[@"duplicate"] boolValue] ? @"Already imported. Showing the existing bank." :
-      [NSString stringWithFormat:@"Imported %zu %@", tones.size(), tones.size() == 1 ? @"tone" : @"tones"];
+    NSString* status = @"Already imported. Showing the existing bank.";
+    if (![saved[@"duplicate"] boolValue]) {
+      const auto added = [saved[@"imported"][@"tones"] unsignedIntegerValue];
+      const auto banks = [saved[@"imported"][@"banks"] unsignedIntegerValue];
+      status = [NSString stringWithFormat:@"Imported %lu %@", static_cast<unsigned long>(added), added == 1 ? @"tone" : @"tones"];
+      if (banks > 1) status = [status stringByAppendingFormat:@" into %lu banks", static_cast<unsigned long>(banks)];
+    }
     Call("softFocusStatus", @[status]);
   }
 
