@@ -5,6 +5,9 @@
 #include "readout.h"
 #include "import-bank.h"
 
+#if PLAT_SMK37
+#include "smk37-pages.h"
+#else
 enum {
     HOME,
     OSC,
@@ -46,6 +49,7 @@ static const int8_t mapping[][4] = {{36, 37, 38, 39},
                                     {OCTAVE, TRANSPOSE, CHORD, -1},
                                     {TEMPO, DIRECTION, ARP_OCT, GATE},
                                     {STEP, NOTE, LENGTH, SPEED}};
+#endif
 static const char *const label[] = {
     "Pitch MD", "VCF MD",  "Amp MD",   "Pulse",    "Saw",     "Sub",      "Range", "Sub Lvl",
     "Noise",    "HPF",     "Chorus",   "Pitch LF", "Pitch E", "Pitch AT", "Width", "PWM",
@@ -76,6 +80,9 @@ static struct {
     uint32_t magic;
     Program slot[USERS];
     uint8_t current; // 0-15 factory or 16-31 user, unchanged since 0.1.5
+#if PLAT_SMK37
+    uint8_t volume;
+#endif
 } bank;
 static Program edit;
 static ImportedBank imports[IMPORT_BANKS];
@@ -262,6 +269,9 @@ void app_init(void) {
         bank.current >= 16 + USERS) {
         bank.magic = 0x41444331;
         bank.current = 0;
+#if PLAT_SMK37
+        bank.volume = 96;
+#endif
         for (int i = 0; i < USERS; i++) {
             selectProgram(i);
             bank.slot[i] = edit;
@@ -364,6 +374,9 @@ static void adjust(int id, int delta) {
     until = plat_ms() + 680;
 }
 #define DOWN(b) (1u << (b))
+#if PLAT_SMK37
+#include "smk37-panel.h"
+#else
 static void encoder(int role, int delta, uint32_t btn) {
     if (!browsing && role == EN_PRESET && (btn & DOWN(B_HOME))) {
         consumed |= DOWN(B_HOME);
@@ -636,6 +649,7 @@ static void panelInput(void) {
                   (recording ? DOWN(B_REC) : 0) | (controlsUI.play ? DOWN(B_PLAY) : 0),
               keys);
 }
+#endif
 void app_input_only(void) { panelInput(); }
 
 #define PAPER RGB(245, 244, 236)
@@ -710,14 +724,14 @@ static void drawEnvelope(int showLabels) {
     }
 }
 static void drawMacro(void) {
-    cv_text(10, 3, &FONT_B, "ALGORITHM", INK);
+    cv_text(10, 3, &FONT_B, PLAT_SMK37 ? "MACRO" : "ALGORITHM", INK);
     cv_rect(99, 8, 100, 6, RULE);
     cv_rect(99, 8, 100 * edit.pos / 127, 6, ORANGE);
     centered(218, 3, &FONT_B, number(edit.pos), INK);
     for (int i = 0; i < 4; i++) {
         Route r = edit.route[i];
         int y = 25 + 22 * i;
-        if (i == routeIndex)
+        if (PLAT_SMK37 ? i / 2 == routeIndex / 2 : i == routeIndex)
             cv_rect(3, y, 3, 17, ORANGE);
         cv_text(11, y, &FONT_B, number(i + 1), INK);
         cv_text(33, y, &FONT_B, r.id < 0 ? "Empty" : label[r.id], INK);
@@ -837,6 +851,10 @@ static void drawTrace(int filter, int showLabels) {
     } else
         centered(120, 100, &FONT_XS, "SCOPE", INK);
 }
+#if PLAT_SMK37
+static int valueOf(int id);
+static const char *nameOf(int id), *valueText(int id, int v);
+#endif
 static void drawQuickValue(void) {
     // Keep the live panel at 3/8 contrast under the readout. The canvas is
     // big-endian RGB565, so mix its channels separately before drawing text.
@@ -850,7 +868,11 @@ static void drawQuickValue(void) {
         cv_px[i] = swap16((r << 11) | (g << 5) | b);
     }
 
+#if PLAT_SMK37
+    int v = valueOf(focus);
+#else
     int v = focus == NP ? edit.pos : edit.sound.p[focus];
+#endif
     const float *curve = focus == 26   ? attackSec
                          : focus == 28 ? breakSec
                          : focus == 30 ? decaySec
@@ -859,8 +881,21 @@ static void drawQuickValue(void) {
                          : focus == 24 ? lfoHz
                          : focus == 34 ? chorusHz
                                        : 0;
+#if PLAT_SMK37
+    centered(120, curve || faderHint ? 2 : 7, &FONT_M, nameOf(focus), INK);
+    // The large font has digits only.
+    if (*valueText(focus, v) > '9' || focus == 6)
+        centered(120, 42, &FONT_L, valueText(focus, v), ORANGE);
+    else
+        centered(120, curve || faderHint ? 22 : 31, &FONT_VALUE, number(v), ORANGE);
+    if (faderHint) {
+        centered(120, 98, &FONT_B, faderHint > 0 ? "Move the fader up" : "Move the fader down", INK);
+        return;
+    }
+#else
     centered(120, curve ? 2 : 7, &FONT_M, focus == NP ? "MACRO" : label[focus], INK);
     centered(120, curve ? 22 : 31, &FONT_VALUE, number(v), ORANGE);
+#endif
     if (curve) {
         const char *unit = focus == 24 || focus == 34 ? "mHz" : "ms";
         const char *amount = number((int)(curve[v] * 1000 + .5f));
@@ -870,6 +905,9 @@ static void drawQuickValue(void) {
     }
 }
 
+#if PLAT_SMK37
+#include "smk37-screen.h"
+#else
 static void drawMiddle(void) {
     cv_begin(240, 120, PAPER);
     int8_t *p = edit.sound.p;
@@ -1017,8 +1055,13 @@ static void drawPanel(void) {
     }
     cv_blit(0, 152);
 }
+#endif
 void app_ui_init(void) {
+#if PLAT_SMK37
+    plat_master_set(bank.volume * 4096u / 127);
+#else
     touch_on(1);
+#endif
     drawPanel();
 }
 void app_frame(void) {
@@ -1067,8 +1110,13 @@ int app_expect(const char *what, int *got) {
         *got = edit.sound.p[LENGTH];
     else if (!strcmp(what, "step"))
         *got = monitor.step;
+#if PLAT_SMK37
+    else
+        return expectPanel(what, got);
+#else
     else
         return 0;
+#endif
     return 1;
 }
 #endif

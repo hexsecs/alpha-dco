@@ -1,0 +1,434 @@
+# Every control on the SMK-37 Elite.
+wait 800
+expect volume 96
+expect page 0
+shot smk-home.png
+
+# Keys: C3 to C6, velocity, two keys at once
+key37 0 down 100
+key37 36 down 40
+wait 60
+expect active 2
+wav smk-keys.wav
+wait 400
+wavstop
+expect peak_db_min -40
+key37 0 up
+key37 36 up
+wait 60
+expect active 0
+
+# PLAY knobs: volume, sound, macro
+spin K1 -6
+wait 60
+expect volume 90
+shot smk-volume.png
+expect dirty 0
+spin K2 1
+wait 60
+expect slot 1
+spin K2 -1
+wait 60
+expect slot 0
+spin K3 5
+wait 60
+expect macro 85
+expect dirty 1
+wait 2200
+expect store_writes 1
+
+# Unsaved edits ask before a pad loads another sound
+pad 10 down
+wait 60
+pad 10 up
+expect asking 1
+expect slot 0
+shot smk-discard.png
+wait 3200
+expect asking 0
+pad 10 down
+wait 60
+pad 10 up
+wait 60
+pad 10 down
+wait 60
+pad 10 up
+wait 60
+expect slot 2
+expect dirty 0
+
+# < and > step through the banks of eight, PATCH twice shows them all
+tap RIGHT
+wait 60
+expect group 1
+shot smk-bank.png
+pad 15 down
+wait 60
+pad 15 up
+expect slot 15
+tap LEFT
+wait 60
+expect group 0
+tap HOME
+wait 60
+expect pads_mode 1
+pad 7 down
+wait 60
+pad 7 up
+expect group 7
+pad 8 down
+wait 60
+pad 8 up
+wait 60
+expect slot 56
+tap RIGHT
+wait 60
+expect library 1
+shot smk-library.png
+tap LEFT
+wait 60
+expect library 0
+tap HOME
+wait 60
+expect pads_mode 0
+
+# Top pads choose knob pages. KNOB BANK swaps with PLAY
+pad 1 down
+wait 60
+pad 1 up
+wait 850
+expect page 1
+shot smk-osc.png
+pad 2 down
+wait 60
+pad 2 up
+wait 60
+expect page 2
+shot smk-pitch.png
+pad 3 down
+wait 60
+pad 3 up
+wait 60
+expect page 3
+shot smk-filter.png
+pad 4 down
+wait 60
+pad 4 up
+wait 60
+shot smk-env.png
+pad 5 down
+wait 60
+pad 5 up
+wait 60
+shot smk-lfo.png
+pad 6 down
+wait 60
+pad 6 up
+wait 60
+shot smk-amp.png
+pad 3 down
+wait 60
+pad 3 up
+tap KBANK
+wait 60
+expect page 0
+tap KBANK
+wait 60
+expect page 3
+spin K1 -120
+wait 60
+expect cutoff 0
+spin K1 40
+wait 60
+expect cutoff 40
+shot smk-value.png
+# Holding PATCH brings back the PLAY knobs
+press HOME
+wait 40
+spin K1 1
+wait 60
+release HOME
+wait 60
+expect volume 91
+expect page 3
+expect cutoff 40
+
+# Faders wait until they meet the value
+fader 0 20
+wait 60
+expect cutoff 40
+shot smk-fader.png
+fader 0 60
+wait 60
+expect cutoff 60
+fader 0 80
+wait 60
+expect cutoff 80
+tap FBANK
+wait 60
+expect fader_bank 1
+shot smk-fader-bank.png
+fader 0 70
+wait 60
+expect cutoff 80
+tap FBANK
+tap FBANK
+wait 60
+expect fader_bank 0
+
+# PARA with a knob adds its parameter to the macro
+press EDIT
+wait 40
+spin K1 1
+wait 60
+release EDIT
+wait 60
+expect target 16
+expect page 3
+expect cutoff 80
+tap EDIT
+wait 1000
+expect page 8
+shot smk-macro.png
+tap RIGHT
+wait 60
+shot smk-macro-2.png
+tap HOME
+wait 60
+expect page 0
+
+# Octave and transpose
+tap OCT+
+wait 60
+expect octave 1
+tap OCT-
+tap OCT-
+wait 60
+expect octave -1
+press OCT-
+press OCT+
+wait 60
+release OCT-
+release OCT+
+wait 60
+expect octave 0
+press SEL
+wait 40
+tapkey37 14
+wait 60
+release SEL
+wait 60
+expect transpose 2
+expect active 0
+tap SEL
+wait 60
+expect transpose 0
+
+# Chords: a shape, a learned one, off
+tap ENV
+wait 60
+expect chord_on 1
+expect pads_mode 3
+pad 3 down
+wait 60
+pad 3 up
+wait 60
+expect chord 4
+shot smk-chord.png
+key37 12 down
+wait 60
+expect active 4
+key37 12 up
+wait 60
+press ENV
+wait 40
+key37 12 down
+key37 17 down
+key37 22 down
+wait 60
+key37 12 up
+key37 17 up
+key37 22 up
+wait 60
+release ENV
+wait 60
+expect chord 3
+expect chord_on 1
+tap ENV
+wait 60
+expect chord_on 0
+expect pads_mode 0
+
+# Pedal holds notes, and a key struck again under it starts again
+pedal down
+wait 40
+tapkey37 12
+wait 100
+expect active 1
+tapkey37 12
+wait 100
+expect active 1
+key37 16 down
+wait 60
+key37 16 up
+wait 60
+pedal up
+wait 60
+expect active 0
+midi B0 40 7F
+wait 40
+tapkey37 12
+wait 100
+expect active 1
+midi B0 40 00
+wait 60
+expect active 0
+
+# Arpeggiator, latch and its release
+tap ARP
+wait 60
+expect arp 1
+tap LFO
+wait 60
+expect latch 1
+key37 0 down
+key37 4 down
+wait 60
+key37 0 up
+key37 4 up
+wait 400
+expect arp 1
+wav smk-latch.wav
+wait 1000
+wavstop
+expect peak_db_min -40
+press LFO
+wait 600
+release LFO
+wait 200
+expect active 0
+expect latch 1
+tap LFO
+tap ARP
+wait 60
+expect latch 0
+expect arp 0
+press ARP
+wait 600
+release ARP
+wait 60
+expect page 7
+expect arp 0
+
+# Steps: pick, set with a key, rest, clear, record, play
+tap SEQ
+wait 60
+expect pads_mode 2
+pad 2 down
+wait 40
+tapkey37 12
+wait 60
+pad 2 up
+wait 60
+expect step3 60
+shot smk-steps.png
+pad 2 down
+wait 900
+pad 2 up
+wait 60
+expect step3 0
+tap REC
+wait 60
+tapkey37 0
+wait 60
+tapkey37 7
+wait 60
+tapkey37 12
+wait 60
+tap REC
+wait 60
+expect length 3
+expect step1 48
+expect step2 55
+expect step3 60
+tap PLAY
+wait 700
+expect lights 18048
+shot smk-playing.png
+tap PLAY
+wait 60
+press SEQ
+wait 600
+release SEQ
+wait 60
+expect asking 1
+shot smk-clear.png
+tap SEQ
+wait 60
+expect asking 0
+expect step1 0
+tap HOME
+wait 60
+expect pads_mode 0
+
+# FX page and chorus, system page, all notes off
+tap FX
+wait 60
+expect page 6
+press FX
+wait 600
+release FX
+wait 60
+shot smk-chorus.png
+tap GLO
+wait 60
+expect page 9
+shot smk-system.png
+press GLO
+key37 5 down
+wait 600
+release GLO
+wait 60
+expect active 0
+key37 5 up
+
+# Wheels
+wheel pitch 8191
+wheel mod 127
+key37 9 down
+wait 200
+wav smk-wheels.wav
+wait 300
+wavstop
+expect peak_db_min -40
+key37 9 up
+wheel pitch 0
+wheel mod 0
+wait 60
+
+# Save: BT asks for a slot when the sound has no matching one, and edits survive a restart
+tap SAVE
+wait 60
+expect page 10
+shot smk-save.png
+pad 4 down
+wait 60
+pad 4 up
+tap SAVE
+wait 100
+expect page 0
+expect slot 68
+expect dirty 0
+expect library 1
+spin K3 -3
+wait 60
+expect dirty 1
+tap SAVE
+wait 100
+expect dirty 0
+wait 2200
+reboot
+wait 800
+expect slot 68
+expect volume 91
+shot smk-restart.png
