@@ -15,8 +15,9 @@ using namespace juno;
 
 void patchTest() {
   Patch a, b;
-  const Patch::State golden{'A','J',1,43,0,0,0,3,1,0,1,2,1,1,1,16,10,0,58,43,
-    80,34,24,72,69,12,102,32,47,38,24,113,41,81,52,58,79,57,88,2,32,32,32,32,0,0,32};
+  const Patch::State golden{'A','J',1,48,0,0,0,3,1,0,1,2,1,1,1,16,10,0,58,43,
+    80,34,24,72,69,12,102,32,47,38,24,113,41,81,52,58,79,57,88,2,32,32,32,32,0,0,32,
+    100,12,127,12,63};
   CHECK(a.save() == golden);
   for (size_t i = 0; i < parameters.size(); ++i) {
     const auto p = parameters[i];
@@ -25,7 +26,7 @@ void patchTest() {
     CHECK(a.set(i, p.maximum) && !a.set(i, p.maximum+1));
     CHECK(a.get(i) == p.maximum);
   }
-  CHECK(!a.set(43, 0));
+  CHECK(!a.set(parameters.size(), 0));
   CHECK(a.effectiveCutoff() == 127);
   CHECK(a.set(cutoff, 120) && a.effectiveCutoff() == 127);
   CHECK(a.set(brilliance, 0) && a.effectiveCutoff() == 120);
@@ -40,14 +41,20 @@ void patchTest() {
   CHECK(!b.restore(nullptr, bytes.size()));
   CHECK(!b.restore(bytes.data(), bytes.size()+1));
   CHECK(!b.restore(bytes.data(), bytes.size()-1));
+  bytes[3] = untunedParameterCount; // Before tuning, each new field takes its neutral default.
+  CHECK(b.restore(bytes.data(), bytes.size()-5) && b.get(modulationSensitivity) == 127);
+  CHECK(tuningHz(b.get(masterTune)) == 440 && b.keyOffset() == 0 && b.get(patchVolume) == 127 && b.get(detune) == 0);
   bytes[3] = glideOnlyParameterCount;
-  CHECK(b.restore(bytes.data(), bytes.size()-2) && b.get(glide) == 127 && b.get(portamento) == 1);
+  CHECK(b.restore(bytes.data(), bytes.size()-7) && b.get(glide) == 127 && b.get(portamento) == 1);
   bytes[3] = legacyParameterCount;
-  CHECK(b.restore(bytes.data(), bytes.size()-3) && b.get(glide) == 0 && b.get(portamento) == 0);
+  CHECK(b.restore(bytes.data(), bytes.size()-8) && b.get(glide) == 0 && b.get(portamento) == 0);
   CHECK(b.get(modulationSensitivity) == 32);
   CHECK(b.set(cutoff, 12));
   b.retainPerformanceFrom(a);
   CHECK(b.get(glide) == 127 && b.get(modulationSensitivity) == 127 && b.get(cutoff) == 12);
+  // Tuning and transpose stay with the player. Volume, key shift and detune come with the sound.
+  CHECK(b.get(masterTune) == 240 && b.get(transpose) == 12);
+  CHECK(b.get(patchVolume) == 127 && b.get(keyShift) == 0 && b.get(detune) == 0);
 }
 
 void presetSessionTest() {
@@ -71,8 +78,9 @@ void presetSessionTest() {
   CHECK(restored.name == state.name && restored.patch == state.patch);
   auto previous = encoded;
   const auto patchSize = Patch::State{}.size();
-  previous.erase(previous.begin() + 7 + 2 * patchSize - 3, previous.begin() + 7 + 2 * patchSize);
-  previous.erase(previous.begin() + 7 + patchSize - 3, previous.begin() + 7 + patchSize);
+  constexpr size_t added = parameters.size() - legacyParameterCount;
+  previous.erase(previous.begin() + 7 + 2 * patchSize - added, previous.begin() + 7 + 2 * patchSize);
+  previous.erase(previous.begin() + 7 + patchSize - added, previous.begin() + 7 + patchSize);
   previous[7 + 3] = legacyParameterCount;
   previous[7 + 4 + legacyParameterCount + 3] = legacyParameterCount;
   CHECK(restored.restore(previous.data(), previous.size()));
@@ -856,7 +864,7 @@ void standaloneMidiTest() {
   CHECK(events.size() == 10 && events.back().status == 0xb2 && events.back().first == 121);
 
   router.connect(other);
-  for (uint8_t controller : {1, 5, 65}) {
+  for (uint8_t controller : {1, 5, 7, 11, 65}) {
     router.receive(other, {0xb0, controller, 127}, send);
     CHECK(events.back().status == 0xb0 && events.back().first == controller);
   }
@@ -869,6 +877,94 @@ void standaloneMidiTest() {
   router.receive(other, {0x90, 60, 127}, send);
   advance(voice, 1000);
   CHECK(voice.tick() != 0);
+  // The last controller to set the volume gives it back when it goes.
+  router.connect(controller);
+  router.receive(controller, {0xb0, 7, 20}, send);
+  router.disconnect(controller, send);
+  CHECK(events.back().first == 7 && events.back().second == 20);
+  router.disconnect(other, send);
+  CHECK(std::any_of(events.end() - 2, events.end(), [](auto e) { return e.first == 7 && e.second == 127; }));
+}
+
+// Pitch in cents from A4 = 440 Hz, by counting whole cycles of a dry saw.
+double measuredCents(Voice voice, int rate) {
+  advance(voice, rate / 20);
+  double first = 0, last = 0;
+  int cycles = -1;
+  const auto samples = capture(voice, rate);
+  for (size_t i = 1; i < samples.size(); ++i) {
+    if (samples[i - 1] < 0 || samples[i] >= 0) continue;
+    last = i - 1 + samples[i - 1] / (samples[i - 1] - samples[i]);
+    if (++cycles == 0) first = last;
+  }
+  return 1200 * std::log2(cycles * rate / (last - first) / 440);
+}
+
+void tuningTest() {
+  constexpr int rate = 48000;
+  const auto near = [](double actual, double expected) { return std::abs(actual - expected) < .3; };
+  Voice voice;
+  isolate(voice, rate, sawWave, 1, 60);
+  CHECK(voice.midi(0, 0x90, 69, 127));
+  CHECK(near(measuredCents(voice, rate), 0));
+  const std::pair<ParameterId, std::pair<int, double>> changes[]{
+    {masterTune, {120, 1200 * std::log2(442 / 440.)}}, {masterTune, {0, 1200 * std::log2(430 / 440.)}},
+    {transpose, {-5, -500}}, {keyShift, {7, 700}}, {detune, {63, 25}}, {detune, {-63, -25}}};
+  for (const auto& [id, change] : changes) {
+    auto held = voice; // A held note follows at once.
+    held.setParameter(id, change.first);
+    CHECK(near(measuredCents(held, rate), change.second));
+    Voice fresh;
+    isolate(fresh, rate, sawWave, 1, 60);
+    fresh.setParameter(id, change.first);
+    CHECK(fresh.midi(0, 0x90, 69, 127));
+    CHECK(near(measuredCents(fresh, rate), change.second));
+  }
+  // Transposing equals playing another key, key tracking included.
+  Voice moved, played;
+  isolate(moved, rate, sawWave, 1, 60);
+  moved.setParameter(vcfKeyFollow, 127);
+  moved.setParameter(envelopeKeyFollow, 127);
+  moved.setParameter(vcaEnvelopeMode, 2);
+  played = moved;
+  moved.setParameter(transpose, 12);
+  CHECK(moved.midi(0, 0x90, 50, 127) && played.midi(0, 0x90, 62, 127));
+  CHECK(capture(moved, rate / 2) == capture(played, rate / 2));
+}
+
+void volumeTest() {
+  constexpr int rate = 48000;
+  Voice voice;
+  isolate(voice, rate, sawWave, 1);
+  CHECK(voice.midi(0, 0x90, 69, 127));
+  advance(voice, rate / 10);
+  const auto db = [](Voice& v) {
+    advance(v, rate / 10);
+    return 10 * std::log10(totalPower(capture(v, rate / 10)) + 1e-30);
+  };
+  const auto near = [](double actual, double expected) { return std::abs(actual - expected) < .05; };
+  const double full = db(voice), half = 40 * std::log10(64 / 127.);
+  const auto send = [&](int controller, int value, int channel = 0) {
+    CHECK(voice.midi(0, 0xb0 | channel, controller, value));
+  };
+  send(7, 64);
+  CHECK(near(db(voice), full + half));
+  send(11, 64);
+  CHECK(near(db(voice), full + 2 * half));
+  send(7, 0, 1); // Another channel's volume leaves this one alone.
+  CHECK(near(db(voice), full + 2 * half));
+  send(121, 0); // Expression goes back up. Volume stays.
+  CHECK(near(db(voice), full + half));
+  send(7, 0);
+  CHECK(db(voice) < -150);
+  send(7, 64);
+  advance(voice, 1);
+  voice.reset(rate); // A restart keeps the volume.
+  CHECK(voice.midi(0, 0x90, 69, 127));
+  CHECK(near(db(voice), full + half));
+  send(7, 127);
+  voice.setParameter(patchVolume, 64);
+  CHECK(near(db(voice), full + half));
 }
 
 // Lists the played keys without advancing the caller's voice. Fundamentals share one level on
@@ -1242,6 +1338,52 @@ void toneSysExTest() {
   bank[5] = 0x20;
   bank[100] = 16;
   CHECK(decode(bank.data(), bank.size(), tones) == ReadResult::Invalid && tones.size() == 4);
+  bank[100] = 0;
+
+  // An MKS-50 file: four tones, four patches in bulk, one single patch and 16 chords.
+  const auto message = [&](uint8_t level, const std::vector<uint8_t>& values) {
+    std::vector<uint8_t> out{0xf0,0x41,0x37,2,0x23,level,1,0,0};
+    for (uint8_t byte : values) { out.push_back(byte & 15); out.push_back(byte >> 4); }
+    out.push_back(0xf7);
+    return out;
+  };
+  std::vector<uint8_t> file = bank, patches, chords(96, 127);
+  const auto addPatch = [&](std::array<uint8_t, 11> values) {
+    std::vector<uint8_t> record(values.begin(), values.end());
+    record.insert(record.end(), {7, 34, 45, 45, 62, 62, 62, 62, 62, 62});
+    record.resize(31, 0);
+    record.push_back(0x10);
+    patches.insert(patches.end(), record.begin(), record.end());
+  };
+  // Tone, key range, glide, modulation, key shift, volume, detune, bender/chord, function, assign.
+  addPatch({2, 12, 109, 40, 90, 5, 100, 63, 0x23, 0, 0x50}); // Chord 3 with portamento.
+  addPatch({1, 12, 109, 0, 32, 116, 127, 65, 0x20, 0, 0x00}); // Key shift -12, detune -63.
+  addPatch({64, 12, 109, 0, 32, 0, 127, 0, 0x20, 0, 0x00}); // A tone that isn't in the file.
+  addPatch({0, 12, 109, 0, 32, 50, 127, 0, 0x20, 0, 0x00}); // No such key shift.
+  const std::array<uint8_t, 6> notes{67, 60, 64, 127, 127, 127};
+  std::copy(notes.begin(), notes.end(), chords.begin() + 18);
+  for (const auto& part : {message(0x30, patches), message(0x40, chords)}) file.insert(file.end(), part.begin(), part.end());
+  const std::vector<uint8_t> single{0xf0,0x41,0x35,0,0x23,0x30,1, 3,12,109,10,127,64,127,80,127,0,2,0,0,
+                                    12,40,45,62,62,62,62,62,62,62,0xf7};
+  file.insert(file.end(), single.begin(), single.end());
+  File read;
+  CHECK(decode(file.data(), file.size(), read) == ReadResult::Ok);
+  CHECK(read.tones.size() == 4 && read.patches.size() == 4 && chordNames(read.chords[3], true) == "C4 E4 G4");
+  const auto combined = combinePatches(read);
+  CHECK(combined.size() == 3 && combined[0].performance && combined[0].name == "Hitt");
+  const auto& first = combined[0].patch;
+  CHECK(first.get(cutoff) == 45 && first.get(glide) == 40 && first.get(portamento) == 1);
+  CHECK(first.get(modulationSensitivity) == 90 && first.get(keyShift) == 5 && first.get(patchVolume) == 100);
+  CHECK(first.get(detune) == 63 && combined[0].chord.state() == ChordMemory::On && combined[0].chord.count == 3);
+  CHECK(combined[1].patch.get(keyShift) == -12 && combined[1].patch.get(detune) == -63);
+  CHECK(combined[1].patch.get(portamento) == 0 && combined[1].chord.count == 0);
+  CHECK(combined[2].patch.get(keyShift) == -1 && combined[2].patch.get(detune) == -1);
+  CHECK(combined[2].patch.get(portamento) == 1 && combined[2].patch.get(patchVolume) == 80);
+  // The tone-only reader sees the same file as before.
+  CHECK(decode(file.data(), file.size(), tones) == ReadResult::Ok && tones.size() == 4 && !tones[0].performance);
+  const auto alone = message(0x40, chords);
+  CHECK(decode(alone.data(), alone.size(), read) == ReadResult::Ok && read.tones.empty());
+  CHECK(decode(alone.data(), alone.size(), tones) == ReadResult::NoTones);
 }
 
 int main(int argc, char** argv) {
@@ -1249,6 +1391,8 @@ int main(int argc, char** argv) {
   const std::string_view test(argv[1]);
   if (test == "tone-sysex") toneSysExTest();
   else if (test == "play-monitor") playMonitorTest();
+  else if (test == "tuning") tuningTest();
+  else if (test == "volume") volumeTest();
   else if (test == "patch") patchTest();
   else if (test == "preset-session") presetSessionTest();
   else if (test == "midi") midiTest();

@@ -6,7 +6,13 @@ namespace juno {
 namespace { constexpr double hpfMix[]{-1, 0, 1, 1}; }
 void Voice::panic() noexcept {
   notes = {};
-  channels = {};
+  // Volume and expression outlast a panic, so it can't jump to full level.
+  for (auto& channel : channels) {
+    const Channel old = channel;
+    channel = {};
+    channel.volume = old.volume;
+    channel.expression = old.expression;
+  }
   chordRoots.fill(-1);
   restartCapture();
   age = 0;
@@ -42,7 +48,7 @@ bool Voice::midi(int frame, int status, int key, int velocity) noexcept {
       velocity < 0 || velocity > 127) return false;
   const int type = status & 0xf0;
   if (type != 0x80 && type != 0x90 && type != 0xe0 && type != 0xa0 && type != 0xd0 &&
-      type != 0xc0 && !(type == 0xb0 && (key == 1 || key == 5 || key == 64 || key == 65 ||
+      type != 0xc0 && !(type == 0xb0 && (key == 1 || key == 5 || key == 7 || key == 11 || key == 64 || key == 65 ||
                                         key == 120 || key == 121 || key == 123))) return false;
   // Recover safely if a flood would otherwise drop a note-off.
   if (count == queue.size()) {
@@ -77,7 +83,10 @@ void Voice::setParameter(ParameterId id, int value) noexcept {
 void Voice::setPatch(const Patch& values) noexcept {
   if (patch == values) return;
   const bool pitchChanged = patch.get(dcoRange) != values.get(dcoRange) ||
-                            patch.get(bendRange) != values.get(bendRange);
+                            patch.get(bendRange) != values.get(bendRange) ||
+                            patch.get(masterTune) != values.get(masterTune) ||
+                            patch.get(detune) != values.get(detune);
+  const bool keyChanged = patch.keyOffset() != values.keyOffset();
   const bool followChanged = patch.get(envelopeKeyFollow) != values.get(envelopeKeyFollow);
   const bool filterFollowChanged = patch.get(vcfKeyFollow) != values.get(vcfKeyFollow);
   const bool panelSwitchChanged = patch.get(portamento) != values.get(portamento);
@@ -88,12 +97,11 @@ void Voice::setPatch(const Patch& values) noexcept {
     for (auto& channel : channels) channel.glideTime = -1;
   patch = values;
   updateSettings();
-  if (pitchChanged || followChanged || filterFollowChanged || panelGlideDisabled) {
+  if (pitchChanged || keyChanged || followChanged || filterFollowChanged || panelGlideDisabled) {
     for (auto& note : notes) {
       if (!note.age) continue;
-      if (pitchChanged) updatePitch(note);
-      if (followChanged) note.keyRate = envelopeKeyRate(note.key, patch.get(envelopeKeyFollow));
-      if (filterFollowChanged) note.filterKeyScale = std::exp2(filterKeyRange * (note.key - 60));
+      if (pitchChanged || keyChanged) updatePitch(note);
+      if (keyChanged || followChanged || filterFollowChanged) updateKeyFollow(note);
       if (panelGlideDisabled) {
         note.glideFrames = 0;
         note.glideOffset = 0;
@@ -135,14 +143,23 @@ void Voice::updateSettings() noexcept {
   // Measured from TAL-Pha 1.4.3. Level 0 stays 26 dB below full level.
   const double level = patch.get(vcaLevel) / 127.0;
   ampLevel = .05 + .95 * level * level;
+  patchLevel = volumeGain(patch.get(patchVolume));
   ampPressureRange = .5 * patch.get(vcaAftertouch) / 127.0;
+}
+
+void Voice::updateKeyFollow(Note& note) noexcept {
+  const int key = note.key + patch.keyOffset();
+  note.keyRate = envelopeKeyRate(key, patch.get(envelopeKeyFollow));
+  note.filterKeyScale = std::exp2(filterKeyRange * (key - 60));
 }
 
 void Voice::updatePitch(Note& note) noexcept {
   const int bend = channels[note.channel].bend - 8192;
   const double semitones = patch.get(bendRange) * bend / (bend < 0 ? 8192.0 : 8191.0);
-  const double key = note.key + 12 * (1 - patch.get(dcoRange)) + semitones;
-  note.step = 440 * std::exp2((key - 69) / 12) / rate;
+  // The MKS-50 manual puts full detune at about 25 cents.
+  const double key = note.key + patch.keyOffset() + 12 * (1 - patch.get(dcoRange)) + semitones +
+                     .25 * patch.get(detune) / 63;
+  note.step = tuningHz(patch.get(masterTune)) * std::exp2((key - 69) / 12) / rate;
 }
 
 void Voice::setChord(const ChordMemory& next) noexcept {
@@ -269,10 +286,9 @@ void Voice::noteOn(int channel, int key, int velocity, int trigger, const Expans
   slot->held = true;
   slot->age = ++age;
   slot->velocity = velocity / 127.0;
-  slot->keyRate = envelopeKeyRate(key, patch.get(envelopeKeyFollow));
   slot->envelope.trigger(envelopeStart);
   slot->filterCutoff = baseCutoff;
-  slot->filterKeyScale = std::exp2(filterKeyRange * (key - 60));
+  updateKeyFollow(*slot);
   updatePitch(*slot);
 }
 
@@ -300,12 +316,19 @@ void Voice::apply(Event e) noexcept {
   if (type == 0xb0 && e.key == 64) state.sustain = e.velocity >= 64;
 
   if (type == 0xb0 && e.key == 1) { state.modWheel = e.velocity; return; }
+  if (type == 0xb0 && e.key == 7) { state.volume = e.velocity; return; }
+  if (type == 0xb0 && e.key == 11) { state.expression = e.velocity; return; }
   if (type == 0xb0 && e.key == 5) { state.glideTime = e.velocity; return; }
   if (type == 0xb0 && e.key == 65) {
     state.portamento = e.velocity >= 64;
     if (state.portamento) return;
   }
-  if (type == 0xb0 && e.key == 121) state = {};
+  if (type == 0xb0 && e.key == 121) {
+    // The MIDI recommendation leaves volume alone.
+    const int volume = state.volume;
+    state = {};
+    state.volume = volume;
+  }
   if (type == 0xb0 && (e.key == 120 || e.key == 123)) restartCapture();
   if (type == 0xb0 && e.key == 120) chordRoots[channel] = -1;
 
@@ -497,7 +520,7 @@ StereoSample Voice::tickStereo() noexcept {
     const double velocity = ampMode & 2 ? .1 + .9 * note.velocity : 1;
     const double pressure = std::max(note.pressure, channels[note.channel].pressure) / 127.0;
     const double vca = std::min(1.0, ampLevel + ampPressureRange * pressure);
-    note.gain += smoothing * (amplitude * velocity * vca - note.gain);
+    note.gain += smoothing * (amplitude * velocity * vca * patchLevel * channels[note.channel].level() - note.gain);
     if (!sounding && (gateMode || note.envelope.finished()) &&
         note.gain < 1e-9 && std::abs(note.tail) < 1e-9) {
       const int key = note.key, channel = note.channel;

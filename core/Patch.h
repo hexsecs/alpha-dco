@@ -13,7 +13,8 @@ struct Parameter {
 
 inline constexpr size_t legacyParameterCount = 40;
 inline constexpr size_t glideOnlyParameterCount = 41;
-inline constexpr std::array<Parameter, 43> parameters{{
+inline constexpr size_t untunedParameterCount = 43;
+inline constexpr std::array<Parameter, 48> parameters{{
   {"DCO Envelope Mode", 0, 3}, {"VCF Envelope Mode", 0, 3},
   {"VCA Envelope Mode", 0, 3}, {"Pulse Wave", 3, 3},
   {"Saw Wave", 1, 5}, {"Sub Wave", 0, 5}, {"DCO Range", 1, 3},
@@ -32,7 +33,9 @@ inline constexpr std::array<Parameter, 43> parameters{{
   {"Chorus Rate", 88, 127}, {"Bend Range", 2, 12},
   {"Brilliance", 0, 32, -32}, {"Envelope Time", 0, 32, -32},
   {"Modulation Rate", 0, 32, -32}, {"Modulation Depth", 0, 32, -32}, {"Glide Time", 0, 127},
-  {"Portamento", 0, 1}, {"Modulation Sensitivity", 32, 127}
+  {"Portamento", 0, 1}, {"Modulation Sensitivity", 32, 127},
+  {"Master Tune", 100, 240}, {"Transpose", 0, 12, -12}, {"Patch Volume", 127, 127},
+  {"Key Shift", 0, 12, -12}, {"Detune", 0, 63, -63}
 }};
 enum ParameterId {
   dcoEnvelopeMode = 0, vcfEnvelopeMode, vcaEnvelopeMode,
@@ -41,12 +44,17 @@ enum ParameterId {
   vcfLfoDepth, vcfEnvelopeDepth, vcfKeyFollow, vcfAftertouch, vcaLevel, vcaAftertouch,
   lfoRate, lfoDelay, t1, l1, t2, l2, t3, l3, t4, envelopeKeyFollow, chorusRate,
   bendRange, brilliance, envelopeTime, modulationRate, modulationDepth, glide,
-  portamento, modulationSensitivity
+  portamento, modulationSensitivity, masterTune, transpose, patchVolume, keyShift, detune
 };
+
+// Glide through Transpose belong to the player and stay put when the sound changes.
+constexpr bool isPerformanceParameter(size_t id) noexcept { return id >= glide && id <= transpose; }
+// Master Tune counts tenths of a hertz above 430 Hz.
+constexpr double tuningHz(int masterTuneValue) noexcept { return 430 + masterTuneValue / 10.0; }
 
 constexpr bool supportedParameterCount(size_t count) noexcept {
   return count == legacyParameterCount || count == glideOnlyParameterCount ||
-         count == parameters.size();
+         count == untunedParameterCount || count == parameters.size();
 }
 
 class Patch {
@@ -65,10 +73,19 @@ public:
   }
   int effectiveCutoff() const noexcept { return effective(cutoff, brilliance); }
   int effectiveLfoRate() const noexcept { return effective(lfoRate, modulationRate); }
+  int keyOffset() const noexcept { return get(transpose) + get(keyShift); }
   int effectiveLfoDepth(ParameterId depth) const noexcept { return effective(depth, modulationDepth); }
 
   void retainPerformanceFrom(const Patch& current) noexcept {
-    for (size_t id = glide; id < values.size(); ++id) values[id] = current.values[id];
+    for (size_t id = 0; id < values.size(); ++id)
+      if (isPerformanceParameter(id)) values[id] = current.values[id];
+  }
+
+  // Whether both make the same sound, whatever the player's own settings.
+  bool sameSound(const Patch& other) const noexcept {
+    Patch copy = other;
+    copy.retainPerformanceFrom(*this);
+    return copy == *this;
   }
 
   bool operator==(const Patch& other) const noexcept { return values == other.values; }

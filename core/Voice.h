@@ -49,9 +49,12 @@ private:
     Envelope envelope;
     VoiceFilter filter;
   };
+  static constexpr double volumeGain(int value) noexcept { return value * value / 16129.0; }
   struct Channel {
     bool sustain = false;
     int bend = 8192, pressure = 0, modWheel = 0, glideTime = -1, portamento = -1;
+    int volume = 127, expression = 127;
+    double level() const noexcept { return volumeGain(volume) * volumeGain(expression); }
   };
 
   std::array<Event, 256> queue{};
@@ -77,7 +80,7 @@ private:
   FilterResonance resonanceState{}, resonanceTarget{};
   double pitchPressureRange = 0, filterLfoRange = 0, filterEnvRange = 0;
   double filterKeyRange = 0, filterPressureRange = 0, ampPressureRange = 0;
-  double baseCutoff = 0, ampLevel = 0;
+  double baseCutoff = 0, ampLevel = 0, patchLevel = 1;
   void apply(Event event) noexcept;
   struct Expansion { KeySet pitches; double glideFrom; bool mono; };
   void noteOn(int channel, int key, int velocity, int trigger, const Expansion* expansion) noexcept;
@@ -86,6 +89,7 @@ private:
   void captureKey(int channel, int key, bool down) noexcept;
   void restartCapture() noexcept;
   void updatePitch(Note& note) noexcept;
+  void updateKeyFollow(Note& note) noexcept;
   void updateSettings() noexcept;
   void panic() noexcept;
   double oscillator(Note& note, double width, double pitchStep) noexcept;
