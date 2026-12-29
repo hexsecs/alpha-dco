@@ -93,7 +93,7 @@ To back up or clear a bank slot, use the SDK's [companion CLI](https://github.co
 
 ## SMK-37 Elite
 
-**Not yet run on a keyboard.** The same synth also builds for the M-VAVE SMK-37 Elite, with a control layout of its own. It has only been tested in the host simulator, and the SDK's SMK-37 support is itself unconfirmed on an Elite. **The first start clears the user data the stock firmware keeps on the keyboard**, such as projects, voices and samples, so back it up with M-VAVE's tools before installing. RemoteFM1 and browser builds are for the FM-1 only.
+**Experimental hardware beta.** The same synth also builds for the M-VAVE SMK-37 Elite, with a control layout of its own. It has run on one Elite (below). **The first start clears the data the previous firmware stored on the keyboard**, such as projects, presets and samples. RemoteFM1 and browser builds are for the FM-1 only.
 
 This build needs the newer fm1-base commit below, in a checkout separate from the FM-1's. Settings are in [smk37.toml](smk37.toml).
 
@@ -111,6 +111,23 @@ fm1/build.sh --smk37
 ```
 
 The host command runs [a test of every control](smk37-test.txt) and writes screenshots to `build-fm1/`. The device command writes `build-fm1/alpha-dco-smk37-elite.fwsc`. It never flashes the instrument.
+
+### Install and hardware checks
+
+1. Connect the keyboard directly to the computer. Use [M-Flasher](https://github.com/jvitkauskas/m-flasher) to back up the whole flash. Keep the backup, because it includes your unit's factory calibration.
+2. Install `alpha-dco-smk37-elite.fwsc` with M-Flasher and keep the unit's own bootloader. The plan should only write `0x04000`–`0x9CFFF`.
+3. Restart with the volume low. To go back, restore the backup in M-Flasher.
+
+Checked on 2026-12-29 on one SMK-37 Elite (flash chip `856014`), installed over Baud Girl's SMK-37+VA 103 with M-Flasher 0.13.0 on macOS:
+
+| Check | Result |
+| --- | --- |
+| Starts and reports `SMK-37 Elite_600` | Passed |
+| Note and chord over USB MIDI, recorded over USB audio | Sound and release |
+| Screen, 37 keys with velocity | Passed, by the owner |
+| Knobs, faders, pads, wheels | Passed, by the owner |
+| Saved sound survives switching off | Passed, by the owner |
+| Restoring the backup, stock firmware as the starting point, tuning, audio under load, imported banks | Not checked |
 
 ### Controls
 
