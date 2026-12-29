@@ -250,7 +250,12 @@ static void keyboard(const volatile Controls *c, unsigned n) {
             if (!wanted[k])
                 order[k] = 0;
             else {
+#if PLAT_SMK37
+                // A key struck again under the pedal is the newest note, though it never left.
+                if (!order[k] || struck[k])
+#else
                 if (!order[k])
+#endif
                     order[k] = ++serial;
                 if (mono < 0 || order[k] > order[mono])
                     mono = k;
