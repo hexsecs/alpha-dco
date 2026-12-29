@@ -39,7 +39,7 @@ Import tone SysEx from the Alpha Juno-1, Alpha Juno-2, MKS-50 and compatible HS-
 
 ## On Maschine+
 
-Eight encoders, seven pages and a live spectrum behind the filter curve. These screens were captured from the hardware.
+Eight encoders, seven pages and a live spectrum behind the filter curve. These screens were captured from the hardware. The plug-in has all 64 factory sounds and can [read SysEx files from the SD card](maschine/README.md#import-sysex-sounds).
 
 ![Maschine+ filter page with a live spectrum and cutoff at 2.10 kHz](docs/design/maschine-vcf.png)
 
