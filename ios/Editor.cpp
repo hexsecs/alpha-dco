@@ -1483,7 +1483,8 @@ public:
     for (auto* item : oscSections) item->Hide(true);
     pickerDone->Hide(true);
     pickerHint->Hide(true);
-    for (auto* item : controls) item->Hide(true);
+    // Settings such as Master Tune have no control here.
+    for (auto* item : controls) if (item) item->Hide(true);
     for (auto* item : std::initializer_list<IControl*>{
            brand, programCode, presetName, heading, reset, portraitReset, zeroHint,
            envelope, filter, chorus, octaveTitle, octaveDown, octaveUp, octaveValue, holdButton,
