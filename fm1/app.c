@@ -81,7 +81,7 @@ static struct {
     Program slot[USERS];
     uint8_t current; // 0-15 factory or 16-31 user, unchanged since 0.1.5
 #if PLAT_SMK37
-    uint8_t volume;
+    uint8_t reserved, volume; // the reserved byte is for a setting shared with the FM-1
 #endif
 } bank;
 static Program edit;
