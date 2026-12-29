@@ -580,7 +580,7 @@ static void readButtons(uint32_t held) {
 #define PAD_SOUND 0x00030Cu
 #define PAD_SOUND_ON 0x001870u
 #define PAD_STEP 0x180600u
-#define PAD_REST 0x040302u
+#define PAD_REST 0x060403u
 #define PAD_PLAYING 0x505050u
 #define PAD_ASK 0x600000u
 static uint32_t padLight(int pad) {

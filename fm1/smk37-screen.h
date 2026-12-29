@@ -158,6 +158,7 @@ static void drawPanel(void) {
     }
     cv_blit(0, 148);
 }
+#ifdef PLAT_HOST
 static int expectPanel(const char *what, int *got) {
     if (!strcmp(what, "pads_mode"))
         *got = padMode;
@@ -191,3 +192,4 @@ static int expectPanel(const char *what, int *got) {
         return 0;
     return 1;
 }
+#endif
