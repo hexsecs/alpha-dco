@@ -138,3 +138,27 @@ midi 90 45 64
 wait 60
 expect pitch 6908
 midi 80 45 00
+
+# In mono, a key struck again under the pedal is the newest note.
+tap GLO
+wait 90
+expect page 12
+spin K1 1
+wait 90
+expect mono 1
+midi B0 40 7F
+midi 90 3C 64
+wait 60
+midi 80 3C 00
+midi 90 43 64
+wait 60
+expect pitch 6708
+midi 80 43 00
+midi 90 3C 64
+wait 60
+expect pitch 6008
+expect active 1
+midi 80 3C 00
+midi B0 40 00
+wait 200
+expect active 0

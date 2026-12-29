@@ -107,7 +107,72 @@ To back up or clear a bank slot, use the SDK's [companion CLI](https://github.co
 
 Program Change numbers here start at 1. Some equipment counts from 0. A program with no sound behind it is ignored. Like the PRESETS knob, Program Change replaces the current sound without asking about unsaved edits.
 
-Tune on the SYSTEM page (press GLO three times) sets A4 from 430 to 454 Hz in steps of 0.2 Hz. It applies to every sound and is stored shortly after the knob rests.
+Tune on the SYSTEM page (press GLO three times, or GLOBE and knob 5 on the SMK-37 Elite) sets A4 from 430 to 454 Hz in steps of 0.2 Hz. It applies to every sound and is stored once the knob rests and no notes are playing.
+
+## SMK-37 Elite
+
+**Experimental hardware beta.** The same synth also builds for the M-VAVE SMK-37 Elite, with a control layout of its own. It has run on one Elite (below). **The first start clears the data the previous firmware stored on the keyboard**, such as projects, presets and samples. RemoteFM1 and browser builds are for the FM-1 only.
+
+This build needs the newer fm1-base commit below, in a checkout separate from the FM-1's. Settings are in [smk37.toml](smk37.toml).
+
+```sh
+export FM1_BASE="$PWD/build-fm1/sdk-smk37"
+git clone --branch smk37-inhouse https://github.com/charlesvestal/fm1-base.git "$FM1_BASE"
+(
+  cd "$FM1_BASE"
+  git checkout d5d27c66a29020ba902832b9a3f64f1d0cccf3d5
+  git submodule update --init --recursive
+  tools/setup_toolchain.sh --only python,jieli,ac79-sdk,fm1-reader
+)
+fm1/build.sh --smk37 --host
+fm1/build.sh --smk37
+```
+
+The host command runs [a test of every control](smk37-test.txt) and writes screenshots to `build-fm1/`. The device command writes `build-fm1/alpha-dco-smk37-elite.fwsc`. It never flashes the instrument.
+
+### Install and hardware checks
+
+1. Connect the keyboard directly to the computer. Use [M-Flasher](https://github.com/jvitkauskas/m-flasher) to back up the whole flash. Keep the backup, because it includes your unit's factory calibration.
+2. Install `alpha-dco-smk37-elite.fwsc` with M-Flasher and keep the unit's own bootloader. The plan should only write `0x04000`–`0x9CFFF`.
+3. Restart with the volume low. To go back, restore the backup in M-Flasher.
+
+Checked on 2026-12-29 on one SMK-37 Elite (flash chip `856014`), installed over Baud Girl's SMK-37+VA 103 with M-Flasher 0.13.0 on macOS:
+
+| Check | Result |
+| --- | --- |
+| Starts and reports `SMK-37 Elite_600` | Passed |
+| Note and chord over USB MIDI, recorded over USB audio | Sound and release |
+| Screen, 37 keys with velocity | Passed, by the owner |
+| Knobs, faders, pads, wheels | Passed, by the owner |
+| Saved sound survives switching off | Passed, by the owner |
+| Restoring the backup, stock firmware as the starting point, tuning, audio under load, imported banks | Not checked |
+
+### Controls
+
+The eight knobs edit the page on screen. PLAY has volume, sound, macro, glide and the four Tone Modify controls. The top row of pads picks a page: PLAY, OSC, PITCH, FILTER, ENV, LFO, AMP and ARP/SEQ. The bottom row loads the eight sounds of the current bank. With unsaved edits, press the pad twice to load.
+
+FADER BANK switches the faders between tone (cutoff, resonance, filter envelope, filter LFO), envelope times (T1–T4) and levels (L1–L3, amp level). A fader takes hold when it reaches the current value. All 37 keys play from C3 to C6. The mod wheel adds vibrato, and the pedal holds notes.
+
+| Button | Tap | Hold, or combine |
+| --- | --- | --- |
+| KNOB BANK | Switch between PLAY and the last page | Return the pads to pages and sounds |
+| FADER BANK | Next fader bank | |
+| < / > | Previous or next bank of eight sounds. On the macro page, the other two targets | |
+| OCTAVE − / + | Octave | Both together reset it |
+| ARP | Arpeggiator on or off | ARP/SEQ page |
+| NOTE REPEAT | Arpeggiator latch | Clear the latched notes |
+| SCALE | Clear transpose | With a key: transpose, where C4 is none |
+| CHORD | Chord Memory on or off. Pads choose the chord | With keys: learn that chord |
+| GLOBE | System page | All notes off |
+| BT | Save | Choose the user slot on the pads, then BT |
+| PATCH | Play page and pads, then all banks | With a knob: use the PLAY page's knob |
+| PARA | Macro page | With a knob: add its parameter to the macro |
+| FX | Amp and chorus page | Chorus on or off |
+| SEQ | Steps on the pads | Clear all steps, after a second press |
+| SEQ PLAY | Start or stop the sequence | All notes off |
+| SEQ REC | Record steps | |
+
+In the view of all banks, the top pads pick a bank and `<` / `>` change between factory, user and imported sounds. While the pads show steps, hold one and press a key to set its note, or keep holding it to make a rest. Holds take 450 ms, and a rest takes 800 ms.
 
 ## Implementation limits
 

@@ -1,0 +1,20 @@
+name = "Alpha-DCO"
+# fm1-base replaces FM-1 with the model. "SMK-37 Elite_" and six version digits leave room for one digit.
+id_prefix = "FM-1_6"
+board = "smk37"
+model = "elite"
+app_smk_8enc = true
+usb_manufacturer = "hexsecs"
+usb_product = "Alpha DCO"
+o2 = ["engine.c"]
+font_full = ["M"]
+repo = "https://github.com/hexsecs/alpha-dco"
+licence = "GPL-3.0-only"
+author = "hexsecs"
+description = "Six-voice subtractive synthesizer with programmable performance macro."
+tags = ["synth"]
+stack_check = true
+tagline = "Six voices and a four-target performance macro for SMK-37 Elite"
+ir_pass = "stack_ir.py"
+screenshot = "fm1/card.png"
+companion = true

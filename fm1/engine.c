@@ -32,6 +32,16 @@ static uint8_t midiVolume = 127, expression = 127;
 // MIDI glide settings, or -1 to follow the panel. Turning the panel control takes over again.
 static int midiGlide = -1, midiPortamento = -1, panelGlide, panelPortamento, glides;
 static float tuning = 440.f / 44100;
+#if PLAT_SMK37
+// The wheels on the panel join the ones coming in over MIDI.
+static int panelWheel, panelBend;
+static uint8_t unlatch;
+#define MOD_WHEEL (wheel > panelWheel ? wheel : panelWheel)
+#define PITCH_BEND bound(bend + panelBend, -8192, 8191)
+#else
+#define MOD_WHEEL wheel
+#define PITCH_BEND bend
+#endif
 void app_panic(void) {
     for (int i = 0; i < 128; i++)
         order[i] = 0;
@@ -130,7 +140,7 @@ static void readStrikes(const volatile Controls *c) {
         strikes[j] = c->strike[j];
     }
 }
-// The arpeggiator keeps the last notes held while the pedal is down.
+// The arpeggiator keeps the last notes held while latched or while the pedal is down.
 static void latchKeys(int on) {
     int count = 0;
     for (int k = 0; k < 128; k++)
@@ -192,9 +202,18 @@ static void keyboard(const volatile Controls *c, unsigned n) {
         wanted[k] = local ? c->velocity[j] : midi[k];
         strength[k] = local ? c->pressure[j] : pressure[k];
     }
-    int pedal = midiPedal, playing = -1;
+    int pedal = midiPedal, playing = -1, latch = 0;
     readStrikes(c);
-    latchKeys(c->arp && pedal);
+#if PLAT_SMK37
+    pedal |= c->pedal;
+    latch = c->latch;
+    if (unlatch != c->unlatch) {
+        unlatch = c->unlatch;
+        for (int k = 0; k < 128; k++)
+            latched[k] = 0;
+    }
+#endif
+    latchKeys(c->arp && (latch || pedal));
     for (int k = 0; k < 128; k++)
         if (wanted[k])
             keys[count++] = k;
@@ -240,7 +259,8 @@ static void keyboard(const volatile Controls *c, unsigned n) {
             if (!wanted[k])
                 order[k] = 0;
             else {
-                if (!order[k])
+                // A key struck again under the pedal is the newest note, though it never left.
+                if (!order[k] || struck[k])
                     order[k] = ++serial;
                 if (mono < 0 || order[k] > order[mono])
                     mono = k;
@@ -332,8 +352,8 @@ static void renderVoice(Voice *v, const int8_t *p, float *out, int n, float mod,
     float delayed = mod * fm_clampf(8 * (v->age - delaySec[p[25]]), 0, 1);
     float depth = bound(p[11] + p[39], 0, 127) / 127.f;
     float pitch = pitchDepth[p[12]] * v->env * (p[0] & 1 ? -1 : 1) * (p[0] & 2 ? velocity : 1) +
-                  depth * (.8f + 3.2f * depth) * delayed + 4 * wheel * p[42] * mod / 16129.f +
-                  2 * p[13] * pressureValue / 127.f + bend * p[35] / 8192.f;
+                  depth * (.8f + 3.2f * depth) * delayed + 4 * MOD_WHEEL * p[42] * mod / 16129.f +
+                  2 * p[13] * pressureValue / 127.f + PITCH_BEND * p[35] / 8192.f;
     float glideTime = .005f * fm_exp2f(p[40] / 13.f);
     v->pitch += (k - v->pitch) * (p[41] ? fm_minf(1, dt / glideTime) : 1);
     float step = fm_minf(.45f, tuning * ratio((v->pitch - 69 + pitch) / 12 + 1 - p[6])) *
@@ -382,6 +402,10 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master) {
     tuning = (440 + .2f * c->tune) / 44100;
     float level = midiVolume * expression / 16129.f;
     level *= level * master / 4096.f;
+#if PLAT_SMK37
+    panelWheel = c->wheel;
+    panelBend = c->bend;
+#endif
     keyboard(c, n);
     unsigned active = 0;
     for (unsigned base = 0; base < n; base += 32) {
