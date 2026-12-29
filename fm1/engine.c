@@ -25,6 +25,16 @@ static uint8_t generation;
 // same core, so the published buffer stays stable until this block returns.
 
 static unsigned order[128], serial;
+#if PLAT_SMK37
+// The wheels on the panel join the ones coming in over MIDI.
+static int panelWheel, panelBend;
+#define MOD_WHEEL (wheel > panelWheel ? wheel : panelWheel)
+#define PITCH_BEND bound(bend + panelBend, -8192, 8191)
+static uint8_t latched[128], sustained[128], struck[128], strikes[KEYS], latchCount, unlatch, midiPedal;
+#else
+#define MOD_WHEEL wheel
+#define PITCH_BEND bend
+#endif
 void app_panic(void) {
     for (int i = 0; i < 128; i++)
         order[i] = 0;
@@ -34,6 +44,11 @@ void app_panic(void) {
         midi[i] = held[i] = pressure[i] = 0;
     for (int i = 0; i < 1024; i++)
         delay[i] = 0;
+#if PLAT_SMK37
+    for (int i = 0; i < 128; i++)
+        latched[i] = sustained[i] = struck[i] = 0;
+    latchCount = midiPedal = 0;
+#endif
     wheel = after = bend = clockSample = tick = volume = dc = 0;
     lastKey = -1;
 }
@@ -50,6 +65,9 @@ static void receive(int ch) {
         case 144:
             midi[key] = (status & 240) == 144 ? val : 0;
             pressure[key] = 0;
+#if PLAT_SMK37
+            struck[key] |= midi[key] != 0;
+#endif
             break;
         case 160:
             pressure[key] = val;
@@ -57,6 +75,10 @@ static void receive(int ch) {
         case 176:
             if (key == 1)
                 wheel = val;
+#if PLAT_SMK37
+            if (key == 64)
+                midiPedal = val >= 64;
+#endif
             if (key == 120 || key == 123)
                 app_panic();
             break;
@@ -91,19 +113,95 @@ static void trigger(int k, const volatile int8_t *p) {
     lastKey = k;
 }
 
+#if PLAT_SMK37
+static void readStrikes(const volatile Controls *c) {
+    for (int j = 0; j < KEYS; j++) {
+        int k = FIRST_KEY + j + c->sound.p[OCTAVE] * 12 + c->sound.p[TRANSPOSE];
+        if (strikes[j] != c->strike[j] && k >= 0 && k < 128)
+            struck[k] = 1;
+        strikes[j] = c->strike[j];
+    }
+}
+// The arpeggiator keeps the last notes held while latched or while the pedal is down.
+static void latchKeys(int on) {
+    int count = 0;
+    for (int k = 0; k < 128; k++)
+        count += wanted[k] != 0;
+    for (int k = 0; k < 128; k++) {
+        if (!on || (count && !latchCount))
+            latched[k] = 0;
+        if (wanted[k])
+            latched[k] = wanted[k];
+        if (on)
+            wanted[k] = latched[k];
+    }
+    latchCount = count;
+}
+// The pedal holds the notes played by hand, chords included. Sequencer steps keep their own length.
+static void sustain(int on, int step, const volatile Sound *s) {
+    for (int k = 0; k < 128; k++) {
+        int sequenced = k == step;
+        for (int i = 1; step > 0 && s->p[CHORD] && i < s->count; i++)
+            sequenced |= k == step + s->interval[i];
+        if (!on)
+            sustained[k] = 0;
+        else if (!sequenced) {
+            if (wanted[k])
+                sustained[k] = wanted[k];
+            else
+                wanted[k] = sustained[k];
+        }
+    }
+}
+// End a held note that was struck again, so trigger() starts it from the attack.
+static void restrike(int arpeggio) {
+    for (int k = 0; k < 128; k++) {
+        if (struck[k] && !arpeggio && wanted[k] && held[k]) {
+            for (int i = 0; i < 6; i++) {
+                Voice *v = voices + i;
+                if (v->held && v->key == k) {
+                    v->stage = 5;
+                    v->pos = 0;
+                    v->start = v->env;
+                    v->held = 0;
+                }
+            }
+            held[k] = 0;
+            order[k] = 0;
+        }
+        struck[k] = 0;
+    }
+}
+#endif
+
 static void keyboard(const volatile Controls *c, unsigned n) {
     const volatile Sound *s = &c->sound;
     const volatile int8_t *p = s->p;
     uint8_t keys[128];
     int count = 0, mono = -1;
     for (int k = 0; k < 128; k++) {
-        int j = k - 53 - p[OCTAVE] * 12 - p[TRANSPOSE];
-        int local = j >= 0 && j < 27 && c->velocity[j];
+        int j = k - FIRST_KEY - p[OCTAVE] * 12 - p[TRANSPOSE];
+        int local = j >= 0 && j < KEYS && c->velocity[j];
         wanted[k] = local ? c->velocity[j] : midi[k];
         strength[k] = local ? c->pressure[j] : pressure[k];
+#if !PLAT_SMK37
         if (wanted[k])
             keys[count++] = k;
+#endif
     }
+#if PLAT_SMK37
+    int pedal = c->pedal || midiPedal, playing = -1;
+    readStrikes(c);
+    if (unlatch != c->unlatch) {
+        unlatch = c->unlatch;
+        for (int k = 0; k < 128; k++)
+            latched[k] = 0;
+    }
+    latchKeys(c->arp && (c->latch || pedal));
+    for (int k = 0; k < 128; k++)
+        if (wanted[k])
+            keys[count++] = k;
+#endif
     unsigned period = 44100u * 60u / ((unsigned)p[TEMPO] * (1u << p[SPEED]));
     if (c->play || (c->arp && count)) {
         if (clockSample >= period) {
@@ -125,6 +223,10 @@ static void keyboard(const volatile Controls *c, unsigned n) {
         int step = s->sequence[monitor.step];
         if (c->play && open && step)
             wanted[step] = 105;
+#if PLAT_SMK37
+        if (c->play)
+            playing = step;
+#endif
         clockSample += n;
     } else
         clockSample = tick = 0;
@@ -134,14 +236,26 @@ static void keyboard(const volatile Controls *c, unsigned n) {
             int k = root + s->interval[i];
             if (k < 128)
                 wanted[k] = wanted[root];
+#if PLAT_SMK37
+            if (k < 128)
+                struck[k] |= struck[root];
+#endif
         }
     }
+#if PLAT_SMK37
+    sustain(pedal && !c->arp, playing, s);
+#endif
     if (p[MONO]) {
         for (int k = 0; k < 128; k++) {
             if (!wanted[k])
                 order[k] = 0;
             else {
+#if PLAT_SMK37
+                // A key struck again under the pedal is the newest note, though it never left.
+                if (!order[k] || struck[k])
+#else
                 if (!order[k])
+#endif
                     order[k] = ++serial;
                 if (mono < 0 || order[k] > order[mono])
                     mono = k;
@@ -151,6 +265,9 @@ static void keyboard(const volatile Controls *c, unsigned n) {
             if (k != mono)
                 wanted[k] = 0;
     }
+#if PLAT_SMK37
+    restrike(c->arp);
+#endif
     for (int i = 0; i < 6; i++) {
         Voice *v = voices + i;
         if (v->held && !wanted[v->key]) {
@@ -232,8 +349,8 @@ static void renderVoice(Voice *v, const int8_t *p, float *out, int n, float mod,
     float delayed = mod * fm_clampf(8 * (v->age - delaySec[p[25]]), 0, 1);
     float depth = bound(p[11] + p[39], 0, 127) / 127.f;
     float pitch = pitchDepth[p[12]] * v->env * (p[0] & 1 ? -1 : 1) * (p[0] & 2 ? velocity : 1) +
-                  depth * (.8f + 3.2f * depth) * delayed + 4 * wheel * p[42] * mod / 16129.f +
-                  2 * p[13] * pressureValue / 127.f + bend * p[35] / 8192.f;
+                  depth * (.8f + 3.2f * depth) * delayed + 4 * MOD_WHEEL * p[42] * mod / 16129.f +
+                  2 * p[13] * pressureValue / 127.f + PITCH_BEND * p[35] / 8192.f;
     float glideTime = .005f * fm_exp2f(p[40] / 13.f);
     v->pitch += (k - v->pitch) * (p[41] ? fm_minf(1, dt / glideTime) : 1);
     float step = fm_minf(.45f, 440.f / 44100 * ratio((v->pitch - 69 + pitch) / 12 + 1 - p[6])) *
@@ -268,6 +385,10 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master) {
         channel = p[CHANNEL];
     }
     receive(channel);
+#if PLAT_SMK37
+    panelWheel = c->wheel;
+    panelBend = c->bend;
+#endif
     keyboard(c, n);
     unsigned active = 0;
     for (unsigned base = 0; base < n; base += 32) {

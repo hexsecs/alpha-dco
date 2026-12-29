@@ -1,5 +1,9 @@
 #pragma once
 #include <stdint.h>
+#include "plat.h"
+#ifndef PLAT_SMK37
+#define PLAT_SMK37 0 // the FM-1's pinned fm1-base has no SMK-37
+#endif
 enum {
     MONO = 43,
     CHANNEL,
@@ -21,9 +25,19 @@ typedef struct {
     uint8_t sequence[16], count;
     int8_t interval[6];
 } Sound;
+#if PLAT_SMK37
+enum { KEYS = 37, FIRST_KEY = 48 }; // C3-C6
+#else
+enum { KEYS = 27, FIRST_KEY = 53 }; // F3-G5
+#endif
 typedef struct {
     Sound sound;
-    uint8_t arp, play, velocity[27], pressure[27], reset;
+    uint8_t arp, play, velocity[KEYS], pressure[KEYS], reset;
+#if PLAT_SMK37
+    // strike counts presses, so a key struck again under the pedal starts a new note.
+    uint8_t strike[KEYS], wheel, pedal, latch, unlatch;
+    int16_t bend;
+#endif
 } Controls;
 typedef struct {
     uint8_t stage[6], progress[6], level[6], step, active;
