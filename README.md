@@ -29,11 +29,13 @@ Back up your FM-1 or Maschine+ SD card before installing. The USB installer need
 - **An envelope with four times and three levels.** Draw swells and double hits that an ADSR can’t.
 - **A resonant filter** with envelope, LFO, key and aftertouch modulation.
 - **Stereo chorus** built in, from slow drift to fast shimmer.
-- **Chord Memory.** Store up to six notes and play the shape from one key.
+- **Tuning and transpose.** Tune A4 from 430 to 454 Hz and use a volume or expression pedal.
+- **Compare on iPhone.** Hold a button to hear the saved sound against your edits.
+- **Chord Memory.** Store up to six notes and play the shape from one key. The iPhone app stores 16 chords.
 
 ## Bring your Juno tones
 
-Import tone SysEx from the Alpha Juno-1, Alpha Juno-2, MKS-50 and compatible HS-series instruments in the iPhone app. You can export tones from there too. To send Alpha Juno and MKS-50 banks to the FM-1, use the [Preset Manager](https://hexsecs.github.io/alpha-dco/presets/).
+Import tone SysEx from the Alpha Juno-1, Alpha Juno-2, MKS-50 and compatible HS-series instruments in the iPhone app. You can export tones from there too. MKS-50 patches and chord memories come along with their tones. To send Alpha Juno and MKS-50 banks to the FM-1, use the [Preset Manager](https://hexsecs.github.io/alpha-dco/presets/).
 
 ## On Maschine+
 

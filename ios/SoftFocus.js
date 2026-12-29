@@ -1,6 +1,12 @@
 // The study draws the editor. The Audio Unit supplies the patch and plays MIDI.
 const toneValueCount = 40
-const defaultPerformance = [0, 0, 32]
+// Glide, portamento, modulation sensitivity, tune and transpose belong to the player.
+// Patch volume, key shift and detune belong to the sound.
+const defaultPerformance = [0, 0, 32, 100, 0, 127, 0, 0]
+const soundSettings = [45, 46, 47]
+const defaultSetting = id => defaultPerformance[id - toneValueCount]
+const soundValues = values => [...values.slice(0, toneValueCount),
+ ...soundSettings.map(id => values[id] ?? defaultSetting(id))]
 const factory = sounds.map(tone => ({
  ...tone,
  id: 'factory.' + tone.name.toLowerCase().replaceAll(' ', '-'),
@@ -12,6 +18,8 @@ let library = {user: [], banks: [], favorites: [], recent: []}
 let standaloneAvailable = false
 let chordAvailable = false, chordState = 0, chordNotes = []
 const chordHoldTime = 500
+let comparing = false
+const compareAvailable = () => chordAvailable && !browsing && (comparing || dirty())
 let compact = false, auditionTimer = null, dialogAction = ''
 const byId = id => document.getElementById(id)
 const wideList = byId('wide-list'), wideCollections = byId('wide-collections')
@@ -63,7 +71,7 @@ function rememberBrowserFilters() {
 function duplicatePresetGroups(rows) {
  const matches = new Map()
  for (const row of rows) {
-  const key = JSON.stringify([row.bank, row.name, row.values.slice(0, toneValueCount)])
+  const key = JSON.stringify([row.bank, row.name, soundValues(row.values)])
   if (!matches.has(key)) matches.set(key, [])
   matches.get(key).push(row)
  }
@@ -71,7 +79,10 @@ function duplicatePresetGroups(rows) {
 }
 factory.forEach((tone, index) => { sounds[index] = tone })
 nameSize = text => text === 'Soft Focus' ? 20 : Math.min(19, 180 / Math.max(1, text.length))
-dirty = () => [...p, ...offsets.slice(0, 4)].some((value, index) => value !== (session.baseline[index] ?? 0))
+dirty = () => {
+ const saved = soundValues(session.baseline)
+ return soundValues([...p, ...offsets]).some((value, index) => value !== (saved[index] ?? 0))
+}
 results = (group = collection) => {
  const list = group === 2 ? recent : sounds.map((_, i) => i)
  return list.filter(i => {
@@ -862,6 +873,13 @@ surface.addEventListener('pointerdown', event => {
    send(9, 1)
   }, chordHoldTime)
   gestures.set(event.pointerId, press)
+ } else if (hit?.action === 'compare') {
+  if (comparing) return
+  surface.setPointerCapture(event.pointerId)
+  gestures.set(event.pointerId, {compare:true})
+  comparing = true
+  send(10, 0, 1)
+  paint()
  } else if (hit) operate(hit)
  else if (!graphExpanded) {
   const key = noteAt(x, y)
@@ -889,6 +907,11 @@ function finishGesture(pointer) {
  if (!gesture) return
  gestures.delete(pointer)
  if (gesture.chord) clearTimeout(gesture.timer)
+ else if (gesture.compare) {
+  comparing = false
+  send(10)
+  paint()
+ }
  else if (gesture.handle) for (const id of gesture.handle.ids) send(3, id)
  else if (gesture.hit) send(3, gesture.id)
  else if (gesture.key >= 0 && !held && ![...gestures.values()].some(g => g.key === gesture.key))

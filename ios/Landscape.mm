@@ -2,6 +2,7 @@
 #include "EnvelopeReadout.h"
 #include "Waveform.h"
 #include "AlphaJuno.h"
+#import "ChordSlots.h"
 #import "PresetBank.h"
 #include "IControl.h"
 #include "IPlugWebView.h"
@@ -34,13 +35,38 @@
 using namespace iplug;
 using namespace igraphics;
 
-// A host saves the chord with its session. The standalone app has no session, so it uses defaults.
-void AlphaJuno::SyncStandaloneChord() {
+namespace {
+AlphaJuno* standaloneInstance = nullptr; // Main thread only.
+}
+
+juno::ChordMemory StandaloneChord() {
+  return standaloneInstance ? standaloneInstance->CurrentChord() : juno::ChordMemory{};
+}
+
+void SetStandaloneChord(const juno::ChordMemory& chord) {
+  if (standaloneInstance) standaloneInstance->SetChord(chord);
+}
+
+AlphaJuno::~AlphaJuno() {
+  if (standaloneInstance == this) standaloneInstance = nullptr;
+  CloseWindow();
+}
+
+// A host saves the chord and tuning with its session. The standalone app has no session, so it uses defaults.
+void AlphaJuno::SyncStandaloneSettings() {
   if (!IsStandaloneApp()) return;
   NSString* const key = @"ChordMemory";
+  NSString* const tuningKey = @"MasterTune";
   auto* defaults = NSUserDefaults.standardUserDefaults;
-  if (!chordLoaded) {
-    chordLoaded = true;
+  if (!settingsLoaded) {
+    settingsLoaded = true;
+    standaloneInstance = this;
+    id tuning = [defaults objectForKey:tuningKey];
+    auto patch = CurrentPatch();
+    if ([tuning isKindOfClass:NSNumber.class] && patch.set(juno::masterTune, [tuning intValue])) {
+      storedTuning = [tuning intValue];
+      if (GetParam(juno::masterTune)->Int() != storedTuning) ApplyPatch(patch, true);
+    }
     id saved = [defaults objectForKey:key];
     if ([saved isKindOfClass:NSNumber.class]) {
       auto chord = juno::ChordMemory::unpack([saved unsignedLongLongValue]);
@@ -52,6 +78,11 @@ void AlphaJuno::SyncStandaloneChord() {
     }
     return;
   }
+  const int tuning = GetParam(juno::masterTune)->Int();
+  if (tuning != storedTuning) {
+    storedTuning = tuning;
+    [defaults setInteger:tuning forKey:tuningKey];
+  }
   auto chord = CurrentChord();
   chord.learning = false;
   if (chord.pack() == storedChord) return;
@@ -60,7 +91,7 @@ void AlphaJuno::SyncStandaloneChord() {
 }
 
 void AlphaJuno::OnIdle() {
-  SyncStandaloneChord();
+  SyncStandaloneSettings();
   const int count = programChanges.ElementsAvailable();
   if (!count) return;
   // Bank IO, host notifications and editor updates stay on iPlug's idle timer.
@@ -70,12 +101,13 @@ void AlphaJuno::OnIdle() {
     std::lock_guard<std::mutex> lock(presetMutex);
     memoryTone = lastMemoryToneId;
   }
-  std::optional<juno::PresetSession> selection;
+  std::optional<juno::BankProgram> selection;
   int number;
   for (int i = 0; i < count && programChanges.Pop(number); ++i) {
     if (auto next = bank.program(memoryTone, number)) selection = std::move(next);
   }
-  if (selection) SelectPreset(selection->id, selection->name, selection->patch);
+  if (selection) SelectPreset(selection->id, selection->name, selection->patch,
+                              selection->performance ? &selection->chord : nullptr);
 }
 
 namespace {
@@ -220,6 +252,10 @@ public:
     }
 
     if (!visible || !ready) return;
+    if (event == 10) {
+      Plugin().SetComparing(wide && !browser && value != 0);
+      return;
+    }
     if (event == 9) {
       if (wide && !browser) {
         if (id == 1) Plugin().LearnChord();
@@ -323,9 +359,9 @@ private:
       return;
     }
 
-    std::vector<juno::sysex::Tone> tones;
+    juno::sysex::File contents;
     using juno::sysex::ReadResult;
-    const auto result = juno::sysex::decode(static_cast<const uint8_t*>(data.bytes), data.length, tones);
+    const auto result = juno::sysex::decode(static_cast<const uint8_t*>(data.bytes), data.length, contents);
     if (result != ReadResult::Ok) {
       NSString* message = @"No Roland Alpha Juno tones found.";
       if (result == ReadResult::Invalid) message = @"The file contains malformed Roland tone data.";
@@ -333,26 +369,50 @@ private:
       Call("softFocusStatus", @[message]);
       return;
     }
-    NSString* name = url.lastPathComponent.stringByDeletingPathExtension;
-    if (name.length > 40) {
-      const auto limit = [name rangeOfComposedCharacterSequenceAtIndex:39];
-      name = [name substringToIndex:NSMaxRange(limit) <= 40 ? NSMaxRange(limit) : limit.location];
-    }
-    NSDictionary* saved = bank.importTones(tones, name);
-    if (!saved) {
-      Call("softFocusStatus", @[@"Could not save the imported tones. Check available space in the user library."]);
+    const auto& tones = contents.tones;
+    const auto patches = juno::sysex::combinePatches(contents);
+    const auto chords = juno::FillChordSlots(contents.chords);
+    NSString* chordStatus = !chords ? @"" : [NSString stringWithFormat:@"%lu %@ to Chord Memories",
+      static_cast<unsigned long>(chords), chords == 1 ? @"chord" : @"chords"];
+    if (tones.empty()) {
+      Call("softFocusStatus", @[chords ? [@"Added " stringByAppendingFormat:@"%@.", chordStatus] :
+        contents.patches.empty() ? @"No new chords found." :
+        @"These MKS-50 patches need their tones. Import a file that has both."]);
       return;
     }
+    NSString* name = Shortened(url.lastPathComponent.stringByDeletingPathExtension, 40);
+    NSDictionary* saved = bank.importTones(tones, name);
+    NSDictionary* savedPatches = saved && !patches.empty() ?
+      bank.importTones(patches, [Shortened(name, 32) stringByAppendingString:@" Patches"]) : nil;
+    if (!saved || (!patches.empty() && !savedPatches)) {
+      if (saved) Call("softFocusBank", saved[@"bank"]);
+      Call("softFocusStatus", @[@"Could not save everything in the file. Check available space in the user library."]);
+      return;
+    }
+    const bool newTones = ![saved[@"duplicate"] boolValue];
+    const auto added = [saved[@"imported"][@"tones"] unsignedIntegerValue];
+    const auto banks = [saved[@"imported"][@"banks"] unsignedIntegerValue];
+    NSString* toneStatus = [NSString stringWithFormat:@"%lu %@", static_cast<unsigned long>(added),
+                            added == 1 ? @"tone" : @"tones"];
+    if (banks > 1) toneStatus = [toneStatus stringByAppendingFormat:@" into %lu banks", static_cast<unsigned long>(banks)];
+    // Patches are complete sounds, so show them first.
+    if (savedPatches) saved = savedPatches;
+    const auto addedPatches = [savedPatches[@"imported"][@"tones"] unsignedIntegerValue];
     Call("softFocusBank", saved[@"bank"]);
     Call("softFocusSaved", @[saved[@"saved"]]);
-    NSString* status = @"Already imported. Showing the existing bank.";
-    if (![saved[@"duplicate"] boolValue]) {
-      const auto added = [saved[@"imported"][@"tones"] unsignedIntegerValue];
-      const auto banks = [saved[@"imported"][@"banks"] unsignedIntegerValue];
-      status = [NSString stringWithFormat:@"Imported %lu %@", static_cast<unsigned long>(added), added == 1 ? @"tone" : @"tones"];
-      if (banks > 1) status = [status stringByAppendingFormat:@" into %lu banks", static_cast<unsigned long>(banks)];
-    }
-    Call("softFocusStatus", @[status]);
+    NSMutableArray* parts = [NSMutableArray array];
+    if (newTones) [parts addObject:toneStatus];
+    if (addedPatches) [parts addObject:[NSString stringWithFormat:@"%lu %@", static_cast<unsigned long>(addedPatches),
+                                        addedPatches == 1 ? @"patch" : @"patches"]];
+    if (chords) [parts addObject:chordStatus];
+    Call("softFocusStatus", @[parts.count ? [@"Imported " stringByAppendingString:[parts componentsJoinedByString:@", "]] :
+                              @"Already imported. Showing the existing bank."]);
+  }
+
+  static NSString* Shortened(NSString* name, NSUInteger limit) {
+    if (name.length <= limit) return name;
+    const auto last = [name rangeOfComposedCharacterSequenceAtIndex:limit - 1];
+    return [name substringToIndex:NSMaxRange(last) <= limit ? NSMaxRange(last) : last.location];
   }
 
   void PickSysEx() {
@@ -501,7 +561,9 @@ private:
         const int key = [note isKindOfClass:NSNumber.class] ? note.intValue : -1;
         if (key >= -1 && key <= 127) Plugin().PreviewPreset(patch, key);
       } else {
-        Plugin().SelectPreset(presetId.UTF8String, name.UTF8String, patch);
+        juno::ChordMemory chord;
+        const bool performance = user && juno::ReadPresetPerformance(user, chord);
+        Plugin().SelectPreset(presetId.UTF8String, name.UTF8String, patch, performance ? &chord : nullptr);
         bank.edit(@"recent", presetId, nil, nullptr);
         SendPatch(true);
         SendSession(true);
@@ -611,6 +673,7 @@ private:
   }
 
   void Release() {
+    Plugin().SetComparing(false);
     for (int key = 0; key < int(sounding.size()); ++key)
       if (sounding[key] >= 0) Note(key, 0);
     for (int id = 0; id < int(gestures.size()); ++id) {
