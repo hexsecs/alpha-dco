@@ -28,6 +28,7 @@ case "$target" in
   --host)
     "$app/build/host/alpha-dco_host" fm1/test.txt "$PWD/build-fm1"
     "$app/build/host/alpha-dco_host" fm1/release-test.txt "$PWD/build-fm1"
+    "$app/build/host/alpha-dco_host" fm1/midi-test.txt "$PWD/build-fm1"
     "$sdk/.venv/bin/python" fm1/check-release.py
     "$sdk/.venv/bin/python" fm1/check-import.py "$sdk" "$app/build/host/alpha-dco_host" ;;
   --web)
