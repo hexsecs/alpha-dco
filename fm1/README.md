@@ -1,5 +1,7 @@
 # Alpha DCO for M-VAVE FM-1
 
+New here? The [cheat sheet](https://hexsecs.github.io/alpha-dco/cheat/) has every knob, button and page on one printable sheet.
+
 [Play in your browser](https://hexsecs.github.io/alpha-dco/emu/) or download the [RemoteFM1 beta](https://github.com/hexsecs/alpha-dco/releases/tag/v0.1.7). In RemoteFM1, open the firmware picker, choose **Add firmware**, and select the downloaded `.rfm1`. This runs on the host without flashing a hardware synth.
 
 ## Install on an M-VAVE FM-1
@@ -59,6 +61,24 @@ python3 -m http.server 8000 --directory build-fm1/site --bind 127.0.0.1
 ```
 
 Open [the local player](http://127.0.0.1:8000/emu/), switch on, then play with Q–I or A–K. The hardware build uses `fm1/build.sh --release 0.1.7`. Before submitting a release to The Firmware Hub, verify its identity against the live hub registry and repeat the [hardware install checks](#hardware-install-checks). Tag the release `vX.Y.Z`, such as `v0.1.7`. The Hub reads the version from the first digit in the tag, so `fm1-v0.1.6` was listed as `1-v0.1.6`. Set `target` in `RemoteFM1Metadata.json` to the same tag, because RemoteFM1 skips betas otherwise.
+
+### Publish a release
+
+Pushing a `vX.Y.Z` tag runs [release.yml](../.github/workflows/release.yml). GitHub runs [release.sh](release.sh), signs the `.fwsc` and publishes the release. The Hub then shows **Built from source on GitHub** on the card. Never replace or re-upload the `.fwsc` by hand, because the Hub compares it with the signed file.
+
+```sh
+git tag v0.1.8 && git push origin v0.1.8
+# When the run is green, add the RemoteFM1 build and the notes, and mark it as a beta:
+fm1/build.sh --rfm1 --release 0.1.8
+gh release upload v0.1.8 build-fm1/alpha-dco-0.1.8.rfm1
+gh release edit v0.1.8 --prerelease --notes-file notes.md
+# Check the signature:
+gh release download v0.1.8 --pattern '*.fwsc'
+gh attestation verify alpha-dco-0.1.8.fwsc --repo hexsecs/alpha-dco \
+  --signer-workflow zvenson/fm1-build/.github/workflows/build.yml
+```
+
+Update the [cheat sheet](cheat/index.html) when a release changes the controls. It is published with the browser player at `/cheat/`.
 
 ## Play
 

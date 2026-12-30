@@ -1,0 +1,18 @@
+# Build the FM-1 firmware from the tagged commit, sign it and publish the release.
+# The Firmware Hub shows "Built from source on GitHub" only for packages from this shared workflow at @v1.
+name: FM-1 release
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+permissions: {}
+jobs:
+  build:
+    uses: zvenson/fm1-build/.github/workflows/build.yml@v1
+    permissions:
+      contents: write      # the release
+      id-token: write      # the signing certificate
+      attestations: write  # the attestation
+    with:
+      build: fm1/release.sh "${GITHUB_REF_NAME#v}"
+      packages: build-fm1/release/*.fwsc
+      sdk: false           # fm1/release.sh fetches the pinned SDK files itself
