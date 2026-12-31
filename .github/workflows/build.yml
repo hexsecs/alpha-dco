@@ -19,6 +19,15 @@ jobs:
       - run: build/juno_render build/first-voice.wav
       - run: node prototype/test.cjs
         working-directory: docs/design/soft-focus
+  fm1:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      # The same script as the signed release, with a version that is never published.
+      - run: fm1/release.sh 0.0.1
   ios:
     runs-on: macos-15
     steps:

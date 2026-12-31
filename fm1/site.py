@@ -35,10 +35,12 @@ header a { font-size: 1rem; color: var(--ink); }
 html = html.replace("</h1>", """</h1>
 <a href="https://github.com/hexsecs/alpha-dco/blob/v0.1.7/fm1/README.md">Controls</a>
 <a href="https://github.com/hexsecs/alpha-dco/releases/tag/v0.1.7">RemoteFM1 download</a>
-<a href="../presets/">Preset manager</a>""", 1)
+<a href="../presets/">Preset manager</a>
+<a href="../cheat/">Cheat sheet</a>""", 1)
 page.write_text(configure_audio(html))
 (site / ".nojekyll").touch()
 shutil.copyfile("fm1/home.html", site / "index.html")
+shutil.copytree("fm1/cheat", site / "cheat", dirs_exist_ok=True)
 shutil.copyfile("fm1/player-preview.png", site / "player-preview.png")
 for image in ("banner.png", "iphone-envelope.png", "iphone-presets.png"):
     shutil.copyfile(Path("docs/readme") / image, site / image)
