@@ -230,9 +230,12 @@ function AlphaPanel:draw(pg,values,strings)
     self.chorusStep=nil
     local index=self.focus[pg]
     if pg==1 then
+        -- The tone's text is its number and name, "01 Soft Focus". Imported banks are I1 to I32.
         local slot=round(values[2]*7)
-        self:put(1,"Title",215,94,tones[round(values[1])*8+slot+1])
-        self:put(1,"Detail",215,139,strings[1]..strings[2].."    /    "..strings[3])
+        local number,name=strings[2]:sub(1,2),strings[2]:sub(4)
+        local gap=#strings[1]>1 and "-" or ""
+        self:put(1,"Title",215,94,name)
+        self:put(1,"Detail",215,139,strings[1]..gap..number.."    /    "..strings[3])
         self:put(1,"led",45+57*slot,205)
     elseif pg==6 then
         local hz=chorusHz[round(values[6]*127)+1]
@@ -302,7 +305,7 @@ function AlphaPanel:draw(pg,values,strings)
         if index then
             if index==i then self:put(side,"accent",x-59,201) end
         elseif pg==1 and i<=4 then
-            text=({"Bank ","Tone ","","Chord "})[i]..text
+            text=({"Bank ","Tone ","","Chord "})[i]..(i==2 and text:sub(1,2) or text)
         elseif frames[id] then
             self:put(side,"control"..id.."v"..round(values[i]*(frames[id]-1)),x-58,96)
         else

@@ -35,10 +35,12 @@ static const char *valueText(int id, int v) {
         return slotCode(soundLibrary(), soundIndex());
     if (id == 10 || id == 41 || id == MONO)
         return v ? "On" : "Off";
+    if (id == TUNE)
+        return tuneText();
     return number(v);
 }
 static int valueOf(int id) {
-    return id == VOLUME ? bank.volume : id == MACRO_KNOB ? edit.pos : id == SOUND ? soundIndex() : edit.sound.p[id];
+    return id == VOLUME ? bank.volume : id == TUNE ? bank.tune : id == MACRO_KNOB ? edit.pos : id == SOUND ? soundIndex() : edit.sound.p[id];
 }
 static const char *nameOf(int id) {
     return id == DIRECTION ? "Order" : id == VOLUME ? "Volume" : id == SOUND ? "Sound" : id == MACRO_KNOB ? "Macro" : label[id];
@@ -121,7 +123,7 @@ static void drawKnob(int page, int k, int x, int y) {
         value = valueText(id, v);
         if (id == SOUND)
             hi = browseCount(soundLibrary()) - 1;
-        else if (id < NP) {
+        else if (id <= TUNE) {
             lo = minimum(id);
             hi = maximum(id);
         }

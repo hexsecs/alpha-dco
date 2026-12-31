@@ -27,6 +27,13 @@ AlphaJuno::AlphaJuno(const InstanceInfo& info)
   initChoices(juno::hpf, {"0", "1", "2", "3"});
   initChoices(juno::chorus, {"Off", "On"});
   initChoices(juno::portamento, {"Off", "On"});
+  GetParam(juno::masterTune)->SetDisplayFunc([](double value, WDL_String& text) {
+    text.SetFormatted(16, "%.1f Hz", juno::tuningHz(static_cast<int>(value)));
+  });
+  for (int id : {juno::transpose, juno::keyShift})
+    GetParam(id)->SetDisplayFunc([](double value, WDL_String& text) {
+      text.SetFormatted(16, "%+d st", static_cast<int>(value));
+    });
   initChoices(juno::bendRange, {"0 st", "1 st", "2 st", "3 st", "4 st", "5 st", "6 st",
                               "7 st", "8 st", "9 st", "10 st", "11 st", "12 st"});
   MakeDefaultPreset("A01 Soft Focus");
@@ -36,8 +43,6 @@ AlphaJuno::AlphaJuno(const InstanceInfo& info)
   };
   mLayoutFunc = LayoutAlphaJunoEditor;
 }
-
-AlphaJuno::~AlphaJuno() { CloseWindow(); }
 
 void AlphaJuno::OnReset() {
   monitor.reset();
@@ -94,10 +99,29 @@ void AlphaJuno::LabelPreset(const std::string& id, const std::string& name, cons
   if (id.rfind("user.", 0) == 0) lastMemoryToneId = id;
 }
 
-void AlphaJuno::SelectPreset(const std::string& id, const std::string& name, const juno::Patch& patch) {
+void AlphaJuno::SetComparing(bool on) {
+  if (on && !comparing.load() && !comparePatches.Push(CurrentPresetSession().baseline)) return;
+  comparing.store(on);
+}
+
+bool AlphaJuno::HasEdits() const {
+  const auto session = CurrentPresetSession();
+  return !session.patch.sameSound(session.baseline);
+}
+
+void AlphaJuno::SelectPreset(const std::string& id, const std::string& name, const juno::Patch& patch,
+                             const juno::ChordMemory* performanceChord) {
   StopPresetPreview();
+  SetComparing(false);
+  const auto current = CurrentPatch();
   auto next = patch;
-  next.retainPerformanceFrom(CurrentPatch());
+  if (performanceChord) {
+    for (int id : {juno::masterTune, juno::transpose}) next.set(id, current.get(id));
+    auto chord = performanceChord->count ? *performanceChord : CurrentChord();
+    chord.enabled = performanceChord->count > 0;
+    chord.learning = false;
+    SetChord(chord);
+  } else next.retainPerformanceFrom(current);
   LabelPreset(id, name, next);
   ApplyPatch(next, true);
 }
@@ -117,8 +141,11 @@ void AlphaJuno::ApplyPatch(const juno::Patch& patch, bool notifyHost) {
   SendCurrentParamValuesFromDelegate();
 }
 
-void AlphaJuno::PreviewPreset(const juno::Patch& patch, int note) {
-  if (!previewCommands.Push({patch, note})) previewOverflow.store(true);
+void AlphaJuno::PreviewPreset(const juno::Patch& patch, int note, const juno::ChordMemory& presetChord) {
+  auto tuned = patch;
+  const auto current = CurrentPatch();
+  for (int id : {juno::masterTune, juno::transpose}) tuned.set(id, current.get(id));
+  if (!previewCommands.Push({tuned, note, presetChord})) previewOverflow.store(true);
 }
 
 void AlphaJuno::StopPresetPreview() {
@@ -126,7 +153,15 @@ void AlphaJuno::StopPresetPreview() {
 }
 
 void AlphaJuno::ProcessBlock(sample**, sample** outputs, int frames) {
-  voice.setPatch(CurrentPatch());
+  auto patch = CurrentPatch();
+  const bool compare = comparing.load(); // Read first, so the matching sound is already queued.
+  while (comparePatches.Pop(comparePatch)) {}
+  if (compare) {
+    auto saved = comparePatch;
+    saved.retainPerformanceFrom(patch);
+    patch = saved;
+  }
+  voice.setPatch(patch);
   const auto requestedChord = chordWord.load();
   if (requestedChord != audioChord) {
     voice.setChord(juno::ChordMemory::unpack(requestedChord));
@@ -144,6 +179,7 @@ void AlphaJuno::ProcessBlock(sample**, sample** outputs, int frames) {
     else {
       const auto rate = GetSampleRate();
       preview.setPatch(last.patch);
+      preview.setChord(last.chord);
       preview.reset(rate);
       previewFrames = static_cast<int>(2.5 * rate);
       const auto play = [&](int key, int offset) {
@@ -151,6 +187,7 @@ void AlphaJuno::ProcessBlock(sample**, sample** outputs, int frames) {
         preview.midi(offset + static_cast<int>(.75 * rate), 0x80, key, 0);
       };
       if (last.note >= 0) play(last.note, 0);
+      else if (last.chord.enabled) play(juno::ChordMemory::middleC, 0);
       else {
         play(48, 0);
         play(55, static_cast<int>(.11 * rate));
@@ -200,6 +237,7 @@ int AlphaJuno::UnserializeState(const IByteChunk& chunk, int pos) {
   juno::PresetSession restored;
   if (pos < 0 || pos > chunk.Size() ||
       !restored.restore(chunk.GetData() + pos, chunk.Size() - pos)) return -1;
+  SetComparing(false);
   LabelPreset(restored.id, restored.name, restored.baseline);
   SetChord(restored.chord);
   ApplyPatch(restored.patch, false);

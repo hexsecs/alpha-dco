@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(AlphaDCO VERSION 0.2.0 LANGUAGES CXX C)
+project(AlphaDCO VERSION 0.3.0 LANGUAGES CXX C)
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64")
   message(FATAL_ERROR "Use the Maschine+ Linux x86-64 toolchain")
 endif()

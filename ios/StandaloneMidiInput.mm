@@ -8,6 +8,7 @@
 #include "config.h"
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -205,6 +206,14 @@ void Visit(void* context, MIDITimeStamp, MIDIUniversalMessage message) {
   [self notifyMappingsChanged];
 }
 
+- (int)valueOfParameter:(NSInteger)parameter {
+  return static_cast<int>(std::lround([parameterTree parameterWithAddress:parameter].value));
+}
+
+- (void)setParameter:(NSInteger)parameter value:(int)value {
+  [parameterTree parameterWithAddress:parameter].value = value;
+}
+
 - (void)notifyMappingsChanged {
   [NSNotificationCenter.defaultCenter postNotificationName:JunoMidiMappingsChanged object:self];
 }
@@ -274,6 +283,8 @@ void Visit(void* context, MIDITimeStamp, MIDIUniversalMessage message) {
           AUParameter* parameter = [parameterTree parameterWithAddress:update.parameter];
           if (parameter.value != update.value) parameter.value = update.value;
         }
+        // A fader or pedal that was learned for a parameter shouldn't change the volume too.
+        if ((bytes.first == 7 || bytes.first == 11) && (update.learned || update.parameter >= 0)) continue;
       }
       router.receive(event.source, bytes, send);
     }

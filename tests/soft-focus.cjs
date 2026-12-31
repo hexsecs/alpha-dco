@@ -204,6 +204,14 @@ evaluate("browseAction('cancel')")
 assert.deepEqual(Array.from(evaluate('results().map(i => sounds[i].id)')), ['user.import'])
 assert.equal(evaluate('duplicatePresetGroups(library.user).length'), 1)
 assert.deepEqual(Array.from(evaluate('duplicatePresetGroups(library.user)[0].map(row => row.id)')), ['user.original', 'user.duplicate'])
+// MKS-50 patches that differ only in how they play are not duplicates.
+evaluate(`
+ const patch = {...library.user[0], id:'user.patch', name:'Patch', performance:true, chord:[60,64]}
+ var played = [patch, {...patch, id:'user.chord', chord:[60,63]}, {...patch, id:'user.plain', performance:false},
+  {...patch, id:'user.glide', values:Object.assign([...patch.values], {40:9})}]
+`)
+assert.equal(evaluate('duplicatePresetGroups(played).length'), 0)
+assert.equal(evaluate("duplicatePresetGroups([...played, {...played[1], id:'user.copy'}]).length"), 1)
 evaluate(`window.softFocusBank({...library, user:library.user.filter(row => row.bank !== 'bank.fixture'), banks:[]})`)
 assert.equal(evaluate('collection'), evaluate('userCollection'))
 
@@ -422,7 +430,7 @@ evaluate("browseAction('import-sysex')")
 assert.equal(messages.at(-1).preset, 'import-sysex')
 evaluate("browseAction('export-sysex')")
 assert.equal(messages.at(-1).preset, 'export-sysex')
-assert.equal(messages.at(-1).values.length, 43)
+assert.equal(messages.at(-1).values.length, 48)
 evaluate("browseAction('cancel')")
 
 evaluate('window.softFocusPresentation([false, false, 0, false, 4])')
@@ -468,8 +476,34 @@ for (const wide of [false, true]) {
   pointer('pointerup', sensitivity.left + sensitivity.span, y)
   assert.deepEqual(messages.slice(-3), [[1,42,0], [2,42,127], [3,42,0]])
   evaluate("operate({action:'reset',id:0})")
-  assert.deepEqual(Array.from(evaluate('offsets.slice(4)')), [64,1,127])
+  assert.deepEqual(Array.from(evaluate('offsets.slice(4)')), [64,1,127,100,0,127,0,0])
   evaluate('offsets[5] = 0')
+}
+
+// Compare appears with the first edit and plays the saved sound only while held.
+for (const [editing, wideKeys] of [[true, false], [false, false], [false, true]]) {
+  evaluate(`editor = ${editing}; expanded = ${wideKeys}; tab = 1; p = original.slice(); offsets.splice(0, 4, 0, 0, 0, 0)
+    window.softFocusSession({id:factory[0].id, name:factory[0].name, baseline:[...original, ...factory[0].mods]})`)
+  const find = () => evaluate("hits.find(h => h.action === 'compare')")
+  assert(!find(), 'Compare hides without edits')
+  evaluate('offsets[4] = 50; offsets[7] = 120; offsets[8] = -3; paint()')
+  assert(!find(), 'Player settings are not edits to the sound')
+  evaluate('offsets[10] = 5; paint()')
+  assert(find(), 'Key shift is part of the sound')
+  evaluate('offsets[10] = 0; p[16] = 12; paint()')
+  const compare = find()
+  assert(!evaluate('hits').some(h => h.action !== 'compare' && h.x + h.w > compare.x && h.y + h.h > compare.y && h.y < compare.y + compare.h))
+  messages.length = 0
+  pointer('pointerdown', compare.x + 20, compare.y + 20)
+  assert.deepEqual(messages, [[10, 0, 1]])
+  assert.match(surface.innerHTML, />Saved</)
+  assert.equal(evaluate('p[16]'), 12, 'The editor keeps the edits')
+  pointer('pointerup', compare.x + 20, compare.y + 20)
+  assert.deepEqual(messages, [[10, 0, 1], [10, 0, 0]])
+  assert.match(surface.innerHTML, />Compare</)
+  pointer('pointerdown', compare.x + 20, compare.y + 20)
+  evaluate('window.softFocusRelease()')
+  assert.deepEqual(messages.at(-1), [10, 0, 0])
 }
 
 console.log('Soft Focus native bridge passed navigation, parameter edits, patch updates, multitouch and Hold.')

@@ -13,5 +13,7 @@
 - (void)learnParameter:(NSInteger)parameter;
 - (void)cancelLearning;
 - (void)removeMappingForParameter:(NSInteger)parameter;
+- (int)valueOfParameter:(NSInteger)parameter;
+- (void)setParameter:(NSInteger)parameter value:(int)value;
 
 @end

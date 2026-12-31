@@ -1,0 +1,164 @@
+# MIDI controllers, Program Change and master tuning. Voices report cents above note 0.
+wait 800
+# The pedal holds a MIDI note and a key after release, until it comes up.
+midi B0 40 7F
+midi 90 3C 64
+wait 60
+midi 80 3C 00
+key 9 down 105 50
+wait 60
+key 9 up
+wait 200
+expect active 2
+midi B0 40 00
+wait 200
+expect active 0
+# Striking a held note again starts it anew without using up more voices.
+midi B0 40 7F
+midi 90 3C 64
+wait 60
+midi 80 3C 00
+wait 60
+midi 90 3C 64
+wait 200
+expect active 1
+midi 80 3C 00
+wait 60
+key 9 down
+wait 60
+key 9 up
+wait 60
+key 9 down
+wait 60
+key 9 up
+wait 200
+expect active 2
+# Reset All Controllers lifts the pedal. All Notes Off ends held notes too.
+midi B0 79 00
+wait 200
+expect active 0
+midi B0 40 7F
+midi 90 3C 64
+wait 60
+midi 80 3C 00
+wait 60
+expect active 1
+midi B0 7B 00
+wait 200
+expect active 0
+midi 90 3C 64
+wait 60
+midi 80 3C 00
+wait 200
+expect active 0
+# The arpeggiator keeps running on notes released under the pedal.
+tap ARP
+midi B0 40 7F
+midi 90 3C 64
+midi 90 40 64
+wait 60
+midi 80 3C 00
+midi 80 40 00
+wait 1000
+expect active >0
+midi B0 40 00
+wait 200
+expect active 0
+tap ARP
+wait 60
+# Volume and expression multiply. Expression resets, volume doesn't.
+expect level 250
+midi B0 07 40
+wait 100
+expect level 63
+midi B0 0B 40
+wait 100
+expect level 16
+midi B0 0B 00
+wait 100
+expect level 0
+midi B0 79 00
+wait 100
+expect level 63
+midi B0 07 7F
+wait 100
+expect level 250
+# Portamento on and off with its own time, whatever the sound says.
+midi 90 3C 64
+wait 60
+expect pitch 6000
+midi B0 41 7F
+midi B0 05 60
+midi 90 48 64
+wait 60
+expect pitch <7000
+midi B0 41 00
+wait 60
+expect pitch 7200
+midi 80 3C 00
+midi 80 48 00
+wait 200
+expect active 0
+# Program Change: 0-15 user sounds, 64-127 factory A01-H08.
+midi C0 47
+wait 60
+expect slot 7
+midi C0 02
+wait 60
+expect slot 66
+midi C0 20
+wait 60
+expect slot 66
+midi C0 40
+wait 60
+expect slot 0
+# Tuning in steps of 0.2 Hz, stored once the knob rests.
+tap GLO
+wait 90
+tap GLO
+wait 90
+tap GLO
+wait 90
+expect page 14
+spin K4 10
+wait 90
+expect tune 10
+midi 90 45 64
+wait 60
+expect pitch 6908
+shot tuning.png
+midi 80 45 00
+wait 2000
+shot system.png
+expect dirty 0
+reboot
+wait 800
+expect tune 10
+midi 90 45 64
+wait 60
+expect pitch 6908
+midi 80 45 00
+
+# In mono, a key struck again under the pedal is the newest note.
+tap GLO
+wait 90
+expect page 12
+spin K1 1
+wait 90
+expect mono 1
+midi B0 40 7F
+midi 90 3C 64
+wait 60
+midi 80 3C 00
+midi 90 43 64
+wait 60
+expect pitch 6708
+midi 80 43 00
+midi 90 3C 64
+wait 60
+expect pitch 6008
+expect active 1
+midi 80 3C 00
+midi B0 40 00
+wait 200
+expect active 0

@@ -111,6 +111,24 @@ After building the browser player, open `/presets/` on the same server in deskto
 
 To back up or clear a bank slot, use the SDK's [companion CLI](https://github.com/charlesvestal/fm1-base/blob/6701f09b64f5ae2ec0f1a79f69b8b72af5f19bd5/docs/COMPANION.md) with files named `bank1` through `bank4`. Press SAVE on an imported tone to choose a user slot, then press SAVE again to store the copy. The new user copy is labeled “Imported tone.” SysEx imports tones only. MKS-50 patch and chord messages are skipped.
 
+## MIDI
+
+| Message | Action |
+| --- | --- |
+| Notes, channel and poly pressure, pitch bend | Play the synth |
+| CC 1 | Modulation |
+| CC 5, CC 65 | Portamento time and on/off. Turn the panel's Glide or Porta to take over again |
+| CC 7, CC 11 | Volume and expression, multiplied together. They stay below the MASTER knob |
+| CC 64 | Sustain pedal, for MIDI and panel keys. With ARP on, it keeps the arpeggio running |
+| CC 120, CC 123 | Panic |
+| CC 121 | Resets modulation, bend, pressure, pedal, portamento and expression, but not volume |
+| Program Change 1–64 | Tones 11–88 of the imported bank in use, otherwise user slots 1–16 |
+| Program Change 65–128 | Factory A01–H08 |
+
+Program Change numbers here start at 1. Some equipment counts from 0. A program with no sound behind it is ignored. Like the PRESETS knob, Program Change replaces the current sound without asking about unsaved edits.
+
+Tune on the SYSTEM page (press GLO three times, or GLOBE and knob 5 on the SMK-37 Elite) sets A4 from 430 to 454 Hz in steps of 0.2 Hz. It applies to every sound and is stored once the knob rests and no notes are playing.
+
 ## SMK-37 Elite
 
 **Experimental hardware beta.** The same synth also builds for the M-VAVE SMK-37 Elite, with a control layout of its own. It has run on one Elite (below). **The first start clears the data the previous firmware stored on the keyboard**, such as projects, presets and samples. RemoteFM1 and browser builds are for the FM-1 only.
@@ -180,6 +198,6 @@ In the view of all banks, the top pads pick a bank and `<` / `>` change between 
 
 The single-precision C engine has six voices at 44.1 kHz. It imports the 64 factory programs, parameter limits and calibration tables from the desktop and iOS sources at build time. Oscillator edges, linear envelope segments, filter tracking, glide, chorus and control-rate modulation differ from the C++ engine. The filter curve is illustrative, with a live 256-point FFT behind it. The display reads from a monitor buffer. No FFT or drawing runs in the render interrupt.
 
-USB and TRS MIDI input support notes, pressure, pitch bend, modulation and panic. No Bluetooth, external clock sync, or MIDI performance output in this build. The app stores its own versioned bank on the FM-1. It leaves the shared preset serialization and iPhone targets unchanged.
+USB and TRS MIDI input support the messages in [MIDI](#midi). No Bluetooth, external clock sync, or MIDI performance output in this build. The app stores its own versioned bank on the FM-1. It leaves the shared preset serialization and iPhone targets unchanged.
 
 To stage the installer alongside the player after both builds, run `python3 fm1/installer.py "$FM1_BASE" 0.1.7 build-fm1/site`.

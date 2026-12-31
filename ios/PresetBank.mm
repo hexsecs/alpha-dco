@@ -11,7 +11,7 @@
 
 namespace juno {
 namespace {
-constexpr NSUInteger bankVersion = 3;
+constexpr NSUInteger bankVersion = 4; // 4 added patch settings. Older apps leave the file alone.
 constexpr NSUInteger maxPresets = 4096;
 constexpr size_t tonesPerBank = 64; // One Program Change group.
 constexpr NSUInteger maxBankBytes = 4 * 1024 * 1024;
@@ -32,6 +32,10 @@ NSString* SourceSignature(const std::vector<sysex::Tone>& tones) {
   for (const auto& tone : tones) {
     const auto bytes = sysex::encode(tone);
     canonical.insert(canonical.end(), bytes.begin(), bytes.end());
+    if (!tone.performance) continue;
+    for (size_t id = glide; id < parameters.size(); ++id)
+      canonical.push_back(uint8_t(tone.patch.get(id) - parameters[id].minimum));
+    canonical.insert(canonical.end(), tone.chord.notes.begin(), tone.chord.notes.end());
   }
   unsigned char digest[CC_SHA256_DIGEST_LENGTH];
   CC_SHA256(canonical.data(), static_cast<CC_LONG>(canonical.size()), digest);
@@ -63,6 +67,12 @@ NSString* NumberedBankName(NSString* name, size_t number) {
   return [[name stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] stringByAppendingString:suffix];
 }
 
+NSArray* ChordNotes(const ChordMemory& chord) {
+  NSMutableArray* notes = [NSMutableArray array];
+  for (unsigned i = 0; i < chord.count; ++i) [notes addObject:@(chord.notes[i])];
+  return notes;
+}
+
 NSMutableDictionary* EmptyBank() {
   return [@{@"version": @(bankVersion), @"user": [NSMutableArray array],
             @"banks": [NSMutableArray array], @"favorites": [NSMutableArray array], @"recent": [NSMutableArray array]} mutableCopy];
@@ -73,14 +83,14 @@ NSMutableDictionary* Decode(NSData* data) {
   id raw = [NSJSONSerialization JSONObjectWithData:data options:0 error:nullptr];
   if (![raw isKindOfClass:NSDictionary.class]) return nil;
   NSDictionary* doc = raw;
-  if (![doc[@"version"] isEqual:@1] && ![doc[@"version"] isEqual:@2] &&
-      ![doc[@"version"] isEqual:@(bankVersion)]) return nil;
+  if (![@[@1, @2, @3, @(bankVersion)] containsObject:doc[@"version"] ?: @0]) return nil;
   const NSUInteger version = [doc[@"version"] unsignedIntegerValue];
+  constexpr NSUInteger firstWithBanks = 3;
   if (![doc[@"user"] isKindOfClass:NSArray.class] || [doc[@"user"] count] > maxPresets) return nil;
 
   NSMutableDictionary* value = EmptyBank();
   NSMutableSet* bankIds = [NSMutableSet setWithArray:@[@"existing", @"personal"]];
-  if (version == bankVersion) {
+  if (version >= firstWithBanks) {
     if (![doc[@"banks"] isKindOfClass:NSArray.class] || [doc[@"banks"] count] > maxPresets) return nil;
     auto* hexOnly = [[NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdef"] invertedSet];
     for (id row in doc[@"banks"]) {
@@ -100,12 +110,18 @@ NSMutableDictionary* Decode(NSData* data) {
     if (![row isKindOfClass:NSDictionary.class]) return nil;
     NSString* id = row[@"id"];
     NSString* name = PresetName(row[@"name"]);
-    NSString* group = version == bankVersion ? row[@"bank"] : @"existing";
+    NSString* group = version >= firstWithBanks ? row[@"bank"] : @"existing";
     Patch patch;
     if (![bankIds containsObject:group] || !UserId(id) || !name || [ids containsObject:id] || !ReadPresetValues(row[@"values"], patch))
       return nil;
     [ids addObject:id];
-    [value[@"user"] addObject:@{@"id": id, @"name": name, @"bank": group, @"values": PresetValues(patch)}];
+    NSMutableDictionary* entry = [@{@"id": id, @"name": name, @"bank": group, @"values": PresetValues(patch)} mutableCopy];
+    ChordMemory chord;
+    if (ReadPresetPerformance(row, chord)) {
+      entry[@"performance"] = @YES;
+      entry[@"chord"] = ChordNotes(chord);
+    }
+    [value[@"user"] addObject:entry];
   }
   // Version 1 had no preference lists. IDs never depend on factory bank order.
   if (version >= 2) {
@@ -166,7 +182,19 @@ bool ReadPresetValues(id values, Patch& patch) {
   return true;
 }
 
-std::optional<PresetSession> PresetBank::program(const std::string& memoryToneId, int number) const {
+bool ReadPresetPerformance(NSDictionary* row, ChordMemory& chord) {
+  chord = {};
+  if (![row[@"performance"] isEqual:@YES]) return false;
+  NSArray* notes = row[@"chord"];
+  if (![notes isKindOfClass:NSArray.class] || notes.count > ChordMemory::maxNotes) return true;
+  for (id note in notes)
+    if ([note isKindOfClass:NSNumber.class] && [note intValue] >= 0 && [note intValue] <= 127)
+      chord.add([note intValue]);
+  chord.enabled = chord.count > 0;
+  return true;
+}
+
+std::optional<BankProgram> PresetBank::program(const std::string& memoryToneId, int number) const {
   if (number < 0 || number > 127) return std::nullopt;
   constexpr int presetGroupStart = 64;
   if (number < presetGroupStart) {
@@ -177,8 +205,9 @@ std::optional<PresetSession> PresetBank::program(const std::string& memoryToneId
       if ([row[@"id"] isEqual:selected]) { group = row[@"bank"]; break; }
     for (NSDictionary* row in rows) {
       if (![row[@"bank"] isEqual:group] || number-- != 0) continue;
-      PresetSession preset;
+      BankProgram preset;
       if (!ReadPresetValues(row[@"values"], preset.patch)) return std::nullopt;
+      preset.performance = ReadPresetPerformance(row, preset.chord);
       preset.id = [row[@"id"] UTF8String];
       preset.name = [row[@"name"] UTF8String];
       preset.baseline = preset.patch;
@@ -189,7 +218,7 @@ std::optional<PresetSession> PresetBank::program(const std::string& memoryToneId
   const auto slot = static_cast<size_t>(number - presetGroupStart);
   if (slot >= std::size(factoryPrograms)) return std::nullopt;
   const auto& program = factoryPrograms[slot];
-  PresetSession preset;
+  BankProgram preset;
   preset.id = program.id;
   preset.name = program.name;
   for (size_t id = 0; id < program.values.size(); ++id)
@@ -287,7 +316,13 @@ NSDictionary* PresetBank::update(NSString* action, NSString* presetId, NSString*
         if (!toneName) toneName = [NSString stringWithFormat:@"Imported Tone %zu", start + i + 1];
         NSString* importedId = [@"user." stringByAppendingString:NSUUID.UUID.UUIDString.lowercaseString];
         if (!result) result = importedId;
-        [entries addObject:@{@"id":importedId, @"name":toneName, @"bank":group, @"values":PresetValues(tone.patch)}];
+        NSMutableDictionary* entry = [@{@"id":importedId, @"name":toneName, @"bank":group,
+                                         @"values":PresetValues(tone.patch)} mutableCopy];
+        if (tone.performance) {
+          entry[@"performance"] = @YES;
+          entry[@"chord"] = ChordNotes(tone.chord);
+        }
+        [entries addObject:entry];
       }
     }
     if (!result) return @{@"bank":value, @"saved":firstExisting, @"duplicate":@YES};

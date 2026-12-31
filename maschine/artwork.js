@@ -71,5 +71,5 @@
   page=6
   v[10]=0
   asset('p6off',0,35,480,237,screen(1))
-  return {images,controls,maps,chorus:Array.from({length:128},(_,n)=>chorusHz(n)),tones:tones.map(t=>t[0]),cutoffs:Array.from({length:128},(_,n)=>{v[16]=n;return cutoffHz()})}
+  return {images,controls,maps,chorus:Array.from({length:128},(_,n)=>chorusHz(n)),cutoffs:Array.from({length:128},(_,n)=>{v[16]=n;return cutoffHz()})}
 }

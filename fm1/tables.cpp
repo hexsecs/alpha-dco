@@ -11,7 +11,9 @@ template <class Function> void table(const char *name, Function f) {
     std::puts("};");
 }
 int main() {
-    static_assert(parameters.size() == 43 && std::size(factoryPrograms) == 64);
+    // The FM-1 stores its tuning separately and has no patch volume, key shift or detune.
+    constexpr size_t count = untunedParameterCount;
+    static_assert(count == 43 && std::size(factoryPrograms) == 64);
     std::puts("static const char *const names[]={");
     for (auto &p : factoryPrograms)
         std::printf("\"%s\",", p.name);
@@ -20,13 +22,13 @@ int main() {
         std::printf("{");
         for (auto v : p.values)
             std::printf("%d,", v);
-        for (size_t i = p.values.size(); i < parameters.size(); ++i)
+        for (size_t i = p.values.size(); i < count; ++i)
             std::printf("%d,", parameters[i].initial);
         std::puts("},");
     }
     std::puts("};\nstatic const int8_t limits[]={");
-    for (auto &p : parameters)
-        std::printf("%d,", p.maximum);
+    for (size_t i = 0; i < count; ++i)
+        std::printf("%d,", parameters[i].maximum);
     std::puts("};");
     table("attackSec", [](int i) { return envelopeTimeSeconds(i); });
     table("breakSec", [](int i) { return envelopeTimeSeconds(i, EnvelopeTime::Break); });

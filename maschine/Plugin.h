@@ -35,11 +35,18 @@ struct Snapshot {
 class Plugin final : public SingleComponentEffect, public IMidiMapping {
   Voice voice;
   Monitor monitor;
-  ChordMemory memory;
+  Library library;
   Panel audio;
   Snapshot published, incoming;
   std::atomic<unsigned> applied{0};
-  static constexpr int controllers[]={kPitchBend,kCtrlModWheel,kAfterTouch,kCtrlSustainOnOff};
+  struct Controller { ParamID id; int number; const TChar* name; double initial; };
+  static constexpr Controller controllers[]={
+    {56,kPitchBend,STR16("Pitch bend"),.5}, {57,kCtrlModWheel,STR16("Mod wheel"),0},
+    {58,kAfterTouch,STR16("Pressure"),0}, {59,kCtrlSustainOnOff,STR16("Sustain"),0},
+    {64,kCtrlVolume,STR16("Volume"),1}, {65,kCtrlExpression,STR16("Expression"),1},
+    {66,kCtrlPortaTime,STR16("Portamento time"),0}, {67,kCtrlPortaOnOff,STR16("Portamento switch"),0}
+  };
+  static_assert(controllers[0].id==firstController && controllers[7].id==idLimit-1);
 
   void syncController(const Panel& p) {
     for(int id:slots) {
@@ -47,11 +54,27 @@ class Plugin final : public SingleComponentEffect, public IMidiMapping {
       SingleComponentEffect::setParamNormalized(id,normalize(key,p.get(key)));
     }
   }
+  void setChord() {
+    auto next=audio.shape;
+    next.enabled=audio.get(chord)==1;
+    next.learning=audio.get(chord)==2;
+    voice.setChord(next);
+  }
+  // The voice stops learning when every key is up. Keep the chord and listen for another.
+  bool learned() {
+    if(audio.get(chord)!=2 || voice.chordMemory().learning) return false;
+    const auto& heard=voice.chordMemory();
+    ChordMemory shape;
+    for(unsigned i=0;i<heard.count;++i) {
+      const int note=heard.notes[i]-12*audio.get(octave);
+      if(note>=0 && note<128) shape.add(note);
+    }
+    if(shape.count) audio.shape=shape;
+    setChord();
+    return shape.count>0;
+  }
   void resetVoice() {
-    memory.panic();
-    memory.restore(audio.shape);
-    memory.setEnabled(audio.get(chord)==1);
-    if(audio.get(chord)==2) memory.arm();
+    setChord();
     voice.setPatch(audio.patch);
     voice.setMonophonic(audio.get(mono) && !audio.get(chord));
     voice.reset(processSetup.sampleRate);
@@ -60,7 +83,7 @@ class Plugin final : public SingleComponentEffect, public IMidiMapping {
   void restorePending() {
     unsigned version=incoming.sequence.load();
     Panel::State bytes;
-    if(version!=applied.load() && incoming.read(bytes,version) && audio.restore(bytes)) {
+    if(version!=applied.load() && incoming.read(bytes,version) && audio.restore(bytes.data(),bytes.size())) {
       resetVoice();
       published.store(audio);
       applied=version;
@@ -87,30 +110,19 @@ class Plugin final : public SingleComponentEffect, public IMidiMapping {
     } else return;
     if(channel<0 || channel>15 || key<0 || key>127) return;
     int status=e.type==Event::kPolyPressureEvent?0xa0:on?0x90:0x80;
-    MidiMessage msg{uint8_t(status|channel),uint8_t(key),uint8_t(velocity)};
-    if(audio.get(chord)==2) {
-      memory.observe(1,msg,0);
-      if(memory.state()==ChordMemory::On) {
-        audio.shape=memory.saved();
-        memory.arm();
-        published.store(audio);
-      }
-    }
-    const int shift=12*audio.get(octave)+audio.get(transpose);
-    memory.route(msg,[&](MidiMessage note) {
-      voice.midi(0,note.status,note.first+shift,note.second);
-    });
+    const int shifted=key+12*audio.get(octave);
+    voice.midi(0,status|channel,shifted,velocity);
   }
   static int plainVelocity(float value) {
     return std::isfinite(value)?int(std::lround(127*std::clamp(value,0.f,1.f))):0;
   }
-  void controller(int id,double value) {
+  void controller(int number,double value) {
     int x=int(std::lround(value*127)),bend=int(std::lround(value*16383));
     for(int ch=0;ch<16;++ch) {
-      switch(controllers[id-size]) {
+      switch(number) {
         case kPitchBend: voice.midi(0,0xe0|ch,bend&127,bend>>7); break;
         case kAfterTouch: voice.midi(0,0xd0|ch,x,0); break;
-        default: voice.midi(0,0xb0|ch,controllers[id-size],x);
+        default: voice.midi(0,0xb0|ch,number,x);
       }
     }
   }
@@ -138,42 +150,56 @@ public:
   tresult PLUGIN_API initialize(FUnknown* context) override {
     auto r=SingleComponentEffect::initialize(context);
     if(r!=kResultOk) return r;
+    // The instrument must still play if the card can't be read.
+    try { library.load(Library::folder()); } catch (...) {}
+    audio.library=&library;
     addEventInput(STR16("Pads"));
     addAudioOutput(STR16("Stereo"),SpeakerArr::kStereo);
     for(int id:slots) {
       auto p=spec(canonical(id));
       char name[80];
-      std::snprintf(name,sizeof name,"%s%s",p.name,id>=count?" (link)":"");
+      std::snprintf(name,sizeof name,"%s%s",p.name,canonical(id)!=id?" (link)":"");
       String128 title;
       UString(title,128).fromAscii(name);
       auto param=new RangeParameter(title,id,nullptr,p.minimum,p.maximum,p.initial,p.maximum-p.minimum);
       param->setPrecision(0);
       parameters.addParameter(param);
     }
-    const TChar* labels[]={STR16("Pitch bend"),STR16("Mod wheel"),STR16("Pressure"),STR16("Sustain")};
-    for(int i=0;i<4;++i)
-      parameters.addParameter(labels[i],nullptr,0,i?0.:.5,ParameterInfo::kIsHidden|ParameterInfo::kIsReadOnly,size+i);
+    for(const auto& c:controllers)
+      parameters.addParameter(c.name,nullptr,0,c.initial,ParameterInfo::kIsHidden|ParameterInfo::kIsReadOnly,c.id);
     published.store(audio);
     syncController(audio);
     return kResultOk;
   }
   tresult PLUGIN_API getMidiControllerAssignment(int32 bus,int16 ch,CtrlNumber number,ParamID& id) override {
     if(bus==0 && ch>=0 && ch<16)
-      for(int i=0;i<4;++i) if(controllers[i]==number) { id=size+i; return kResultOk; }
+      for(const auto& c:controllers) if(c.number==number) { id=c.id; return kResultOk; }
     return kResultFalse;
   }
   tresult PLUGIN_API getParamStringByValue(ParamID id,ParamValue x,String128 str) override {
     if(!std::isfinite(x)) return kInvalidArgument;
-    if(id>=size) return SingleComponentEffect::getParamStringByValue(id,x,str);
+    if(!isControl(id)) return SingleComponentEffect::getParamStringByValue(id,x,str);
     int key=canonical(id),n=plain(key,x);
     const char* env[]={"Normal","Inverse","Dyn +","Dyn -"};
     const char* amp[]={"Env","Gate","Env dyn","Gate dyn"};
     const char* range[]={"4'","8'","16'","32'"};
-    char buffer[24];
+    char buffer[40];
     const char* value=buffer;
     switch(key) {
-      case bank: value=n?"B":"A"; break;
-      case tone: std::snprintf(buffer,sizeof buffer,"%02d",n+1); break;
+      case bank:
+        if(n<factoryBanks) std::snprintf(buffer,sizeof buffer,"%c",'A'+n);
+        else std::snprintf(buffer,sizeof buffer,"I%d",n-factoryBanks+1);
+        break;
+      case tone: {
+        // The panel takes the name from this text.
+        Panel shown;
+        shown.library=&library;
+        shown.put(bank,plain(bank,getParamNormalized(bank)));
+        shown.put(tone,n);
+        std::snprintf(buffer,sizeof buffer,"%02d %.27s",n+1,shown.name());
+        break;
+      }
+      case firstLateId: std::snprintf(buffer,sizeof buffer,"%.1f Hz",tuningHz(n)); break;
       case mono: value=n?"Mono":"Poly"; break;
       case chord: value=n==2?"Learn":n?"On":"Off"; break;
       case chorus: case portamento: value=n?"On":"Off"; break;
@@ -187,15 +213,13 @@ public:
   }
   tresult PLUGIN_API setParamNormalized(ParamID id,double x) override {
     if(!std::isfinite(x)) return kInvalidArgument;
-    if(id>=size) return SingleComponentEffect::setParamNormalized(id,x);
+    if(!isControl(id)) return SingleComponentEffect::setParamNormalized(id,x);
     int key=canonical(id);
     if((key==bank || key==tone) && plain(key,x)!=plain(key,getParamNormalized(id))) {
       Panel next;
-      for(int i=0;i<count;++i) {
-        int n=plain(i,getParamNormalized(i));
-        if(i<bank) next.patch.set(i,n);
-        else next.extra[i-bank]=n;
-      }
+      next.library=&library;
+      for(int other:slots)
+        if(canonical(other)==other) next.put(other,plain(other,getParamNormalized(other)));
       next.set(key,plain(key,x));
       syncController(next);
     } else {
@@ -229,7 +253,7 @@ public:
     Panel::State bytes;
     Panel next;
     int32 n=0;
-    if(stream->read(bytes.data(),bytes.size(),&n)!=kResultOk || n!=bytes.size() || !next.restore(bytes))
+    if(stream->read(bytes.data(),bytes.size(),&n)!=kResultOk || n<0 || !next.restore(bytes.data(),n))
       return kResultFalse;
     incoming.store(next);
     syncController(next);
@@ -237,7 +261,7 @@ public:
   }
   tresult PLUGIN_API process(ProcessData& data) override {
     restorePending();
-    Queue queues[size+4]{};
+    Queue queues[idLimit]{};
     int nextChange=data.numSamples+1;
     if(auto in=data.inputParameterChanges) {
       for(int i=0;i<in->getParameterCount();++i) {
@@ -266,7 +290,7 @@ public:
         nextChange=data.numSamples+1;
         auto old=audio;
         // Select the factory tone first. Explicit edits at this offset win.
-        bool touched[size]{};
+        bool touched[idLimit]{};
         for(int id:slots) {
           auto& q=queues[id];
           while(q.source && q.frame<=frame) {
@@ -280,7 +304,8 @@ public:
         if(audio.extra!=old.extra || !(audio.patch==old.patch)) {
           dirty=true;
           if(audio.get(mono)!=old.get(mono) || audio.get(chord)!=old.get(chord) ||
-             audio.get(octave)!=old.get(octave) || audio.get(transpose)!=old.get(transpose)) resetVoice();
+             audio.get(octave)!=old.get(octave)) resetVoice();
+          else if(audio.get(chord) && !audio.shape.sameShape(old.shape)) resetVoice();
           else voice.setPatch(audio.patch);
           if(auto changes=data.outputParameterChanges) {
             for(int id:slots) {
@@ -292,15 +317,16 @@ public:
             }
           }
         }
-        for(int id=size;id<size+4;++id) {
-          auto& q=queues[id];
-          while(q.source && q.frame<=frame) { controller(id,q.x); q.advance(); }
+        for(const auto& c:controllers) {
+          auto& q=queues[c.id];
+          while(q.source && q.frame<=frame) { controller(c.number,q.x); q.advance(); }
           if(q.source) nextChange=std::min(nextChange,q.frame);
         }
       }
       while(pending && e.sampleOffset<=frame) { event(e); pending=nextEvent(); }
       if(frame<data.numSamples) {
         const auto sample=voice.tickStereo();
+        dirty|=learned();
         monitor.push(float(.5*(sample.left+sample.right)));
         if(out) {
           out->channelBuffers32[0][frame]=float(sample.left);

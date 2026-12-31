@@ -4,8 +4,8 @@ enum { HOME, OSC, PITCH, FILTER, ENV, LFO, AMP, SEQ, MACRO, SYSTEM, SAVE_AS, PAG
 enum { PAD_PAGES = MACRO }; // the first eight pages, one for each top pad
 static const char *const title[] = {"PLAY", "OSC", "PITCH", "FILTER", "ENV", "LFO",
                                     "AMP",  "ARP/SEQ", "MACRO", "SYSTEM", "SAVE AS"};
-// Knob targets that are not stored in the sound follow its parameters.
-enum { MACRO_KNOB = NP, VOLUME, SOUND };
+// More knob targets that are not stored in the sound.
+enum { VOLUME = MACRO_KNOB + 1, SOUND };
 enum { KNOBS = 8 };
 static const int8_t mapping[][KNOBS] = {
     [HOME] = {VOLUME, SOUND, MACRO_KNOB, 40, 36, 37, 38, 39},
@@ -17,7 +17,7 @@ static const int8_t mapping[][KNOBS] = {
     [AMP] = {22, 2, 23, 10, 34, -1, -1, -1},
     [SEQ] = {TEMPO, DIRECTION, ARP_OCT, GATE, STEP, NOTE, LENGTH, SPEED},
     [MACRO] = {-1, -1, -1, -1, -1, -1, -1, -1},
-    [SYSTEM] = {CHANNEL, OCTAVE, TRANSPOSE, 35, -1, -1, -1, -1},
+    [SYSTEM] = {CHANNEL, OCTAVE, TRANSPOSE, 35, TUNE, -1, -1, -1},
     [SAVE_AS] = {-1, -1, -1, -1, -1, -1, -1, -1},
 };
 enum { TONE, TIMES, LEVELS, FADER_BANKS };

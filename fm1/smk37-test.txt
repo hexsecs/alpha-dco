@@ -383,7 +383,13 @@ shot smk-chorus.png
 tap GLO
 wait 60
 expect page 9
+# Knob 5 tunes the instrument, and MIDI shares the FM-1's messages.
+spin K5 10
+wait 60
+expect tune 10
 shot smk-system.png
+tap GLO
+wait 60
 press GLO
 key37 5 down
 wait 600
@@ -431,4 +437,25 @@ reboot
 wait 800
 expect slot 68
 expect volume 91
+expect tune 10
 shot smk-restart.png
+
+# Tuning, volume and Program Change over MIDI work as on the FM-1.
+midi 90 3C 64
+wait 200
+expect pitch 6008
+expect level 513
+midi B0 07 40
+wait 200
+expect level 130
+midi B0 07 7F
+midi 80 3C 00
+wait 200
+midi C0 41 00
+wait 60
+expect slot 1
+expect library 0
+midi C0 40 00
+wait 60
+expect slot 0
+expect volume 91

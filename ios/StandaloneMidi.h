@@ -59,7 +59,10 @@ public:
         send(message);
         break;
       case 0xb0:
-        if (key == 1 || key == 5 || key == 65) {
+        if (key == 7) {
+          channel.volume = true;
+          send(message);
+        } else if (key == 1 || key == 5 || key == 11 || key == 65) {
           channel.expression = true;
           send(message);
         } else if (key == 64) {
@@ -86,6 +89,12 @@ public:
       auto& channel = found->second[index];
       channel.held.reset();
       releaseUnheld(channel, index, send);
+      if (channel.volume) {
+        // Don't leave the synth quiet after the controller that turned it down is gone.
+        bool shared = false;
+        for (const auto& other : sources) shared |= other.first != source && other.second[index].volume;
+        if (!shared) send({static_cast<uint8_t>(0xb0 | index), 7, 127});
+      }
       if (!channel.expression) continue;
       bool remaining = false;
       for (const auto& other : sources)
@@ -99,7 +108,12 @@ public:
   template<class Send>
   void panic(const Send& send) {
     owners = {};
-    for (auto& source : sources) source.second = {};
+    for (auto& source : sources)
+      for (auto& channel : source.second) {
+        const bool volume = channel.volume;
+        channel = {};
+        channel.volume = volume;
+      }
     for (int channel = 0; channel < 16; ++channel) {
       send({static_cast<uint8_t>(0xb0 | channel), 64, 0});
       send({static_cast<uint8_t>(0xb0 | channel), 120, 0});
@@ -110,7 +124,7 @@ public:
 private:
   struct Channel {
     std::bitset<128> held, sounding;
-    bool sustain = false, expression = false;
+    bool sustain = false, expression = false, volume = false;
   };
 
   std::unordered_map<Source, std::array<Channel, 16>> sources;

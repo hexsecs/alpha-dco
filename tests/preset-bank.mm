@@ -92,7 +92,7 @@ int main() {
     assert([legacy writeToURL:primary options:NSDataWritingAtomic error:nullptr]);
     assert([PresetBank(root).read()[@"user"] count] == 3);
     assert(bank.edit(@"favorite", @"factory.soft-focus", nil, nullptr));
-    assert([PresetBank(root).read()[@"version"] isEqual:@3]);
+    assert([PresetBank(root).read()[@"version"] isEqual:@4]);
 
     // A v2 library retains its stable IDs and preferences when grouped.
     NSString* existingId = original[0][@"id"];
@@ -163,6 +163,23 @@ int main() {
     assert(!result[@"duplicate"] && [result[@"bank"][@"banks"] count] == added);
     assert([result[@"imported"][@"tones"] isEqual:@2]);
     assert([[result[@"bank"][@"banks"] lastObject][@"name"] isEqual:@"01234567890123456789012345678901234567 3"]);
+
+    // An MKS-50 patch keeps its settings and chord through a rename and a fresh read.
+    sysex::Tone memory{"Stab", patch};
+    memory.performance = true;
+    assert(memory.patch.set(glide, 40) && memory.patch.set(keyShift, -12));
+    for (int note : {60, 63, 67}) memory.chord.add(note);
+    result = bank.importTones({memory}, @"Patches");
+    NSString* patchId = result[@"saved"];
+    assert(bank.edit(@"rename", patchId, @"Rave Stab", nullptr));
+    const auto recalled = PresetBank(root).program(patchId.UTF8String, 0);
+    assert(recalled && recalled->performance && recalled->chord.state() == ChordMemory::On && recalled->chord.count == 3);
+    assert(recalled->patch.get(glide) == 40 && recalled->patch.get(keyShift) == -12);
+    memory.chord = {};
+    assert(![bank.importTones({memory}, @"Patches")[@"duplicate"] boolValue]);
+    memory.performance = false;
+    result = bank.importTones({memory}, @"Tone");
+    assert(!bank.program([result[@"saved"] UTF8String], 0)->performance);
 
     assert([@"{\"version\":99,\"user\":[]}" writeToURL:primary atomically:YES
                                                  encoding:NSUTF8StringEncoding error:nullptr]);

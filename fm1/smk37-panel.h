@@ -648,6 +648,10 @@ static void panelInput(void) {
         startedAt = plat_ms();
         soundLoaded();
     }
+    if (receiveProgram()) {
+        cancelPrompts();
+        soundLoaded();
+    }
     checkLibrary();
     if ((askLoad != NO_PAD || askClear) && !confirming())
         cancelPrompts();
@@ -677,4 +681,5 @@ static void panelInput(void) {
     publish();
     showLights(held);
     saveVolume();
+    saveTuning();
 }

@@ -1043,6 +1043,8 @@ constexpr bool CompleteFieldMap() {
   ++counts[juno::glide];
   ++counts[juno::portamento];
   ++counts[juno::modulationSensitivity];
+  // The app's settings and a plug-in host's parameter list show these.
+  for (int id : {juno::masterTune, juno::transpose, juno::patchVolume, juno::keyShift, juno::detune}) ++counts[id];
   add(oscMenus);
   add(oscFaders);
   add(filterMenus);
@@ -1053,7 +1055,7 @@ constexpr bool CompleteFieldMap() {
   for (int count : counts) if (count != 1) return false;
   return true;
 }
-static_assert(CompleteFieldMap(), "Every patch parameter must have exactly one editor control");
+static_assert(CompleteFieldMap(), "Every patch parameter must have exactly one control");
 
 class ResetButton final : public IVButtonControl {
 public:
@@ -1281,6 +1283,42 @@ private:
   bool pressed = false;
 };
 
+// Plays the saved sound while held. Shown only when the sound has edits.
+class CompareButton final : public IControl {
+public:
+  explicit CompareButton(std::function<void(bool)> change) : IControl(IRECT()), onChange(std::move(change)) {
+    SetAccessibleRole(EAccessibleRole::Button);
+    SetAccessibleLabel("Compare, hold to hear the saved sound");
+  }
+
+  void OnMouseDown(float, float, const IMouseMod&) override { Set(true); }
+  void OnMouseUp(float, float, const IMouseMod&) override { Set(false); }
+  void OnTouchCancelled(float, float, const IMouseMod&) override { Set(false); }
+
+  void Hide(bool hidden) override {
+    if (hidden) Set(false);
+    IControl::Hide(hidden);
+  }
+
+  void Draw(IGraphics& g) override {
+    const auto button = mRECT.GetFromTop(24).GetPadded(-1);
+    if (pressed) g.FillRoundRect(accent, button, 4);
+    else g.DrawRoundRect(line, button, 4);
+    g.DrawText(IText(12.f, pressed ? paper : ink, "Inter-Bold"), pressed ? "Saved sound" : "Compare", button);
+  }
+
+private:
+  void Set(bool on) {
+    if (pressed == on) return;
+    pressed = on;
+    onChange(on);
+    SetDirty(false);
+  }
+
+  std::function<void(bool)> onChange;
+  bool pressed = false;
+};
+
 class Editor final : public IControl {
 public:
   explicit Editor(IGraphics& graphics)
@@ -1291,6 +1329,7 @@ public:
     programCode = Add(new ITextControl(IRECT(), "PRESET",
       IText(11.f, quiet, "DM-Mono").WithAlign(EAlign::Near)));
     presetName = Add(new PresetNameButton([this](IControl*) { OpenSoftFocusPresets(&ui); }));
+    compareButton = Add(new CompareButton([this](bool on) { Plugin().SetComparing(on); }));
     octaveTitle = MakeLabel("Octave", 12.f);
     octaveValue = Add(new ITextControl(IRECT(), "0", IText(14.f, ink, "DM-Mono")));
     const auto trim = style.WithDrawFrame(false).WithShowValue(false).WithColor(kFG, paper)
@@ -1398,6 +1437,7 @@ public:
 
   void OnGUIIdle() override {
     UpdateChord();
+    UpdateCompare();
     const auto preset = static_cast<AlphaJuno*>(GetDelegate())->CurrentPresetSession();
     presetName->SetName(preset.name);
     const auto code = preset.id == presetCodeId ? presetCode :
@@ -1443,13 +1483,16 @@ public:
     for (auto* item : oscSections) item->Hide(true);
     pickerDone->Hide(true);
     pickerHint->Hide(true);
-    for (auto* item : controls) item->Hide(true);
+    // Settings such as Master Tune have no control here.
+    for (auto* item : controls) if (item) item->Hide(true);
     for (auto* item : std::initializer_list<IControl*>{
            brand, programCode, presetName, heading, reset, portraitReset, zeroHint,
            envelope, filter, chorus, octaveTitle, octaveDown, octaveUp, octaveValue, holdButton,
            graphSize, monitorTabs}) item->Hide(true);
     if (settingsButton) settingsButton->Hide(true);
     chordButton->Hide(true);
+    compareAllowed = false;
+    compareButton->Hide(true);
     envelope->EnableEditing(portrait);
     filter->EnableEditing(portrait);
     if (!portrait) graphExpanded = false;
@@ -1578,6 +1621,12 @@ private:
     shownChord = chord.pack();
     chordButton->SetChord(chord);
     holdButton->SetDisabled(chord.learning);
+  }
+
+  // The button leaves with the last edit, unless a finger is still on it.
+  void UpdateCompare() {
+    const bool show = compareAllowed && (Plugin().HasEdits() || Plugin().IsComparing());
+    if (compareButton->IsHidden() == show) compareButton->Hide(!show);
   }
 
   void UpdateKeyboardLabels() {
@@ -1737,6 +1786,10 @@ private:
     const auto presetRow = canvas.GetReducedFromTop(45).GetFromTop(57);
     Position(*programCode, presetRow.GetFromTop(22));
     presetName->Place(presetRow.GetReducedFromTop(19), 34.f);
+    // The touch area reaches a little into the name's row.
+    compareButton->SetTargetAndDrawRECTs(presetRow.GetFromTop(30).GetFromRight(98));
+    compareAllowed = true;
+    UpdateCompare();
     Position(*tabs, canvas.GetReducedFromTop(103).GetFromTop(39));
     tabs->SetDisabled(false);
 
@@ -1919,6 +1972,8 @@ private:
   IVButtonControl* holdButton = nullptr;
   ChordButton* chordButton = nullptr;
   uint64_t shownChord = 0;
+  CompareButton* compareButton = nullptr;
+  bool compareAllowed = false;
   GraphSizeButton* graphSize = nullptr;
   bool graphExpanded = false;
   PageTabs* monitorTabs = nullptr;

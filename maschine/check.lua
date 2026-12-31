@@ -3,6 +3,7 @@ local file=assert(io.open(arg[2]))
 local styles=file:read("*a")
 file:close()
 local focus=0
+local shown={}
 local function noop() end
 local function label()
     return {
@@ -10,7 +11,7 @@ local function label()
             assert(style=="HeadButton" or styles:find("Label."..style.." ",1,true),style)
             self.styleID=style
         end,
-        setText=noop,setVisible=noop,setSelected=noop,setEnabled=noop,setNoAlign=noop,
+        setText=function(_,value) shown[value]=true end,setVisible=noop,setSelected=noop,setEnabled=noop,setNoAlign=noop,
         setPos=function(self,x,y) assert(x>=0 and x<480 and y>=35 and y<272,self.styleID) end
     }
 end
@@ -27,12 +28,13 @@ function ScreenMaschine()
         ScreenButton={label(),label(),label(),label(),label(),label(),label(),label()}}
 end
 local value=0
+local text="80"
 MaschineHelper={getModulatedValueNormalized=function() return value end,isAutoWriting=noop}
 NI={DATA={ParameterCache={
     getFocusPage=function() return focus end,
     advanceFocusPage=function(_,up) focus=focus+(up and 1 or -1) end,
     getParameterByPosition=function(_,n) return n end}},
-    GUI={insertLabel=label,ParameterWidgetHelper={getValueString=function() return "80" end}},
+    GUI={insertLabel=label,ParameterWidgetHelper={getValueString=function() return text end}},
     HW={FEATURE={PADS=true}}}
 NHLController={setPadMode=noop,setEncoderMode=noop}
 dofile(arg[1])
@@ -51,6 +53,12 @@ for _,n in ipairs({0,1,.2,.4,.5,.6,.8,.33,.67}) do
         end
         p:refresh(false)
     end
+end
+-- A factory tone reads A01, an imported one I12-01. The knob row shows only the number.
+p:go(1)
+for bank,code in pairs({H="H01",I12="I12-01"}) do
+    p:draw(1,{0,0,0,0,0,0,0,0},{bank,"01 Rave Siren","Poly","Off","0","0","0","0"})
+    assert(shown["Rave Siren"] and shown[code.."    /    Poly"] and shown["Tone 01"])
 end
 p:go(6)
 local turned={}

@@ -5,6 +5,8 @@
 #include "readout.h"
 #include "import-bank.h"
 
+// A knob on the SYSTEM page that belongs to the instrument, not to a sound.
+enum { TUNE = NP, MACRO_KNOB };
 #if PLAT_SMK37
 #include "smk37-pages.h"
 #else
@@ -46,7 +48,7 @@ static const int8_t mapping[][4] = {{36, 37, 38, 39},
                                     {22, 2, 23, 35},
                                     {MONO, 41, 40, 42},
                                     {CHANNEL, 35, 42, -1},
-                                    {OCTAVE, TRANSPOSE, CHORD, -1},
+                                    {OCTAVE, TRANSPOSE, CHORD, TUNE},
                                     {TEMPO, DIRECTION, ARP_OCT, GATE},
                                     {STEP, NOTE, LENGTH, SPEED}};
 #endif
@@ -57,7 +59,7 @@ static const char *const label[] = {
     "Rate",     "Delay",   "T1",       "L1",       "T2",      "L2",       "T3",    "L3",
     "T4",       "Key",     "Ch Rate",  "Bend",     "Bright",  "Time",     "Rate",  "Depth",
     "Glide",    "Porta",   "Mod Sens", "Mono",     "Channel", "Octave",   "Semi",  "BPM",
-    "Down",     "Octaves", "Gate",     "Length",   "Step",    "Note",     "Speed", "Chord"};
+    "Down",     "Octaves", "Gate",     "Length",   "Step",    "Note",     "Speed", "Chord",    "Tune"};
 // Slots 0-63 are the factory bank and 64-79 the user bank. Browser banks follow the same order.
 enum { FACTORY = sizeof names / sizeof *names, USERS = 16, SLOTS = FACTORY + USERS };
 enum { BROWSE_FACTORY, BROWSE_USER, BROWSE_IMPORT, BROWSE_BANKS = BROWSE_IMPORT + IMPORT_BANKS };
@@ -81,9 +83,13 @@ static struct {
     Program slot[USERS];
     uint8_t current; // 0-15 factory or 16-31 user, unchanged since 0.1.5
 #if PLAT_SMK37
-    uint8_t reserved, volume; // the reserved byte is for a setting shared with the FM-1
+    int8_t tune; // Was reserved, always zero.
+    uint8_t volume;
+#else
+    int8_t tune; // Was padding, always zero, so banks saved before 0.1.8 load at 440 Hz.
 #endif
 } bank;
+_Static_assert(sizeof bank == 1560, "A different size would discard the saved user sounds");
 static Program edit;
 static ImportedBank imports[IMPORT_BANKS];
 static char importedName[11];
@@ -91,6 +97,7 @@ static int browsing, browseBank, browseTone, discardPrompt, loadedBank = -1, loa
 static Controls controlsUI;
 static int page, slot, routeIndex, saveSlot, savedPos, dirty, recording, graph, recordIndex;
 static uint32_t buttons, downAt[NB], consumed, blocked, lastHome, until, keysDown;
+static uint32_t tunedAt; // When the tuning last changed, until it is stored.
 static int previous[NB], focus = -1;
 static const char *notice;
 static char detail[18];
@@ -102,6 +109,8 @@ static int minimum(int id) {
         return -3;
     if (id == TRANSPOSE)
         return -12;
+    if (id == TUNE)
+        return -50; // 430 Hz
     if (id == TEMPO)
         return 40;
     if (id == GATE)
@@ -109,11 +118,12 @@ static int minimum(int id) {
     return id == LENGTH || id == STEP || id == ARP_OCT;
 }
 static int maximum(int id) {
-    static const int extra[] = {1, 16, 3, 12, 127, 1, 3, 95, 16, 16, 127, 3, 1};
+    static const int extra[] = {1, 16, 3, 12, 127, 1, 3, 95, 16, 16, 127, 3, 1, 70}; // TUNE ends at 454 Hz
     return id < 43 ? limits[id] : extra[id - 43];
 }
 static void publish(void) {
     controlsUI.sound = edit.sound;
+    controlsUI.tune = bank.tune;
     unsigned next = published ^ 1;
     control[next] = controlsUI;
     published = next;
@@ -269,6 +279,7 @@ void app_init(void) {
         bank.current >= 16 + USERS) {
         bank.magic = 0x41444331;
         bank.current = 0;
+        bank.tune = 0;
 #if PLAT_SMK37
         bank.volume = 96;
 #endif
@@ -282,6 +293,8 @@ void app_init(void) {
             selectProgram(i);
             bank.slot[i] = edit;
         }
+    if (bank.tune < minimum(TUNE) || bank.tune > maximum(TUNE))
+        bank.tune = 0;
     for (int i = 0; i < IMPORT_BANKS; i++)
         app_file_changed(OBJ_IMPORT1 + i);
     selectProgram(bank.current < 16 ? bank.current : FACTORY + bank.current - 16);
@@ -310,6 +323,35 @@ static void saveProgram(int dest) {
     savedPos = edit.pos;
     page = HOME;
     app_say("SAVED", "");
+}
+// Tuning stores itself once the knob has rested and nothing is sounding.
+static void saveTuning(void) {
+    if (!tunedAt || plat_ms() - tunedAt < 1500 || monitor.active || controlsUI.play || app_file_busy())
+        return;
+    tunedAt = 0;
+    if (plat_store_save(OBJ_SETTINGS, &bank, sizeof bank))
+        app_say("SAVE FAILED", "");
+}
+// Program Change numbers follow the Juno. 0-63 pick from the imported bank in use, or
+// from the user sounds. 64-127 pick a factory sound.
+static int receiveProgram(void) {
+    int number = programRequest;
+    if (number < 0)
+        return 0;
+    programRequest = -1;
+    int imported = loadedBank >= 0 && browseCount(loadedBank);
+    if (number >= 64)
+        selectProgram(number - 64);
+    else if (imported && number < browseCount(loadedBank))
+        loadImported(loadedBank, number);
+    else if (!imported && number < USERS)
+        selectProgram(FACTORY + number);
+    else
+        return 0;
+    browsing = discardPrompt = 0;
+    if (page == SAVE_AS)
+        page = HOME;
+    return 1;
 }
 static int routed(Route r, int pos) {
     int t = pos;
@@ -354,6 +396,16 @@ static void adjust(int id, int delta) {
     int8_t *p = edit.sound.p;
     if (id < 0)
         return;
+    if (id == TUNE) {
+        int next = bound(bank.tune + delta, minimum(id), maximum(id));
+        if (next != bank.tune)
+            tunedAt = plat_ms() | 1;
+        bank.tune = next;
+        focus = id;
+        notice = 0;
+        until = plat_ms() + 680;
+        return;
+    }
     int next = bound(p[id] + delta, minimum(id), maximum(id));
     if (id == NOTE)
         edit.sound.sequence[p[STEP] - 1] = next;
@@ -421,7 +473,7 @@ static void encoder(int role, int delta, uint32_t btn) {
             adjust(TRANSPOSE, delta);
         } else {
             macroSet(edit.pos + delta);
-            focus = NP;
+            focus = MACRO_KNOB;
             until = plat_ms() + 750;
         }
     } else {
@@ -578,6 +630,7 @@ static uint32_t sectionLight(void) {
 }
 
 static void panelInput(void) {
+    receiveProgram();
     uint32_t btn = plat_buttons(), now = plat_ms();
     touch_poll();
     uint32_t keys = touch_keys();
@@ -638,12 +691,14 @@ static void panelInput(void) {
             if (recordIndex == 16)
                 recording = 0;
         }
+        controlsUI.strike[i] += play && !controlsUI.velocity[i];
         controlsUI.velocity[i] = play ? touch_vel(i) : 0;
         controlsUI.pressure[i] = play ? touch_pressure(i) : 0;
     }
     buttons = btn;
     keysDown = keys;
     publish();
+    saveTuning();
     plat_glow(1);
     plat_leds(btn | (browsing ? DOWN(B_PLAY) : sectionLight()) | (dirty ? DOWN(B_SAVE) : 0) | (controlsUI.arp ? DOWN(B_ARP) : 0) |
                   (recording ? DOWN(B_REC) : 0) | (controlsUI.play ? DOWN(B_PLAY) : 0),
@@ -667,6 +722,18 @@ static const char *number(int n) {
     if (n < 0)
         *--t = '-';
     return t;
+}
+// Master tuning in hertz with one decimal, such as 442.0.
+static const char *tuneText(void) {
+    static char text[6];
+    int tenths = 4400 + 2 * bank.tune;
+    for (int i = 4; i >= 0; i--)
+        if (i != 3) {
+            text[i] = '0' + tenths % 10;
+            tenths /= 10;
+        }
+    text[3] = '.';
+    return text;
 }
 static void centered(int x, int y, const felucca_font_t *font, const char *text, uint16_t color) {
     cv_text(x - text_w(font, text) / 2, y, font, text, color);
@@ -871,7 +938,7 @@ static void drawQuickValue(void) {
 #if PLAT_SMK37
     int v = valueOf(focus);
 #else
-    int v = focus == NP ? edit.pos : edit.sound.p[focus];
+    int v = focus == MACRO_KNOB ? edit.pos : focus == TUNE ? 0 : edit.sound.p[focus];
 #endif
     const float *curve = focus == 26   ? attackSec
                          : focus == 28 ? breakSec
@@ -887,14 +954,14 @@ static void drawQuickValue(void) {
     if (*valueText(focus, v) > '9' || focus == 6)
         centered(120, 42, &FONT_L, valueText(focus, v), ORANGE);
     else
-        centered(120, curve || faderHint ? 22 : 31, &FONT_VALUE, number(v), ORANGE);
+        centered(120, curve || faderHint ? 22 : 31, &FONT_VALUE, focus == TUNE ? tuneText() : number(v), ORANGE);
     if (faderHint) {
         centered(120, 98, &FONT_B, faderHint > 0 ? "Move the fader up" : "Move the fader down", INK);
         return;
     }
 #else
-    centered(120, curve ? 2 : 7, &FONT_M, focus == NP ? "MACRO" : label[focus], INK);
-    centered(120, curve ? 22 : 31, &FONT_VALUE, number(v), ORANGE);
+    centered(120, curve ? 2 : 7, &FONT_M, focus == MACRO_KNOB ? "MACRO" : label[focus], INK);
+    centered(120, curve ? 22 : 31, &FONT_VALUE, focus == TUNE ? tuneText() : number(v), ORANGE);
 #endif
     if (curve) {
         const char *unit = focus == 24 || focus == 34 ? "mHz" : "ms";
@@ -1033,11 +1100,13 @@ static void drawPanel(void) {
             continue;
         else {
             name = label[id];
-            v = edit.sound.p[id];
+            v = id == TUNE ? bank.tune : edit.sound.p[id];
             lo = minimum(id);
             hi = maximum(id);
             if (hi == 1)
                 value = v ? "On" : "Off";
+            if (id == TUNE)
+                value = tuneText();
             if (id == 6) {
                 static const char *const ranges[] = {"4'", "8'", "16'", "32'"};
                 value = ranges[v];
@@ -1074,7 +1143,13 @@ void app_frame(void) {
 }
 #ifdef PLAT_HOST
 int app_expect(const char *what, int *got) {
-    if (!strcmp(what, "page"))
+    if (!strcmp(what, "tune"))
+        *got = bank.tune;
+    else if (!strcmp(what, "pitch"))
+        *got = voicePitch();
+    else if (!strcmp(what, "level"))
+        *got = outputLevel();
+    else if (!strcmp(what, "page"))
         *got = page;
     else if (!strcmp(what, "browse"))
         *got = browsing;

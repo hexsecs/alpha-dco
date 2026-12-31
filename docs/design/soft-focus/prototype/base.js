@@ -155,6 +155,14 @@ if(typeof chordAvailable!=='undefined'&&chordAvailable){
  hit(546+d,0,44,52,'oct',-1);hit(617+d,0,44,52,'oct',1)
  hit(661+d,0,52,52,'hold',0);hit(715+d,0,50,52,'keyboard',0)
 }
+// The plug-in and app offer Compare in the right margin while the sound has edits.
+if(typeof compareAvailable==='function'&&compareAvailable()){
+ add('<g id="compare" role="button" aria-label="Compare, hold to hear the saved sound">')
+ box(815,66,56,30,comparing?accent:'none',4,comparing?accent:M,1)
+ mid(843,85,comparing?'Saved':'Compare',10.5,1,comparing?paper:C,-.2)
+ end()
+ hit(811,54,63,54,'compare',0)
+}
 line(765+d,15,765+d,37,fine)
 pos(738+d,25)
 box(-12,-9,24,14,'none',1.3,C,1.45)

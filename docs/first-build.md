@@ -43,10 +43,10 @@ Select 03 under Pulse, Saw, or both to enable PW/PWM. At rate zero, depth fixes 
 Envelope time uses separate measured curves for T1–T4. At 64, the model reaches 90% attack in about 0.36 seconds and releases to 10% in about 0.90 seconds. Key follow speeds up the envelope as pitch rises. The envelope graphs use schematic stage widths based on T1–T4, with a minimum of 20 units and a fixed 52-unit Hold. Live voice dots follow the engine’s actual stage progress. Timing and pitch modulation depths are provisional until the hardware comparison. The HPF settings provide a bass shelf, flat response, and two high-pass settings near 200 Hz and 800 Hz. The resonant low-pass runs per voice with a 24 dB/octave slope. The cutoff control interpolates measured frequency points with 8 Hz and 33 kHz endpoint targets, and limits the upper end by the render sample rate. Filter envelope mode selects normal, inverted, velocity-scaled envelope, or velocity alone. Key follow, LFO and aftertouch also modulate cutoff. The amp combines gate or envelope level with the selected dynamics mode, amp level and aftertouch. Chorus modulates two delay taps and fades to dry mono when switched off. HPF frequencies, filter shape and chorus timing are provisional until the hardware comparison.
 
 - The instrument receives notes from its touch keyboard, standalone Core MIDI sources and the AUv3 host. The standalone app connects available Core MIDI sources automatically. It tracks held and sustained notes per source and releases them on disconnect. Route and interruption handling live in the standalone host. In AUv3, all external routing remains with the host.
-- The host has 43 parameter addresses. Glide Time retains address 40. Portamento (41) and Modulation Sensitivity (42) are global performance settings alongside Glide Time. Cutoff (16) and Brilliance (36) control the filter. Brilliance adds a signed offset without changing the base cutoff. Only the effective result clips at 0 or 127.
+- The host has 48 parameter addresses. Glide Time retains address 40. Portamento (41) and Modulation Sensitivity (42) are global performance settings alongside Glide Time, as are Master Tune (43) and Transpose (44). Patch Volume (45), Key Shift (46) and Detune (47) belong to the sound. Cutoff (16) and Brilliance (36) control the filter. Brilliance adds a signed offset without changing the base cutoff. Only the effective result clips at 0 or 127.
 - The audio thread reads the patch controls once per block and smooths filter changes over approximately 4 ms. MIDI uses sample offsets. The six voices are shared across MIDI channels. A repeated channel/key retriggers its slot. A new key first uses an empty slot, then steals the oldest releasing voice, then the oldest pedal-held voice, then the oldest held voice. Note-off releases the key or holds it until CC64 is lifted. Pitch bend and sustain are channel-specific. A full event queue silences all voices to prevent stuck notes.
 - The DCO shapes follow the editor's waveform drawings. PolyBLEP smooths waveform discontinuities and unresolved high-frequency content is attenuated. JU-1 hardware matching is tracked separately in [issue 13](https://github.com/hexsecs/alpha-dco/issues/13).
-- The internal patch starts with ASCII AJ, version 1 and a parameter count, followed by one byte per control. The current 47-byte patch stores 43 values. Earlier 40- and 41-value patches and user bank files still load. When restoring a 41-value session, a nonzero Glide value restores Portamento on. Zero resets the four Tone Modify offsets. The performance settings survive a tone change and are recalled with the AUv3 session. Tone SysEx keeps the hardware layout.
+- The internal patch starts with ASCII AJ, version 1 and a parameter count, followed by one byte per control. The current 52-byte patch stores 48 values. Earlier 40-, 41- and 43-value patches and user bank files still load, with neutral tuning and full volume. Saving a preset writes version 4 of the user bank file, which earlier app builds decline to change. When restoring a 41-value session, a nonzero Glide value restores Portamento on. Zero resets the four Tone Modify offsets. The performance settings survive a tone change and are recalled with the AUv3 session. Tone SysEx keeps the hardware layout.
 
 ## MIDI performance controls
 
@@ -58,11 +58,33 @@ The app uses a constant-time ramp in semitones, lasting `4 × (value / 127)²` s
 | --- | --- |
 | 1 | Adds DCO vibrato on the receiving channel, up to Mod Sens. The tone's own pitch and filter LFO depths remain independent. |
 | 5 | Sets glide time on the receiving channel until the panel time is changed or controllers are reset. |
+| 7 | Volume of the receiving channel, on a squared curve. Full until a controller sends it. |
+| 11 | Expression on the same curve. It multiplies with volume. |
 | 64 | Holds released notes at 64–127 and releases them at 0–63. |
 | 65 | Turns portamento on at 64–127 or off at 0–63. The panel switch can take over again. |
 | 120 | Silences the channel immediately. |
-| 121 | Resets the channel's controllers, including mod wheel and portamento overrides. |
+| 121 | Resets the channel's controllers, including mod wheel, expression and portamento overrides. Volume stays. |
 | 123 | Releases held notes, respecting sustain. |
+
+In the standalone app, disconnecting the controller that last set the volume returns it to full. A CC 7 or 11 control assigned in MIDI Learn moves only its parameter.
+
+## Tuning and patch settings
+
+In the standalone app, open the gear and choose **Tuning**. In a plug-in host, use the same controls in its parameter list.
+
+| Control | Range | Kept with |
+| --- | --- | --- |
+| Master Tune | A4 from 430 to 454 Hz in 0.1 Hz steps | The instrument. The app remembers it between launches. |
+| Transpose | −12 to +12 semitones | The instrument, until the app closes. |
+| Patch Volume | 0 to 127 | The sound |
+| Key Shift | −12 to +12 semitones | The sound |
+| Detune | −63 to +63, about ±25 cents | The sound |
+
+Transpose and Key Shift move filter and envelope key follow too, as if you had played another key. An AUv3 host saves all five with its session.
+
+## Compare
+
+**Compare** appears once the current sound differs from the saved one: beside the preset number in portrait and in the right margin in landscape. Hold it to play the saved sound and release it to return to your edits. Your edits, the controls on screen and host automation don't change. Glide, tuning, transpose, volume and Chord Memory stay as they are.
 
 MIDI Program Change follows the JU-1/JU-2 split. Wire values 0–63 address Memory and 64–127 address Preset. In Alpha DCO, Memory uses My Presets until a user tone is loaded, then uses that tone's bank. Preset values 64–127 address the 64 included tones, A01–H08. In a user bank, codes 11–88 match Memory values 0–63. Empty slots are ignored. Selection runs on the UI timer, so send a Program Change ahead of the notes that use it. MIDI selection replaces working tone edits. [Roland Alpha Juno-2 MIDI implementation](https://cdn.roland.com/assets/media/pdf/JUNO-2_OM.pdf#page=48)
 
@@ -73,6 +95,8 @@ Chord Memory works in the standalone app and the AUv3. Press and hold **Chord** 
 Tap **Chord** to turn it on or off. The stored notes appear under the label. Play **C4** to hear the original pitches or another key to transpose them. Pitches outside the MIDI range are left out. Chord notes share the six voices, so a new six-note chord replaces the last one and three-note chords can overlap twice. A one-note chord plays monophonically. With portamento on, each note glides from the note in the same position of the previous chord.
 
 There is one chord per instance, separate from presets. An AUv3 host saves the chord and its on/off setting with the session. The standalone app remembers both between launches. Sessions saved before Chord Memory open with no chord. Older builds cannot open sessions saved by this one. In the standalone app, a sustain pedal held during learning keeps its keys down until the pedal lifts. [Roland Alpha Juno-2 owner's manual](https://cdn.roland.com/assets/media/pdf/JUNO-2_OM.pdf#page=9)
+
+The standalone app also stores 16 chords. Open the gear and choose **Chord Memories**, then tap a number to use its chord, store the chord in use, or clear it.
 
 ## Standalone MIDI settings
 
@@ -145,7 +169,9 @@ Search by name, code or type, star favorites, and use Previous and Next to move 
 
 In the standalone preset browser, choose **Manage → Import SysEx** to open a Roland Alpha Juno tone file. It accepts APR single tones and BLD tone banks from the Alpha Juno, HS, and MKS-50. Each import creates a user bank named after the file and keeps your current patch loaded. A file with more than 64 tones becomes several numbered banks of up to 64. Importing the same decoded tones again opens the existing bank, even if the file was renamed.
 
-The 64 included tones are one Factory bank, A01–H08. Tones in each user bank are numbered 11–88 by bank and sound digit, as on the Juno. Tones past the 64th show their position instead, such as #65, and MIDI Program Change can't reach them. Deleting a tone moves the later ones up. Save As puts a patch in My Presets. Presets saved before bank support appear in Existing Presets. The importer validates tone data before saving and supports up to 4,096 user presets. MKS-50 patch and chord memories are separate from its tone data.
+The 64 included tones are one Factory bank, A01–H08. Tones in each user bank are numbered 11–88 by bank and sound digit, as on the Juno. Tones past the 64th show their position instead, such as #65, and MIDI Program Change can't reach them. Deleting a tone moves the later ones up. Save As puts a patch in My Presets. Presets saved before bank support appear in Existing Presets. The importer validates tone data before saving and supports up to 4,096 user presets.
+
+An MKS-50 file can also hold patches and 16 chord memories. Patches go into a second bank named after the file, such as “Factory Patches”. Each combines the tone it refers to with its glide, portamento, modulation sensitivity, volume, key shift, detune and chord. Loading one sets all of these, unlike other presets, which leave glide and chord alone. Overwriting such a preset keeps its chord. Key range, bender range in mono, the MIDI function switch and MIDI mono mode are ignored. The file's chords go to empty Chord Memories. The importer needs the tones in the same file as the patches, takes the first 64 tones as group a and the next 64 as group b, and leaves out patches whose tone is missing. Tone export writes tones only. The format follows the MKS-50 owner's manual, but hasn't been tested with a file from the hardware.
 
 Open **Manage → Browse User Banks** to find an imported bank. Within that bank, Manage offers **Rename Bank**, **Delete Bank**, and **Export Bank**. Bank export writes one APR message per remaining preset. **Export Preset** writes just the selected tone. Save any working edits as a user preset first if you want to export them. A Roland tone carries 36 hardware parameters and a ten-character name. The four Alpha DCO performance offsets are stored in the app's native presets. [Roland Alpha Juno-1 MIDI implementation](https://synthfool.com/docs/Roland/Juno_Series/Roland_Alpha_Juno_1.pdf).
 
