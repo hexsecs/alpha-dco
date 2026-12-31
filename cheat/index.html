@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alpha DCO cheat sheet for FM-1</title>
+<meta name="description" content="Every knob, button and page of Alpha DCO 0.1.7 on the M-VAVE FM-1, on one printable page.">
+<link rel="icon" href="../card.png">
+<link rel="stylesheet" href="../fonts/fonts.css">
+<style>
+:root{color-scheme:light;--paper:#f5f4ec;--ink:#242722;--muted:#51564d;--line:#c9c8be;--orange:#ee4b20}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.4 Barlow,system-ui,sans-serif}
+main,header{width:min(1120px,calc(100% - 32px));margin-inline:auto}
+a{color:inherit;text-underline-offset:.2em}
+a:focus-visible{outline:3px solid var(--orange);outline-offset:3px}
+h1,h2{font-family:"Barlow Semi Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1;margin:0}
+h1{font-size:clamp(34px,5vw,52px);letter-spacing:-.02em}
+h2{font-size:24px;border-top:3px solid var(--ink);padding-top:10px;margin-bottom:6px}
+p{margin:0}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:10px 28px;padding-block:28px 22px}
+header p{color:var(--muted)}
+nav{display:flex;flex-wrap:wrap;gap:0 20px;font-weight:600}
+nav a{line-height:44px}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 40px;padding-bottom:40px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;vertical-align:top;padding:5px 10px 5px 0;border-bottom:1px solid var(--line)}
+th{font-weight:600}
+thead th{color:var(--muted);font-size:14px}
+tbody th{white-space:nowrap}
+.wide{grid-column:1/-1}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 32px;margin-top:10px}
+.steps h3{font-size:16px;margin:0 0 2px}
+.note{color:var(--muted);margin-top:8px}
+@media(max-width:760px){main,.steps{grid-template-columns:minmax(0,1fr)}}
+@media print{
+@page{size:A4;margin:10mm}
+body{background:#fff;font-size:11.6px;line-height:1.35}
+main,header{width:100%}
+header{padding-block:0 8px}
+nav{display:none}
+h1{font-size:28px}
+h2{font-size:17px;border-top-width:2px;padding-top:5px;margin-bottom:2px}
+main{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px;padding:0}
+.steps{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 16px;margin-top:4px}
+.steps h3{font-size:12.5px}
+th,td{padding:2.5px 6px 2.5px 0}
+thead th{font-size:10.5px}
+section{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<header>
+<div>
+<h1>Alpha DCO cheat sheet</h1>
+<p>For the M-VAVE FM-1, version 0.1.7</p>
+</div>
+<nav aria-label="Links">
+<a href="../emu/">Play in the browser</a>
+<a href="../presets/">Preset Manager</a>
+<a href="https://github.com/hexsecs/alpha-dco/blob/v0.1.7/fm1/README.md">Full guide</a>
+</nav>
+</header>
+<main>
+<section>
+<h2>Knobs</h2>
+<table>
+<tbody>
+<tr><th scope="row">MASTER</th><td>Output level</td></tr>
+<tr><th scope="row">PRESETS</th><td>Next or previous sound. Unsaved edits are lost</td></tr>
+<tr><th scope="row">ALGORITHM</th><td>Macro. It sweeps cutoff until you give it other targets</td></tr>
+<tr><th scope="row">SELECT</th><td>Next or previous page</td></tr>
+<tr><th scope="row">KNOB 1–4</th><td>The four settings on the current page</td></tr>
+</tbody>
+</table>
+</section>
+<section>
+<h2>Hold and combine</h2>
+<table>
+<tbody>
+<tr><th scope="row">HOME + PRESETS</th><td>Open the sound browser</td></tr>
+<tr><th scope="row">SEL + KNOB 1–4</th><td>Add that setting to the macro</td></tr>
+<tr><th scope="row">SEL + ALGORITHM</th><td>Open the macro editor, then choose a row</td></tr>
+<tr><th scope="row">SEL + black key</th><td>Jump to a page, see the pages table</td></tr>
+<tr><th scope="row">OCT + ALGORITHM</th><td>Transpose in semitones</td></tr>
+<tr><th scope="row">HOME twice</th><td>Return the macro to its saved position</td></tr>
+</tbody>
+</table>
+</section>
+<section>
+<h2>Buttons</h2>
+<table>
+<thead><tr><th scope="col">Button</th><th scope="col">Tap</th><th scope="col">Hold</th></tr></thead>
+<tbody>
+<tr><th scope="row">HOME</th><td>Play page</td><td>Envelope, spectrum, scope</td></tr>
+<tr><th scope="row">EDIT</th><td>OSC, MIX, PITCH</td><td>Peek at the page</td></tr>
+<tr><th scope="row">SEL</th><td>FILTER, VCF MOD</td><td>Combine with a knob or key</td></tr>
+<tr><th scope="row">ENV</th><td>ENV 1, ENV 2</td><td>Peek at the page</td></tr>
+<tr><th scope="row">FX</th><td>CHORUS, AMP</td><td>Peek at the page</td></tr>
+<tr><th scope="row">LFO</th><td>LFO, PWM</td><td>Peek at the page</td></tr>
+<tr><th scope="row">GLO</th><td>VOICE, MIDI, SYSTEM</td><td>Peek at the page</td></tr>
+<tr><th scope="row">SAVE</th><td>Save to a user slot</td><td>Choose the slot first</td></tr>
+<tr><th scope="row">OCT− / OCT+</th><td>Octave down or up</td><td></td></tr>
+<tr><th scope="row">ARP</th><td>Arpeggiator on or off</td><td>ARP page</td></tr>
+<tr><th scope="row">SEQ</th><td>SEQ page</td><td>SEQ page</td></tr>
+<tr><th scope="row">PLAY</th><td>Start or stop the sequence</td><td>All notes off</td></tr>
+<tr><th scope="row">REC</th><td>Step recording on or off</td><td>Learn the held chord</td></tr>
+</tbody>
+</table>
+<p class="note">Tap a page button again for its next page. A hold is about half a second.</p>
+</section>
+<section>
+<h2>Pages</h2>
+<table>
+<thead><tr><th scope="col">Page</th><th scope="col">Knob 1</th><th scope="col">Knob 2</th><th scope="col">Knob 3</th><th scope="col">Knob 4</th><th scope="col">SEL + black key</th></tr></thead>
+<tbody>
+<tr><th scope="row">PLAY</th><td>Bright</td><td>Time</td><td>Rate</td><td>Depth</td><td></td></tr>
+<tr><th scope="row">OSC</th><td>Pulse</td><td>Saw</td><td>Sub</td><td>Range</td><td>1st</td></tr>
+<tr><th scope="row">MIX</th><td>Sub Lvl</td><td>Noise</td><td>Width</td><td>PWM</td><td>2nd</td></tr>
+<tr><th scope="row">PITCH</th><td>Pitch MD</td><td>Pitch E</td><td>Pitch LF</td><td>Pitch AT</td><td>7th</td></tr>
+<tr><th scope="row">FILTER</th><td>Cutoff</td><td>Res</td><td>VCF E</td><td>HPF</td><td>3rd</td></tr>
+<tr><th scope="row">VCF MOD</th><td>VCF MD</td><td>Key</td><td>VCF LF</td><td>VCF AT</td><td></td></tr>
+<tr><th scope="row">ENV 1</th><td>T1</td><td>L1</td><td>T2</td><td>L2</td><td>5th</td></tr>
+<tr><th scope="row">ENV 2</th><td>T3</td><td>L3</td><td>T4</td><td>Key</td><td></td></tr>
+<tr><th scope="row">LFO</th><td>Rate</td><td>Delay</td><td>Pitch LF</td><td>VCF LF</td><td></td></tr>
+<tr><th scope="row">PWM</th><td>Width</td><td>PWM</td><td>Pulse</td><td>Saw</td><td></td></tr>
+<tr><th scope="row">CHORUS</th><td>Chorus</td><td>Ch Rate</td><td></td><td></td><td>6th</td></tr>
+<tr><th scope="row">AMP</th><td>Level</td><td>Amp MD</td><td>Amp AT</td><td>Bend</td><td>4th</td></tr>
+<tr><th scope="row">VOICE</th><td>Mono</td><td>Porta</td><td>Glide</td><td>Mod Sens</td><td>8th</td></tr>
+<tr><th scope="row">MIDI</th><td>Channel</td><td>Bend</td><td>Mod Sens</td><td></td><td></td></tr>
+<tr><th scope="row">SYSTEM</th><td>Octave</td><td>Semi</td><td>Chord</td><td></td><td></td></tr>
+<tr><th scope="row">ARP</th><td>BPM</td><td>Down</td><td>Octaves</td><td>Gate</td><td></td></tr>
+<tr><th scope="row">SEQ</th><td>Step</td><td>Note</td><td>Length</td><td>Speed</td><td></td></tr>
+<tr><th scope="row">MACRO</th><td>Target</td><td>Min</td><td>Max</td><td>Curve</td><td>11th</td></tr>
+</tbody>
+</table>
+<p class="note">Black keys count from the left. The 9th sets mono and the 10th poly. MD is envelope mode, E envelope, LF LFO, AT aftertouch.</p>
+</section>
+<section class="wide">
+<h2>How to</h2>
+<div class="steps">
+<div><h3>Browse banks</h3><p>Hold HOME and turn PRESETS. SELECT changes the bank, PRESETS picks a sound, PLAY loads it and HOME closes the browser.</p></div>
+<div><h3>Save a sound</h3><p>Press SAVE. A01 to B08 go to user slots U01 to U16 and replace what is there. Later sounds ask for a slot: turn KNOB 1, then press SAVE again.</p></div>
+<div><h3>Build a macro</h3><p>On any page, hold SEL and turn a knob. Add up to four settings, then hold SEL and turn ALGORITHM to set each one's range and curve.</p></div>
+<div><h3>Record a sequence</h3><p>Press REC and play up to 16 notes. Press REC again to stop, then PLAY to hear it. On the SEQ page, a note value of 0 is a rest.</p></div>
+<div><h3>Play chords with one key</h3><p>Hold a chord and hold REC. Release REC to store the chord. Do the same with no keys to clear it. It works in poly mode with the arpeggiator off.</p></div>
+<div><h3>Import Juno sounds</h3><p>Connect USB and open the <a href="../presets/">Preset Manager</a> in Chrome or Edge on a computer. It takes Alpha Juno and MKS-50 tone files.</p></div>
+</div>
+</section>
+</main>
+</body>
+</html>
