@@ -141,11 +141,11 @@ void AlphaJuno::ApplyPatch(const juno::Patch& patch, bool notifyHost) {
   SendCurrentParamValuesFromDelegate();
 }
 
-void AlphaJuno::PreviewPreset(const juno::Patch& patch, int note) {
+void AlphaJuno::PreviewPreset(const juno::Patch& patch, int note, const juno::ChordMemory& presetChord) {
   auto tuned = patch;
   const auto current = CurrentPatch();
   for (int id : {juno::masterTune, juno::transpose}) tuned.set(id, current.get(id));
-  if (!previewCommands.Push({tuned, note})) previewOverflow.store(true);
+  if (!previewCommands.Push({tuned, note, presetChord})) previewOverflow.store(true);
 }
 
 void AlphaJuno::StopPresetPreview() {
@@ -179,6 +179,7 @@ void AlphaJuno::ProcessBlock(sample**, sample** outputs, int frames) {
     else {
       const auto rate = GetSampleRate();
       preview.setPatch(last.patch);
+      preview.setChord(last.chord);
       preview.reset(rate);
       previewFrames = static_cast<int>(2.5 * rate);
       const auto play = [&](int key, int offset) {
@@ -186,6 +187,7 @@ void AlphaJuno::ProcessBlock(sample**, sample** outputs, int frames) {
         preview.midi(offset + static_cast<int>(.75 * rate), 0x80, key, 0);
       };
       if (last.note >= 0) play(last.note, 0);
+      else if (last.chord.enabled) play(juno::ChordMemory::middleC, 0);
       else {
         play(48, 0);
         play(55, static_cast<int>(.11 * rate));

@@ -556,13 +556,13 @@ private:
           !presetId.UTF8String || !name.UTF8String ||
           !juno::PresetSession::validText(presetId.UTF8String) ||
           !juno::PresetSession::validText(name.UTF8String)) return;
+      juno::ChordMemory chord;
+      const bool performance = user && juno::ReadPresetPerformance(user, chord);
       if ([action isEqualToString:@"audition"]) {
         NSNumber* note = command[@"note"];
         const int key = [note isKindOfClass:NSNumber.class] ? note.intValue : -1;
-        if (key >= -1 && key <= 127) Plugin().PreviewPreset(patch, key);
+        if (key >= -1 && key <= 127) Plugin().PreviewPreset(patch, key, chord);
       } else {
-        juno::ChordMemory chord;
-        const bool performance = user && juno::ReadPresetPerformance(user, chord);
         Plugin().SelectPreset(presetId.UTF8String, name.UTF8String, patch, performance ? &chord : nullptr);
         bank.edit(@"recent", presetId, nil, nullptr);
         SendPatch(true);

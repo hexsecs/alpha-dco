@@ -204,6 +204,14 @@ evaluate("browseAction('cancel')")
 assert.deepEqual(Array.from(evaluate('results().map(i => sounds[i].id)')), ['user.import'])
 assert.equal(evaluate('duplicatePresetGroups(library.user).length'), 1)
 assert.deepEqual(Array.from(evaluate('duplicatePresetGroups(library.user)[0].map(row => row.id)')), ['user.original', 'user.duplicate'])
+// MKS-50 patches that differ only in how they play are not duplicates.
+evaluate(`
+ const patch = {...library.user[0], id:'user.patch', name:'Patch', performance:true, chord:[60,64]}
+ var played = [patch, {...patch, id:'user.chord', chord:[60,63]}, {...patch, id:'user.plain', performance:false},
+  {...patch, id:'user.glide', values:Object.assign([...patch.values], {40:9})}]
+`)
+assert.equal(evaluate('duplicatePresetGroups(played).length'), 0)
+assert.equal(evaluate("duplicatePresetGroups([...played, {...played[1], id:'user.copy'}]).length"), 1)
 evaluate(`window.softFocusBank({...library, user:library.user.filter(row => row.bank !== 'bank.fixture'), banks:[]})`)
 assert.equal(evaluate('collection'), evaluate('userCollection'))
 

@@ -35,11 +35,12 @@ public:
   void SetComparing(bool on);
   bool IsComparing() const { return comparing.load(); }
   bool HasEdits() const;
-  void PreviewPreset(const juno::Patch& patch, int note);
+  // A note of -1 plays a short phrase, or the preset's own chord once.
+  void PreviewPreset(const juno::Patch& patch, int note, const juno::ChordMemory& presetChord = {});
   void StopPresetPreview();
 
 private:
-  struct PreviewCommand { juno::Patch patch; int note; };
+  struct PreviewCommand { juno::Patch patch; int note; juno::ChordMemory chord; };
   void ApplyPatch(const juno::Patch& patch, bool notifyHost);
   void EditChord(void (*edit)(juno::ChordMemory&));
   void SyncStandaloneSettings();

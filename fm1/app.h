@@ -5,6 +5,10 @@
 #define APP_BLOCK 256u
 #if PLAT_SMK37
 #define APP_DATA_FAMILY "ALPHDCO" // Other firmware's saved data is cleared, never parsed as ours.
+#ifndef PLAT_HOST
+// Data is checked as code: at an odd address this BSP table and the zero before it read as a jump table.
+static const uint8_t FM1_ADC_FADER_OF[4] __attribute__((aligned(4)));
+#endif
 #else
 #define APP_TOUCH
 #endif

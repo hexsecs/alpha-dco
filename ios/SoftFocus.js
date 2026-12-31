@@ -71,7 +71,9 @@ function rememberBrowserFilters() {
 function duplicatePresetGroups(rows) {
  const matches = new Map()
  for (const row of rows) {
-  const key = JSON.stringify([row.bank, row.name, soundValues(row.values)])
+  // An MKS-50 patch also sets glide, portamento, modulation sensitivity and a chord.
+  const performance = row.performance ? [row.values.slice(40, 43), row.chord] : null
+  const key = JSON.stringify([row.bank, row.name, soundValues(row.values), performance])
   if (!matches.has(key)) matches.set(key, [])
   matches.get(key).push(row)
  }
